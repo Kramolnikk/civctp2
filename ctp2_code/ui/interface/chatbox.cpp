@@ -529,7 +529,7 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 
 			if (player >= 0 && player < k_MAX_PLAYERS && g_player[player])
 			{
-				g_player[player]->m_playerType = PLAYER_TYPE_ROBOT;
+				g_player[player]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 				char buf[1024];
 				sprintf(buf, "Player %d is a robot", player);
 				g_chatBox->AddLine(player, buf);
@@ -562,14 +562,14 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 				if(!g_network.IsLocalPlayer(player))
 					return FALSE;
 
-				g_player[player]->m_playerType =
-				    g_network.IsHost() ? PLAYER_TYPE_HUMAN : PLAYER_TYPE_NETWORK;
+				g_player[player]->SetPlayerType(
+				    g_network.IsHost() ? PLAYER_TYPE_HUMAN : PLAYER_TYPE_NETWORK, PlayerTypeChange::AssignOnly);
 			}
 			else
 			{
 				if (player >= 0 && player < k_MAX_PLAYERS && g_player[player])
 				{
-					g_player[player]->m_playerType = PLAYER_TYPE_HUMAN;
+					g_player[player]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 					char buf[1024];
 					sprintf(buf, "Player %d is now human", player);
 					g_chatBox->AddLine(player, buf);
@@ -799,7 +799,7 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 
 			if (player >= 0 && player < k_MAX_PLAYERS && g_player[player])
 			{
-				g_player[player]->m_playerType = PLAYER_TYPE_ROBOT;
+				g_player[player]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 
 				// Firing GEV_BeginScheduler directly used to skip the
 				// whole earlier AI turn-setup chain that normally

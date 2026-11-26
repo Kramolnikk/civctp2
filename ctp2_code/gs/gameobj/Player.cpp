@@ -331,7 +331,7 @@ void Player::InitPlayer(const PLAYER_INDEX o, sint32 diff, PLAYER_TYPE pt)
 
 	g_player[o] = this;
 
-	m_playerType = pt;
+	SetPlayerType(pt, PlayerTypeChange::AssignOnly);
 
 	bool treatAsRobot = IsRobot();
 	if(treatAsRobot && (g_startHotseatGame || g_startEmailGame) &&
@@ -754,10 +754,15 @@ void Player::Serialize(CivArchive &archive)
 	else
 	{
 		archive.TestMagic(PLAYER_MAGIC) ;
-		archive.LoadChunk((uint8 *)&m_owner, ((uint8 *)&m_lastActionCost) + sizeof(m_lastActionCost));
+		// Keep the original byte layout, including padding, while restoring the type through its setter.
+		PLAYER_TYPE savedType;
+		archive.LoadChunk((uint8 *)&m_owner, (uint8 *)&m_playerType);
+		archive.Load((uint8 *)&savedType, sizeof(savedType));
+		archive.LoadChunk((uint8 *)(&m_playerType + 1), ((uint8 *)&m_lastActionCost) + sizeof(m_lastActionCost));
 		m_setupCenter.Serialize(archive);
 		archive.LoadChunk((uint8 *)&m_setupRadius, ((uint8 *)&m_broken_alliances_and_cease_fires)
 			+ sizeof(m_broken_alliances_and_cease_fires));
+		SetPlayerType(savedType, PlayerTypeChange::AssignOnly);
 
 		if(g_numGoods == g_theResourceDB->NumRecords()){
 			archive.Load((uint8*)m_goodSalePrices, g_theResourceDB->NumRecords() * sizeof(sint32));
@@ -869,7 +874,7 @@ void Player::Serialize(CivArchive &archive)
 	if(!archive.IsStoring()) {
 
 		if(IsNetwork()) {
-			m_playerType = PLAYER_TYPE_HUMAN;
+			SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 		}
 	}
 
@@ -9618,9 +9623,12 @@ bool Player::RecursivelyStartResearching(sint32 advance)
 	return false;
 }
 
-void Player::SetPlayerType(PLAYER_TYPE pt)
+void Player::SetPlayerType(PLAYER_TYPE pt, PlayerTypeChange change)
 {
 	m_playerType = pt;
+	if (change == PlayerTypeChange::AssignOnly)
+		return;
+
 	if (IsRobot()) ResumeAfterResearchChoice();
 	if(g_network.IsHost())
 	{

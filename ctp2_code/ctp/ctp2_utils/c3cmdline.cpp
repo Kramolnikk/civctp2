@@ -2034,7 +2034,7 @@ void AttachCommand::Execute(sint32 argc, char **argv)
 	}
 
 	if (g_player[player])
-		g_player[player]->m_playerType = PLAYER_TYPE_ROBOT;
+		g_player[player]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 
 }
 
@@ -2054,12 +2054,12 @@ void DetachCommand::Execute(sint32 argc, char **argv)
 		if(!g_network.IsLocalPlayer(player))
 			return;
 		if(!g_network.IsHost())
-			g_player[player]->m_playerType = PLAYER_TYPE_NETWORK;
+			g_player[player]->SetPlayerType(PLAYER_TYPE_NETWORK, PlayerTypeChange::AssignOnly);
 		else
-			g_player[player]->m_playerType = PLAYER_TYPE_HUMAN;
+			g_player[player]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 	} else {
 		if(g_player[player])
-			g_player[player]->m_playerType = PLAYER_TYPE_HUMAN;
+			g_player[player]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 	}
 
 }

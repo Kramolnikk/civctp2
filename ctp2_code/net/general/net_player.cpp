@@ -33,7 +33,7 @@ void NetPlayer::Packetize(uint8* buf, uint16& size)
 	if(g_network.GetPlayerIndex() == m_player->m_owner) {
 		PUSHLONG(PLAYER_TYPE_HUMAN);
 	} else {
-		PUSHLONG(m_player->m_playerType);
+		PUSHLONG(m_player->GetPlayerType());
 	}
 	PUSHLONG(m_player->mask_alliance);
 	PUSHLONG(m_player->m_government_type);
@@ -125,7 +125,9 @@ void NetPlayer::Unpacketize(uint16 id, uint8* buf, uint16 size)
 	Assert(p != NULL);
 	Assert(p->m_owner == pidx);
 
-	PULLLONGTYPE(p->m_playerType, PLAYER_TYPE);
+	PLAYER_TYPE playerType;
+	PULLLONGTYPE(playerType, PLAYER_TYPE);
+	p->SetPlayerType(playerType, PlayerTypeChange::AssignOnly);
 	PULLLONG(p->mask_alliance);
 	PULLLONG(p->m_government_type);
 	PULLLONG(p->m_set_government_type);

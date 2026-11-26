@@ -3405,7 +3405,7 @@ SFN_ERROR Slic_DetachRobot::Call(SlicArgList *args)
 	|| (g_network.IsHost()
 	&& !g_player[index]->IsNetwork())
 	){
-		g_player[index]->m_playerType = PLAYER_TYPE_HUMAN;
+		g_player[index]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 	}
 
 	return SFN_ERROR_OK;
@@ -3423,7 +3423,7 @@ SFN_ERROR Slic_AttachRobot::Call(SlicArgList *args)
 	|| (g_network.IsHost()
 	&& !g_player[index]->IsNetwork())
 	){
-		g_player[index]->m_playerType = PLAYER_TYPE_ROBOT;
+		g_player[index]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 	}
 
 	return SFN_ERROR_OK;

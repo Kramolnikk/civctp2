@@ -1401,7 +1401,7 @@ sint32 spriteEditor_Initialize(sint32 mWidth, sint32 mHeight)
 	{
 		for(i = 0; i < k_MAX_PLAYERS; i++)
 			if(g_player[i])
-				g_player[i]->m_playerType = PLAYER_TYPE_HUMAN;
+				g_player[i]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 	}
 
 	g_theTradeOfferPool->ReRegisterOffers();
@@ -2402,7 +2402,7 @@ sint32 gameinit_Initialize(sint32 mWidth, sint32 mHeight, CivArchive *archive)
 
 			for(i = 0; i < k_MAX_PLAYERS; i++) {
 				if(g_player[i])
-					g_player[i]->m_playerType = PLAYER_TYPE_HUMAN;
+					g_player[i]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 			}
 		}
 	}
@@ -2430,7 +2430,7 @@ sint32 gameinit_Initialize(sint32 mWidth, sint32 mHeight, CivArchive *archive)
 			for(i = 0; i < k_MAX_PLAYERS; i++)
 			{
 				if(g_player[i])
-					g_player[i]->m_playerType = PLAYER_TYPE_HUMAN;
+					g_player[i]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 			}
 		}
 	}
@@ -2652,10 +2652,10 @@ sint32 gameinit_Initialize(sint32 mWidth, sint32 mHeight, CivArchive *archive)
 			if(!g_player[i])
 				continue;
 
-			g_player[i]->m_playerType = PLAYER_TYPE_ROBOT;
+			g_player[i]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 		}
 
-		g_player[g_scenarioUsePlayerNumber]->m_playerType = PLAYER_TYPE_HUMAN;
+		g_player[g_scenarioUsePlayerNumber]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 		g_selected_item->SetPlayerOnScreen(g_scenarioUsePlayerNumber);
 
 		//Set current player the selected player so that the
@@ -2689,9 +2689,9 @@ sint32 gameinit_Initialize(sint32 mWidth, sint32 mHeight, CivArchive *archive)
 				}
 
 				if(g_hsPlayerSetup[i].isHuman && g_player[i]->IsRobot())
-					g_player[i]->m_playerType = PLAYER_TYPE_HUMAN;
+					g_player[i]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 				else if(!g_hsPlayerSetup[i].isHuman && !g_player[i]->IsRobot())
-					g_player[i]->m_playerType = PLAYER_TYPE_ROBOT;
+					g_player[i]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 
 				g_player[i]->m_civilisation->ResetCiv(g_hsPlayerSetup[i].civ, g_player[i]->m_civilisation->GetGender());
 				if(g_player[i]->IsHuman())

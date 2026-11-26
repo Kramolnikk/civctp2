@@ -1241,7 +1241,7 @@ NetInfo::Unpacketize(uint16 id, uint8* buf, uint16 size)
 		{
 			DPRINTF(k_DBG_NET, ("Player %d is a robot\n", m_data));
 			if(g_player[m_data])
-				g_player[m_data]->m_playerType = PLAYER_TYPE_ROBOT;
+				g_player[m_data]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 			break;
 		}
 		case NET_INFO_CODE_DETACH_ROBOT:
@@ -1249,9 +1249,9 @@ NetInfo::Unpacketize(uint16 id, uint8* buf, uint16 size)
 			DPRINTF(k_DBG_NET, ("Player %d is a non-robot\n", m_data));
 			if (g_player[m_data]) {
 				if (static_cast<sint32>(m_data) == g_network.GetPlayerIndex()) {
-					g_player[m_data]->m_playerType = PLAYER_TYPE_HUMAN;
+					g_player[m_data]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 				} else {
-					g_player[m_data]->m_playerType = PLAYER_TYPE_NETWORK;
+					g_player[m_data]->SetPlayerType(PLAYER_TYPE_NETWORK, PlayerTypeChange::AssignOnly);
 				}
 			}
 			break;

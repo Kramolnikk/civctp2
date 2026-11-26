@@ -107,6 +107,12 @@ enum PLAYER_TYPE
 	PLAYER_TYPE_NETWORK
 };
 
+enum class PlayerTypeChange
+{
+	AssignOnly,
+	ResumeAndNotify
+};
+
 typedef sint32      PLAYER_INDEX;
 typedef sint32      TERRAIN_IMPROVEMENT;
 
@@ -206,8 +212,9 @@ public:
 //----------------------------------------------------------------------------
 
 	PLAYER_INDEX     m_owner;
+private:
 	PLAYER_TYPE      m_playerType;
-
+public:
 	uint32           m_diplomatic_mute;
 	uint32           mask_alliance;
 	uint32           m_mask_hostile;
@@ -696,9 +703,9 @@ public:
 
 	void GiveOrders(sint32 army, UNIT_ORDER_TYPE orders);
 
-	void SetPlayerType(PLAYER_TYPE pt);
+	void SetPlayerType(PLAYER_TYPE pt, PlayerTypeChange change = PlayerTypeChange::ResumeAndNotify);
 
-	PLAYER_TYPE GetPlayerType() { return m_playerType; };
+	PLAYER_TYPE GetPlayerType() const { return m_playerType; }
 
 	bool IsRobot  () const { return m_playerType == PLAYER_TYPE_ROBOT;   }
 	bool IsHuman  () const { return m_playerType == PLAYER_TYPE_HUMAN;   }

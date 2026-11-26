@@ -673,7 +673,7 @@ void ScenarioEditor::Update()
 	{
 		if(g_player[i])
 		{
-			g_player[i]->m_playerType = PLAYER_TYPE_HUMAN;
+			g_player[i]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 		}
 	}
 }
@@ -686,15 +686,15 @@ void ScenarioEditor::Reupdate(bool transferControl)
 	{
 		if(g_player[i])
 		{
-			g_player[i]->m_playerType = s_restoreHotseatPlayerTypes
-				? s_hotseatPlayerTypes[i] : PLAYER_TYPE_ROBOT;
+			g_player[i]->SetPlayerType(s_restoreHotseatPlayerTypes
+				? s_hotseatPlayerTypes[i] : PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
 		}
 	}
 
 	const PLAYER_INDEX visible = g_selected_item->GetVisiblePlayer();
 	if(!s_restoreHotseatPlayerTypes && g_player[visible])
 	{
-		g_player[visible]->m_playerType = PLAYER_TYPE_HUMAN;
+		g_player[visible]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 		NewTurnCount::SetStopPlayer(visible);
 	}
 	else if(s_restoreHotseatPlayerTypes && transferControl &&
@@ -706,8 +706,8 @@ void ScenarioEditor::Reupdate(bool transferControl)
 		if(g_player[visible]->IsRobot())
 		{
 			// Transfer only the human who opened the editor.
-			g_player[s_hotseatEditorPlayer]->m_playerType = PLAYER_TYPE_ROBOT;
-			g_player[visible]->m_playerType = PLAYER_TYPE_HUMAN;
+			g_player[s_hotseatEditorPlayer]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
+			g_player[visible]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
 			NewTurnCount::SetStopPlayer(visible);
 		}
 		else
