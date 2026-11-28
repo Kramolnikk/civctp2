@@ -1661,7 +1661,7 @@ BOOL AllinoneWindow::SetScenarioInfo(SaveInfo *info)
 		if((m_scenInfo.m_startInfoType == (uint8)STARTINFOTYPE_CIVS) ||
 		   (m_scenInfo.m_startInfoType == (uint8)STARTINFOTYPE_CIVSFIXED)) {
 
-			if(m_scenInfo.m_numStartPositions < k_NS_MAX_HUMANS) {
+			if(m_scenInfo.m_numStartPositions < g_gamesetup.GetMaxPlayers()) {
 
 				g_gamesetup.SetSize(m_scenInfo.m_numStartPositions);
 				UpdateGameSetup();
@@ -1697,7 +1697,7 @@ void AllinoneWindow::SetupNewScenario()
 		if((m_scenInfo.m_startInfoType == (uint8)STARTINFOTYPE_CIVS) ||
 		   (m_scenInfo.m_startInfoType == (uint8)STARTINFOTYPE_CIVSFIXED)) {
 
-			if(m_scenInfo.m_numStartPositions < k_NS_MAX_HUMANS) {
+			if(m_scenInfo.m_numStartPositions < g_gamesetup.GetMaxPlayers()) {
 
 				g_gamesetup.SetSize(m_scenInfo.m_numStartPositions);
 				UpdateGameSetup();
@@ -2845,7 +2845,7 @@ sint32 AllinoneWindow::CurNumHumanPlayers( void )
 	return static_cast<sint32>(g_netfunc->players.size());
 }
 
-sint32 AllinoneWindow::CurNumAiPlayers( void )
+sint32 AllinoneWindow::CurNumAiPlayers( void ) const
 {
 	ns_AIPlayerListBox *aiplistbox = (ns_AIPlayerListBox *)
 		m_controls[ CONTROL_AIPLAYERSLISTBOX ];
@@ -2858,30 +2858,33 @@ sint32 AllinoneWindow::CurNumPlayers( void )
 	return CurNumHumanPlayers() + CurNumAiPlayers();
 }
 
+sint32 AllinoneWindow::CivilizationCapacity() const
+{
+	sint32 limit = k_NS_MAX_PLAYERS;
+	if (m_scenInfo.isScenario &&
+	    m_scenInfo.m_startInfoType != STARTINFOTYPE_NONE &&
+	    m_scenInfo.m_startInfoType != STARTINFOTYPE_NOLOCS)
+		limit = std::min<sint32>(limit, m_scenInfo.m_numStartPositions);
+	return limit;
+}
+
+sint32 AllinoneWindow::HumanCapacity(sint32 aiPlayers) const
+{
+	if ((m_mode == CONTINUE_CREATE || m_mode == CONTINUE_JOIN) && !m_scenInfo.isScenario)
+	{
+		const sint32 savedHumans = g_gamesetup.GetSavedHumanCount();
+		if (savedHumans > 0) return savedHumans;
+	}
+	return std::min<sint32>(k_NS_MAX_HUMANS, CivilizationCapacity() - aiPlayers);
+}
+
 sint32 AllinoneWindow::OKToAddPlayers( void )
 {
-	sint32 curNumPlayers = CurNumHumanPlayers();
+	const sint32 humans = CurNumHumanPlayers();
+	if (humans == 0) return 1;
 
-	if ( curNumPlayers == 0 ) return 1;
-
-	sint32 numPlayers = curNumPlayers + CurNumAiPlayers();
-
-	if ( numPlayers < 0 || numPlayers > k_NS_MAX_PLAYERS ) return 0;
-
-	if ( numPlayers == k_NS_MAX_PLAYERS ) return 0;
-
-	if(m_scenInfo.isScenario &&
-		((m_scenInfo.m_startInfoType != (uint8)STARTINFOTYPE_NONE &&
-		  m_scenInfo.m_startInfoType != (uint8)STARTINFOTYPE_NOLOCS))) {
-		if(numPlayers >= m_scenInfo.m_numStartPositions)
-			return 0;
-	}
-
-	ns_HPlayerListBox *hplistbox = (ns_HPlayerListBox *)
-		m_controls[ CONTROL_HPLAYERSLISTBOX ];
-	if ( hplistbox->NumItems() >= k_NS_MAX_PLAYERS ) return 0;
-
-	return numPlayers;
+	sint32 players = humans + CurNumAiPlayers();
+	return players < CivilizationCapacity() ? players : 0;
 }
 
 void AllinoneWindow::AddAIPlayer( sint32 curCount )
@@ -2893,20 +2896,8 @@ void AllinoneWindow::AddAIPlayer( sint32 curCount )
 
 	if ( !OKToAddPlayers() ) return;
 
-	sint16 newMaxNumHumans = g_gamesetup.GetMaxPlayers();
-	sint32 maxPlayersTotal = k_NS_MAX_PLAYERS;
-	if(m_scenInfo.isScenario &&
-	   (m_scenInfo.m_startInfoType != (uint8)STARTINFOTYPE_NONE &&
-	    m_scenInfo.m_startInfoType != (uint8)STARTINFOTYPE_NOLOCS)) {
-		if(m_scenInfo.m_numStartPositions < k_NS_MAX_PLAYERS)
-			maxPlayersTotal = m_scenInfo.m_numStartPositions;
-	}
-
-	if ( maxPlayersTotal - CurNumAiPlayers() <= k_NS_MAX_HUMANS )
-		--newMaxNumHumans;
-	Assert( newMaxNumHumans > 0 );
-	if ( !newMaxNumHumans ) newMaxNumHumans = 1;
-	g_gamesetup.SetSize(newMaxNumHumans);
+	if (!g_gamesetup.IsClosed())
+		g_gamesetup.SetSize(static_cast<sint16>(HumanCapacity(CurNumAiPlayers() + 1)));
 	UpdateGameSetup();
 
 	static NETFunc::KeyStruct key;
@@ -3181,20 +3172,8 @@ void AllinoneWindow::KickButtonAction::Execute(
 	{
 		if ( item->IsAI() )
 		{
-			sint16 newMaxNumHumans = g_gamesetup.GetMaxPlayers();
-			sint32 maxPlayersTotal = k_NS_MAX_PLAYERS;
-			if(w->GetScenarioInfo()->isScenario &&
-			   (w->GetScenarioInfo()->m_startInfoType != (uint8)STARTINFOTYPE_NONE &&
-			    w->GetScenarioInfo()->m_startInfoType != (uint8)STARTINFOTYPE_NOLOCS)) {
-				if(w->GetScenarioInfo()->m_numStartPositions < k_NS_MAX_PLAYERS)
-					maxPlayersTotal = w->GetScenarioInfo()->m_numStartPositions;
-			}
-
-			if ( maxPlayersTotal - w->CurNumAiPlayers() < k_NS_MAX_HUMANS )
-				++newMaxNumHumans;
-			Assert( newMaxNumHumans <= k_NS_MAX_HUMANS );
-			if ( newMaxNumHumans > k_NS_MAX_HUMANS ) newMaxNumHumans = k_NS_MAX_HUMANS;
-			g_gamesetup.SetSize(newMaxNumHumans);
+			if (!g_gamesetup.IsClosed())
+				g_gamesetup.SetSize(static_cast<sint16>(w->HumanCapacity(w->CurNumAiPlayers() - 1)));
 			w->UpdateGameSetup();
 
 			w->UpdatePlayerButtons();
@@ -3590,7 +3569,7 @@ void AllinoneWindow::CancelButtonAction::Execute(
 			}
 
 			g_gamesetup.SetClosed( FALSE );
-			g_gamesetup.SetSize( k_NS_MAX_HUMANS );
+			g_gamesetup.SetSize(static_cast<sint16>(w->HumanCapacity(0)));
 
 			/// @todo Use Os::Sleep
 			// Find the right include for that and also place
@@ -4607,10 +4586,7 @@ void AllinoneWindow::LockSwitchAction::Execute(
 	{
 		if ( g_gamesetup.IsClosed() )
 		{
-			sint32 newMaxNumHumans = k_NS_MAX_PLAYERS - w->CurNumAiPlayers();
-			if ( newMaxNumHumans > k_NS_MAX_HUMANS )
-				newMaxNumHumans = k_NS_MAX_HUMANS;
-			g_gamesetup.SetSize(static_cast<char>(newMaxNumHumans));
+			g_gamesetup.SetSize(static_cast<sint16>(w->HumanCapacity(w->CurNumAiPlayers())));
 			dpEnableNewPlayers(g_netfunc->GetDP(), 1);
 			g_gamesetup.SetClosed( false );
 			w->UpdateGameSetup();

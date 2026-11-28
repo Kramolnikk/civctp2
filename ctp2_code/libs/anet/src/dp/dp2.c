@@ -5619,7 +5619,7 @@ static dp_result_t dpHandleSelectedSession
 		dp_assertValid(dp);
 		return dp_RES_BUG;
 	}
-	if ((s->sess.maxPlayers < 1) || (s->sess.maxPlayers > dp_MAXREALPLAYERS)) {
+	if ((s->sess.maxPlayers < 1) || (s->sess.maxPlayers > dp_MAX_SESSION_PLAYERS)) {
 		DPRINT(("dpHandleSelectedSession: bad maxPlayers %d\n", s->sess.maxPlayers));
 		dp_assertValid(dp);
 		return dp_RES_BAD;
@@ -6181,7 +6181,7 @@ DP_API dp_result_t dpOpen(
 		dp_assertValid(dp);
 		return dp_RES_BUG;
 	}
-	if (!bJoinAny && ((s->maxPlayers<1) || (s->maxPlayers>dp_MAXREALPLAYERS))) {
+	if (!bJoinAny && ((s->maxPlayers<1) || (s->maxPlayers>dp_MAX_SESSION_PLAYERS))) {
 		DPRINT(("dpOpen: bad maxPlayers %d\n", s->maxPlayers));
 		dp_assertValid(dp);
 		return dp_RES_BAD;
@@ -6873,7 +6873,7 @@ DP_API dp_result_t dpDeclareLobby(
 			| dp_SESSION_FLAGS_ISLOBBY;
 	} else {
 		DPRINT(("dpDeclareLobby: Clearing flags from %x\n", sess.flags));
-		dpio_setMaxPlayerHdls(dp->dpio, dp_MAXREALPLAYERS + 5);
+		dpio_setMaxPlayerHdls(dp->dpio, dp_MAX_SESSION_PLAYERS + 5);
 		sess.flags &= ~(
 			dp_SESSION_FLAGS_ISSERVER
 			| dp_SESSION_FLAGS_MIGRATE_FORBIDDEN

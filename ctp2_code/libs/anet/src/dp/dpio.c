@@ -1728,7 +1728,7 @@ dp_result_t dpio_create(dpio_t **pdpio, const dp_transport_t *transportDLLname,
 	}
 
 	/* One for each player in the game, and 5 for lurkers */
-	dpio->max_playerHdls = dp_MAXREALPLAYERS + 5;
+	dpio->max_playerHdls = dp_MAX_SESSION_PLAYERS + 5;
 
 	/* Save capability bits for later.  Hmm.  Should just make these part of
 	 * commInit...

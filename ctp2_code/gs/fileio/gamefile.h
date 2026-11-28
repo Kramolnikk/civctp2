@@ -173,8 +173,8 @@ public:
 	uint32 Save(MBCHAR const * filepath, SaveInfo *info);
 	uint32 Restore(MBCHAR const * filepath);
 
-	static bool LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info);
-	static bool LoadBasicGameInfo(FILE *saveFile, SaveInfo *info);
+	static bool LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info, bool extendedRoster);
+	static bool LoadBasicGameInfo(FILE *saveFile, SaveInfo *info, bool extendedRoster);
 	static void SaveExtendedGameInfo(FILE *saveFile, SaveInfo *info);
 
 	static void SetProfileFromExtendedInfo(SaveInfo *info);

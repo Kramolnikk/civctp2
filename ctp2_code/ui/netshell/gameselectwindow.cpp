@@ -383,6 +383,7 @@ void GameSelectWindow::PasswordScreenDone( const MBCHAR *password )
 
 	AllinoneWindow *w = g_allinoneWindow;
 	AllinoneWindow::Mode mode = w->JOIN;
+	sint16 maxConnections = k_NS_MAX_HUMANS;
 
 	TellEricAboutThisBug( g_loadsaveWindow );
 
@@ -396,6 +397,8 @@ void GameSelectWindow::PasswordScreenDone( const MBCHAR *password )
 			loadsavescreen_removeMyWindow( AUI_BUTTON_ACTION_EXECUTE );
 
 			g_gamesetup = saveInfo->gameSetup;
+			if (!saveInfo->isScenario && g_gamesetup.GetSavedHumanCount() > 0)
+				maxConnections = static_cast<sint16>(g_gamesetup.GetSavedHumanCount());
 
 			NETFunc::Session *s = (NETFunc::Session *)&g_gamesetup;
 
@@ -485,7 +488,7 @@ void GameSelectWindow::PasswordScreenDone( const MBCHAR *password )
 		}
 
 		g_gamesetup.SetPassword( temp );
-		g_gamesetup.SetSize( k_NS_MAX_HUMANS );
+		g_gamesetup.SetSize(maxConnections);
 		g_gamesetup.SetClosed( false );
 		g_gamesetup.SetSyncLaunch( true );
 

@@ -836,7 +836,7 @@ static void SaveSCENGame(SaveInfo *saveInfo)
 
 	// Must save which tribes were used.
 	sint32 j = 0;
-	for ( sint32 i = 0; i < k_NS_MAX_PLAYERS; i++ )
+	for ( sint32 i = 1; i < k_MAX_PLAYERS; i++ )
 	{
 		if ( g_player[ i ] )
 		{

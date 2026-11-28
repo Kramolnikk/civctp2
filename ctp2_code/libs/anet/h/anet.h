@@ -172,7 +172,8 @@ extern "C" {
 #define dp_BROADCAST_THRESHOLD	18	/*  use broadcast if threshold # of players */
 #define dp_MAXSESSIONS	32			/*  kludge.  should be dynamic. */
 #define dp_PLAYER_TIMEOUT_SECS 41	/*  How long before we decide a machine is dead. */
-#define dp_MAXREALPLAYERS	30		/* to match old definition on server */
+#define dp_MAXREALPLAYERS	30		/* legacy server/group limit */
+#define dp_MAX_SESSION_PLAYERS	31		/* peer-to-peer session limit */
 
 #define sizeof_dp_envelope_t 6
 

@@ -174,6 +174,25 @@ sint32 gamefile_CurrentVersion()
 }
 
 sint32 g_saveFileVersion = -1;
+
+// CTN uses the same world archive version as CTP, with a full LAN roster
+// in the save header. Older versions can still read saves with eight slots.
+static bool ReadSaveVersion(char *header, bool &extendedRoster)
+{
+	header[sizeof(k_GAME_MAGIC_VALUE) - 1] = '\0';
+	extendedRoster = strncmp(header, "CTN", 3) == 0;
+	if (extendedRoster) header[2] = 'P';
+	for (const MagicValue &magic : s_magicValue)
+	{
+		if (strcmp(header, magic.string) == 0)
+		{
+			g_saveFileVersion = magic.version;
+			return true;
+		}
+	}
+	g_saveFileVersion = -1;
+	return false;
+}
 sint32 g_startInfoType = STARTINFOTYPE_NONE;
 sint32 g_isScenario = FALSE;
 sint32 g_useScenarioCivs = 2;
@@ -493,22 +512,24 @@ uint32 GameFile::Save(const MBCHAR *filepath, SaveInfo *info)
 
 	PROGRESS( 370 );
 
-	MBCHAR	sHeader[_MAX_PATH];
-	strcpy(sHeader, k_GAME_MAGIC_VALUE);
-	size_t n = c3files_fwrite(sHeader, sizeof(uint8), sizeof(k_GAME_MAGIC_VALUE), fpSave);
-	if (n!=sizeof(k_GAME_MAGIC_VALUE))
-	{
-		c3files_fclose(fpSave);
-		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
-
-		return GAMEFILE_ERR_STORE_FAILED;
-	}
-
-	bool createInfo = (info == NULL);
+	const bool createInfo = (info == NULL);
 	if (createInfo)
 	{
 		info = new SaveInfo();
 		GetExtendedInfoFromProfile(info);
+	}
+
+	MBCHAR	sHeader[_MAX_PATH];
+	strcpy(sHeader, k_GAME_MAGIC_VALUE);
+	if (info->gameSetup.HasExtendedRoster()) sHeader[2] = 'N';
+	size_t n = c3files_fwrite(sHeader, sizeof(uint8), sizeof(k_GAME_MAGIC_VALUE), fpSave);
+	if (n!=sizeof(k_GAME_MAGIC_VALUE))
+	{
+		if (createInfo) delete info;
+		c3files_fclose(fpSave);
+		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
+
+		return GAMEFILE_ERR_STORE_FAILED;
 	}
 
 	PROGRESS( 380 );
@@ -621,19 +642,12 @@ uint32 GameFile::Restore(const MBCHAR *filepath)
 
 	g_theProgressWindow->StartCountingTo( 30 );
 
-	g_saveFileVersion = -1;
-	sint32 i;
-	for(i = 0; i < k_NUM_MAGIC_VALUES; i++)
-	{
-		if(strcmp(sHeader, s_magicValue[i].string) == 0) {
-			g_saveFileVersion = s_magicValue[i].version;
-			break;
-		}
-	}
+	bool extendedRoster;
+	const bool validHeader = ReadSaveVersion(sHeader, extendedRoster);
 
 	g_theProgressWindow->StartCountingTo( 40 );
 
-	if(g_saveFileVersion < 0)
+	if (!validHeader)
 	{
 		c3files_fclose(fpLoad);
 		c3errors_FatalDialogFromDB("LOAD_ERROR", "LOAD_NOT_A_SAVEGAME_FILE");
@@ -645,7 +659,7 @@ uint32 GameFile::Restore(const MBCHAR *filepath)
 
 	{
 		SaveInfo info;
-		if(!LoadExtendedGameInfo(fpLoad, &info))
+		if(!LoadExtendedGameInfo(fpLoad, &info, extendedRoster))
 		{
 			c3files_fclose(fpLoad);
 			c3errors_FatalDialogFromDB("LOAD_ERROR", "LOAD_FAILED_TO_LOAD_GAME");
@@ -934,7 +948,7 @@ uint32 GameFile::Restore(const MBCHAR *filepath)
 	return GAMEFILE_ERR_LOAD_OK;
 }
 
-bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
+bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info, bool extendedRoster)
 {
 	size_t n = c3files_fread(info->gameName, sizeof(uint8), _MAX_PATH, saveFile);
 	if (n != _MAX_PATH)
@@ -1076,7 +1090,7 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 		info->networkGUID[i].guid = guid;
 	}
 
-	info->gameSetup.ReadFromFile(saveFile);
+	if (!info->gameSetup.ReadFromFile(saveFile, extendedRoster)) return false;
 
 	NETFunc::Session *  s       = (NETFunc::Session *) &info->gameSetup;
 	dp_session_t *      sess    =
@@ -1178,7 +1192,7 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 	return true;
 }
 
-bool GameFile::LoadBasicGameInfo(FILE *saveFile, SaveInfo *info)
+bool GameFile::LoadBasicGameInfo(FILE *saveFile, SaveInfo *info, bool extendedRoster)
 {
 
 	size_t n = c3files_fread(info->gameName, sizeof(uint8), _MAX_PATH, saveFile);
@@ -1290,7 +1304,7 @@ bool GameFile::LoadBasicGameInfo(FILE *saveFile, SaveInfo *info)
 			info->networkGUID[i].guid = guid;
 		}
 
-		info->gameSetup.ReadFromFile(saveFile); // 720 bytes
+		if (!info->gameSetup.ReadFromFile(saveFile, extendedRoster)) return false;
 
 		n = c3files_fread(&info->options, sizeof(SaveInfo::OptionScreenSettings), 1, saveFile); // Problem, seems to be OK unless BOOL is not 4 bytes
 		if (n != 1)
@@ -1601,7 +1615,7 @@ void GameFile::SetProfileFromExtendedInfo(SaveInfo *info)
 	memcpy(
 		g_gamesetup.GetTribeSlots(),
 		temp.GetTribeSlots(),
-		8  * sizeof( TribeSlot ) );
+		k_NS_MAX_PLAYERS * sizeof(TribeSlot) );
 
 	g_gamesetup.SetLaunched(true);
 	g_gamesetup.Pack();
@@ -1672,13 +1686,13 @@ void GameFile::GetExtendedInfoFromProfile(SaveInfo *info)
 	memset(
 		info->gameSetup.GetTribeSlots(),
 		0,
-		8  * sizeof( TribeSlot ) );
+		k_NS_MAX_PLAYERS * sizeof(TribeSlot) );
 
 	if(g_isScenario)
 	{
 		memset(info->gameSetup.GetSavedTribeSlots(),
 			   0,
-			   8 * sizeof(TribeSlot));
+			   k_NS_MAX_PLAYERS * sizeof(TribeSlot));
 	}
 
 	info->options.tutorialadvice = g_theProfileDB->IsTutorialAdvice();
@@ -1750,25 +1764,14 @@ bool GameFile::ValidateGameFile(MBCHAR const * path, SaveInfo *info)
 		return false;
 	}
 
-	g_saveFileVersion = -1;
-
-	sint32 i;
-	for(i = 0; i < k_NUM_MAGIC_VALUES; i++)
-	{
-		if(strcmp(header, s_magicValue[i].string) == 0)
-		{
-			g_saveFileVersion = s_magicValue[i].version;
-			break;
-		}
-	}
-
-	if(g_saveFileVersion < 0)
+	bool extendedRoster;
+	if (!ReadSaveVersion(header, extendedRoster))
 	{
 		c3files_fclose(saveFile);
 		return false;
 	}
 
-	bool success = LoadBasicGameInfo(saveFile, info);
+	bool success = LoadBasicGameInfo(saveFile, info, extendedRoster);
 
 	c3files_fclose(saveFile);
 
@@ -1789,25 +1792,14 @@ bool GameFile::FetchExtendedSaveInfo(MBCHAR const * fullPath, SaveInfo *info)
 		return false;
 	}
 
-	g_saveFileVersion = -1;
-
-	sint32 i;
-	for(i = 0; i < k_NUM_MAGIC_VALUES; i++)
-	{
-		if(strcmp(header, s_magicValue[i].string) == 0)
-		{
-			g_saveFileVersion = s_magicValue[i].version;
-			break;
-		}
-	}
-
-	if(g_saveFileVersion < 0)
+	bool extendedRoster;
+	if (!ReadSaveVersion(header, extendedRoster))
 	{
 		c3files_fclose(saveFile);
 		return false;
 	}
 
-	bool success = LoadExtendedGameInfo(saveFile, info);
+	bool success = LoadExtendedGameInfo(saveFile, info, extendedRoster);
 
 	c3files_fclose(saveFile);
 

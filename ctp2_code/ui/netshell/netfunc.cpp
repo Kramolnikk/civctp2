@@ -946,31 +946,51 @@ void NETFunc::AIPlayer::Unpack(void) {
 }
 
 NETFunc::STATUS NETFunc::AIPlayer::Load(FILE *f) {
-	if(fread(&(Packet::m_size), sizeof(SizeT), 1, f) == 1)
+	uint8 size = 0;
+	if(fread(&size, sizeof(size), 1, f) == 1 && size <= kLegacyCapacity) {
+		m_size = size;
 		if(fread(m_body, Packet::m_size, 1, f) == 1) {
 			Unpack();
 			return OK;
 		}
+	}
 	return ERR;
 }
 
 NETFunc::STATUS NETFunc::AIPlayer::Save(FILE *f) {
 	Pack();
-	if(fwrite(&(Packet::m_size), sizeof(SizeT), 1, f) == 1)
+	if (m_size > kLegacyCapacity) return ERR;
+	const uint8 size = static_cast<uint8>(m_size);
+	if(fwrite(&size, sizeof(size), 1, f) == 1)
 		if(fwrite(m_body, Packet::m_size, 1, f) == 1)
 			return OK;
 	return ERR;
 }
 
 
-NETFunc::STATUS NETFunc::AIPlayers::Send(dp_t *p, dpid_t id, dpid_t from) {
-	for(iterator i=begin(); i!=end(); i++)
+NETFunc::STATUS NETFunc::AIPlayers::Send(dp_t *p, dpid_t id, dpid_t from)
+{
+	// Sending a separate packet for every AI can fill the reliable window
+	// while a new peer is still receiving the game setup.
+	char batch[dp_MAXLEN_RELIABLE - sizeof(Message::CODE)];
+	size_t used = 0;
+	for (AIPlayer *player : *this)
 	{
-		Message message = Message(Message::ADDAIPLAYER, (*i)->GetBody(), (*i)->GetSize());
-		if(NETFunc::Send(p, &message, id, from) != OK)
-			return ERR;
+		const size_t size = player->GetSize();
+		if (!size || size + 1 > sizeof(batch)) return ERR;
+		if (used + size + 1 > sizeof(batch))
+		{
+			Message packet(Message::ADDAIPLAYER_BATCH, batch, used);
+			if (NETFunc::Send(p, &packet, id, from) != OK) return ERR;
+			used = 0;
+		}
+		batch[used++] = static_cast<char>(size);
+		memcpy(batch + used, player->GetBody(), size);
+		used += size;
 	}
-	return OK;
+	if (!used) return OK;
+	Message packet(Message::ADDAIPLAYER_BATCH, batch, used);
+	return NETFunc::Send(p, &packet, id, from);
 }
 
 
@@ -1409,19 +1429,24 @@ void NETFunc::PlayerSetup::Unpack() {
 }
 
 NETFunc::STATUS NETFunc::PlayerSetup::Load(FILE *f) {
+	uint8 size = 0;
 	if(fread(&m_player, sizeof(dp_playerId_t), 1, f) == 1)
-		if(fread(&(Packet::m_size), sizeof(SizeT), 1, f) == 1)
+		if(fread(&size, sizeof(size), 1, f) == 1 && size <= kLegacyCapacity) {
+			m_size = size;
 			if(fread(m_body, Packet::m_size, 1, f) == 1) {
 				Unpack();
 				return OK;
 			}
+		}
 	return ERR;
 }
 
 NETFunc::STATUS NETFunc::PlayerSetup::Save(FILE *f) {
+	Pack();
+	if (m_size > kLegacyCapacity) return ERR;
+	const uint8 size = static_cast<uint8>(m_size);
 	if(fwrite(&m_player, sizeof(dp_playerId_t), 1, f) == 1) {
-		Pack();
-		if(fwrite(&(Packet::m_size), sizeof(SizeT), 1, f) == 1)
+		if(fwrite(&size, sizeof(size), 1, f) == 1)
 			if(fwrite(m_body, Packet::m_size, 1, f) == 1)
 				return OK;
 	}
@@ -1639,8 +1664,10 @@ void NETFunc::Packet::WriteToFile(FILE *saveFile) const
 	sint32 space = 0; // Add the space from the original implementation
 	c3files_fwrite(&space, sizeof(space), 1, saveFile);
 
-	c3files_fwrite(&m_size, sizeof(m_size), 1, saveFile);
-	c3files_fwrite(&m_body, sizeof(m_body), 1, saveFile);
+	// The save stores the setup fields separately from this legacy packet copy.
+	const uint8 size = m_size <= kLegacyCapacity ? static_cast<uint8>(m_size) : 0;
+	c3files_fwrite(&size, sizeof(size), 1, saveFile);
+	c3files_fwrite(m_body, kLegacyCapacity, 1, saveFile);
 
 	sint8 littleSpace = 0;
 	c3files_fwrite(&littleSpace, sizeof(littleSpace), 1, saveFile);
@@ -1657,8 +1684,10 @@ void NETFunc::Packet::ReadFromFile(FILE *saveFile)
 	sint32 space = 0; // Add the space from the original implementation
 	c3files_fread(&space, sizeof(space), 1, saveFile);
 
-	c3files_fread(&m_size, sizeof(m_size), 1, saveFile);
-	c3files_fread(&m_body, sizeof(m_body), 1, saveFile);
+	uint8 size = 0;
+	c3files_fread(&size, sizeof(size), 1, saveFile);
+	c3files_fread(m_body, kLegacyCapacity, 1, saveFile);
+	m_size = size <= kLegacyCapacity ? size : 0;
 
 	sint8 littleSpace = 0;
 	c3files_fread(&littleSpace, sizeof(littleSpace), 1, saveFile);
@@ -1876,7 +1905,8 @@ char *NETFunc::GameSetup::GetDescription(void) {
 }
 
 void NETFunc::GameSetup::SetDescription(char *d) {
-	strncpy(m_description, d, nf_GAMEDESCLEN);
+	strncpy(m_description, d, sizeof(m_description) - 1);
+	m_description[sizeof(m_description) - 1] = 0;
 }
 
 void NETFunc::GameSetup::SetGroups(char groups) {
@@ -1932,6 +1962,13 @@ void NETFunc::GameSetup::Pack() {
 
 void NETFunc::GameSetup::Unpack() {
 	m_first = m_body;
+	m_description[0] = 0;
+	if (!m_size) return;
+	const char *end = static_cast<const char *>(memchr(m_body, 0, m_size));
+	if (!end || end - m_body >= sizeof(m_description)) {
+		m_size = 0;
+		return;
+	}
 	Pop(m_description);
 }
 
@@ -1939,9 +1976,42 @@ NETFunc::STATUS NETFunc::GameSetup::Send(dp_t *p, dpid_t id, dpid_t from) {
 	Message message = Message(Message::GAMESESSION, &m_session, sizeof(dp_session_t));
 	if(NETFunc::Send(p, &message, id, from) != OK)
 		return ERR;
-	Message packet(Message::GAMEPACKET, GetBody(), GetSize());
-	if(NETFunc::Send(p, &packet, id, from) != OK)
-		return ERR;
+	return SendPacket(p, id, from);
+}
+
+namespace
+{
+	// Account for both the ANet envelope and its reliable header.
+	constexpr size_t kGameSetupDatagram = dp_MAXLEN_RELIABLE - sizeof(NETFunc::Message::CODE);
+
+	struct GameSetupPartHeader
+	{
+		uint16 total;
+		uint16 offset;
+	};
+
+	constexpr size_t kGameSetupPartSize = kGameSetupDatagram - sizeof(GameSetupPartHeader);
+}
+
+NETFunc::STATUS NETFunc::GameSetup::SendPacket(dp_t *p, dpid_t id, dpid_t from)
+{
+	const size_t size = GetSize();
+	if (size <= kGameSetupDatagram)
+	{
+		Message packet(Message::GAMEPACKET, GetBody(), size);
+		return NETFunc::Send(p, &packet, id, from);
+	}
+
+	char body[kGameSetupDatagram];
+	for (size_t offset = 0; offset < size; offset += kGameSetupPartSize)
+	{
+		const GameSetupPartHeader header = { static_cast<uint16>(size), static_cast<uint16>(offset) };
+		const size_t chunk = std::min(kGameSetupPartSize, size - offset);
+		memcpy(body, &header, sizeof(header));
+		memcpy(body + sizeof(header), GetBody() + offset, chunk);
+		Message packet(Message::GAMEPACKET_PART, body, sizeof(header) + chunk);
+		if (NETFunc::Send(p, &packet, id, from) != OK) return ERR;
+	}
 	return OK;
 }
 
@@ -1967,19 +2037,25 @@ bool NETFunc::GameSetup::Handle(dp_t *p, Message *m, dpid_t from) {
 }
 
 NETFunc::STATUS NETFunc::GameSetup::Load(FILE *f) {
+	uint8 size = 0;
 	if(fread(&m_session, sizeof(dp_session_t), 1, f) == 1)
-		if(fread(&(Packet::m_size), sizeof(SizeT), 1, f) == 1)
-			if(fread(m_body, Packet::m_size, 1, f) == 1) {
+		if (fread(&size, sizeof(size), 1, f) == 1) {
+			m_size = size;
+			if (size == UINT8_MAX && fread(&m_size, sizeof(m_size), 1, f) != 1) return ERR;
+			if (m_size <= sizeof(m_body) && fread(m_body, m_size, 1, f) == 1) {
 				Unpack();
 				return OK;
 			}
+		}
 	return ERR;
 }
 
 NETFunc::STATUS NETFunc::GameSetup::Save(FILE *f) {
+	Pack();
+	const uint8 size = static_cast<uint8>(std::min<SizeT>(m_size, UINT8_MAX));
 	if(fwrite(&m_session, sizeof(dp_session_t), 1, f) == 1) {
-		Pack();
-		if(fwrite(&(Packet::m_size), sizeof(SizeT), 1, f) == 1)
+		if (fwrite(&size, sizeof(size), 1, f) == 1 &&
+		    (size != UINT8_MAX || fwrite(&m_size, sizeof(m_size), 1, f) == 1))
 			if(fwrite(m_body, Packet::m_size, 1, f) == 1)
 				return OK;
 	}
@@ -2107,9 +2183,7 @@ char NETFunc::Players::FindSmallestGroup(void) {
 	if(!gameSetup.GetGroups())
 		return 0;
 	iterator i;
-	char gc[nf_GROUPNUMBER];
-	for(sint32 c = 0; c<nf_GROUPNUMBER; c++)
-		gc[c] = 0;
+	char gc[nf_GROUPNUMBER + 1] = {};
 	for(i = begin(); i!=end(); i++)
 		gc[(*i)->GetGroup()]++;
 	char sg = 0;
@@ -2538,8 +2612,7 @@ NETFunc::STATUS NETFunc::SetGameSetupPacket(GameSetup *g) {
 	s_setgamepacket = true;
 	if(s_status != OK)
 		return OK;
-	Message message = Message(Message::GAMEPACKET, g->GetBody(), g->GetSize());
-	if(Send(s_dp, &message, dp_ID_BROADCAST) != OK)
+	if (g->SendPacket(s_dp, dp_ID_BROADCAST) != OK)
 		return ERR;
 	s_setgamepacket = false;
 	return OK;
@@ -3447,6 +3520,43 @@ bool NETFunc::HandleMessage(Message *m) {
 	return MessageHandler::HandleAll(m);
 }
 
+NETFunc::Message *NETFunc::ReceiveGameSetupPart(Message &part)
+{
+	static char body[Packet::kCapacity];
+	static size_t used = 0;
+	static size_t total = 0;
+	static dpid_t sender = dp_ID_NONE;
+	dpid_t host = dp_ID_NONE;
+	if (dpGetCurrentHostId(s_dp, &host) != dp_RES_OK || part.GetSender() != host ||
+	    part.GetBodySize() <= sizeof(GameSetupPartHeader))
+		return nullptr;
+
+	GameSetupPartHeader header;
+	const char *payload = static_cast<const char *>(part.GetBody());
+	memcpy(&header, payload, sizeof(header));
+	const size_t chunk = part.GetBodySize() - sizeof(header);
+	if (header.total <= kGameSetupDatagram || header.total > sizeof(body) ||
+	    header.offset >= header.total ||
+	    chunk != std::min(kGameSetupPartSize, static_cast<size_t>(header.total - header.offset)))
+		return nullptr;
+
+	if (header.offset == 0)
+	{
+		used = 0;
+		total = header.total;
+		sender = host;
+	}
+	if (sender != host || total != header.total || header.offset != used) return nullptr;
+
+	memcpy(body + used, payload + sizeof(header), chunk);
+	used += chunk;
+	if (used != total) return nullptr;
+	used = 0;
+	Message *packet = new Message(Message::GAMEPACKET, body, total);
+	packet->m_sender = sender;
+	return packet;
+}
+
 void NETFunc::Receive(void) {
 
 	s_size = 0;
@@ -3461,10 +3571,42 @@ void NETFunc::Receive(void) {
 		case dp_RES_EMPTY:
 		break;
 		case dp_RES_OK:
-			m = 0;
+			if (s_size < sizeof(Message::CODE)) break;
 			m = new Message(s_buffer, s_size, s_source);
-			if(m && ((char)m->GetCode() == dp_PACKET_INITIALBYTE || (char)m->GetCode() == nf_PACKET_INITIALBYTE || (char)m->GetCode() == ns_PACKET_INITIALBYTE) || m->GetCode() == Message::CHAT)
+			if (m->GetCode() == Message::GAMEPACKET_PART)
+			{
+				Message *complete = ReceiveGameSetupPart(*m);
+				delete m;
+				if (complete) PushMessage(complete);
+			}
+			else if (m->GetCode() == Message::ADDAIPLAYER_BATCH)
+			{
+				dpid_t host = dp_ID_NONE;
+				if (dpGetCurrentHostId(s_dp, &host) == dp_RES_OK && m->GetSender() == host)
+				{
+					char *record = static_cast<char *>(m->GetBody());
+					size_t remaining = m->GetBodySize();
+					while (remaining)
+					{
+						const size_t size = static_cast<uint8>(*record++);
+						--remaining;
+						if (!size || size > remaining) break;
+						Message *player = new Message(Message::ADDAIPLAYER, record, size);
+						player->m_sender = host;
+						PushMessage(player);
+						record += size;
+						remaining -= size;
+					}
+				}
+				delete m;
+			}
+			else if ((char)m->GetCode() == dp_PACKET_INITIALBYTE ||
+			         (char)m->GetCode() == nf_PACKET_INITIALBYTE ||
+			         (char)m->GetCode() == ns_PACKET_INITIALBYTE ||
+			         m->GetCode() == Message::CHAT)
 				PushMessage(m);
+			else
+				delete m;
 		break;
 
 		case dp_RES_BUG:

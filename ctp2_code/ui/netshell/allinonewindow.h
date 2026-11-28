@@ -74,7 +74,9 @@ public:
 		sint32 y = 0 );
 
 	sint32 CurNumHumanPlayers( void );
-	sint32 CurNumAiPlayers( void );
+	sint32 CurNumAiPlayers( void ) const;
+	sint32 CivilizationCapacity() const;
+	sint32 HumanCapacity(sint32 aiPlayers) const;
 	sint32 CurNumPlayers( void );
 
 	MBCHAR m_lname[ 101 ];

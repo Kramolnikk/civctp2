@@ -156,9 +156,9 @@ void nf_GameSetup::Pack()
 	Push( m_difficulty2 );
 
 	sint32 i;
-	for ( i = 0; i < k_NS_MAX_PLAYERS; i++ )
+	for ( i = 0; i < k_NS_LEGACY_PLAYERS; i++ )
 		Push( m_tribeSlots[ i ] );
-	for ( i = 0; i < k_NS_MAX_PLAYERS; i++ )
+	for ( i = 0; i < k_NS_LEGACY_PLAYERS; i++ )
 		Push( m_savedTribeSlots[ i ] );
 
 	sint32 count;
@@ -177,14 +177,28 @@ void nf_GameSetup::Pack()
 	count = ( m_numAvailWonders >> 3 ) + 1;
 	for ( i = 0; i < count; i++ )
 		Push( m_excludedWonders[ i ] );
+
+	if (HasExtendedRoster())
+	{
+		for (i = k_NS_LEGACY_PLAYERS; i < k_NS_MAX_PLAYERS; ++i) Push(m_tribeSlots[i]);
+		for (i = k_NS_LEGACY_PLAYERS; i < k_NS_MAX_PLAYERS; ++i) Push(m_savedTribeSlots[i]);
+	}
 }
 
 void nf_GameSetup::Unpack()
 {
 	GameSetup::Unpack();
 
-	if(m_size < 1)
-		return;
+	const auto remaining = [this] { return static_cast<size_t>(m_body + m_size - m_first); };
+	constexpr size_t settingsSize = sizeof(m_playstyle) + sizeof(m_playstylevalue) +
+		sizeof(m_handicapping) + sizeof(m_dynamicJoin) + sizeof(m_bloodlust) +
+		sizeof(m_pollution) + sizeof(m_civPoints) + sizeof(m_pwPoints) +
+		sizeof(m_startAge) + sizeof(m_endAge) + sizeof(m_mapSize) +
+		sizeof(m_worldType1) + sizeof(m_worldType2) + sizeof(m_worldType3) +
+		sizeof(m_worldType4) + sizeof(m_worldType5) + sizeof(m_worldType6) +
+		sizeof(m_worldShape) + sizeof(m_difficulty1) + sizeof(m_difficulty2);
+	constexpr size_t legacySlotsSize = 2 * k_NS_LEGACY_PLAYERS * sizeof(TribeSlot);
+	if (remaining() < settingsSize + legacySlotsSize) return;
 
 	Pop( m_playstyle );
 	Pop( m_playstylevalue );
@@ -214,27 +228,37 @@ void nf_GameSetup::Unpack()
 	Pop( m_difficulty2 );
 
 	sint32 i;
-	for ( i = 0; i < k_NS_MAX_PLAYERS; i++ )
+	for ( i = 0; i < k_NS_LEGACY_PLAYERS; i++ )
 		Pop( m_tribeSlots[ i ] );
-	for ( i = 0; i < k_NS_MAX_PLAYERS; i++ )
+	for ( i = 0; i < k_NS_LEGACY_PLAYERS; i++ )
 		Pop( m_savedTribeSlots[ i ] );
 
-	sint32 count;
+	const auto readExclusions = [this, &remaining](sint32 &available, sint8 *excluded, sint32 maximum)
+	{
+		if (remaining() < sizeof(available)) return false;
+		sint32 count;
+		Pop(count);
+		if (count < 0 || count > maximum) return false;
+		const size_t bytes = (count >> 3) + 1;
+		if (remaining() < bytes) return false;
+		available = count;
+		for (size_t j = 0; j < bytes; ++j) Pop(excluded[j]);
+		return true;
+	};
+	if (!readExclusions(m_numAvailUnits, m_excludedUnits, k_UNITS_MAX) ||
+	    !readExclusions(m_numAvailImprovements, m_excludedImprovements, k_IMPROVEMENTS_MAX) ||
+	    !readExclusions(m_numAvailWonders, m_excludedWonders, k_WONDERS_MAX))
+		return;
 
-	Pop( m_numAvailUnits );
-	count = ( m_numAvailUnits >> 3 ) + 1;
-	for ( i = 0; i < count; i++ )
-		Pop( m_excludedUnits[ i ] );
-
-	Pop( m_numAvailImprovements );
-	count = ( m_numAvailImprovements >> 3 ) + 1;
-	for ( i = 0; i < count; i++ )
-		Pop( m_excludedImprovements[ i ] );
-
-	Pop( m_numAvailWonders );
-	count = ( m_numAvailWonders >> 3 ) + 1;
-	for ( i = 0; i < count; i++ )
-		Pop( m_excludedWonders[ i ] );
+	const size_t legacySize = k_NS_LEGACY_PLAYERS * sizeof(TribeSlot);
+	const size_t extraSize = sizeof(m_tribeSlots) - legacySize;
+	memset(m_tribeSlots + k_NS_LEGACY_PLAYERS, 0, extraSize);
+	memset(m_savedTribeSlots + k_NS_LEGACY_PLAYERS, 0, extraSize);
+	if (remaining() == 2 * extraSize)
+	{
+		for (i = k_NS_LEGACY_PLAYERS; i < k_NS_MAX_PLAYERS; ++i) Pop(m_tribeSlots[i]);
+		for (i = k_NS_LEGACY_PLAYERS; i < k_NS_MAX_PLAYERS; ++i) Pop(m_savedTribeSlots[i]);
+	}
 }
 
 void nf_GameSetup::SetSavedId( uint32 savedId )
@@ -248,6 +272,21 @@ uint32 nf_GameSetup::GetSavedId( void )
 {
 	uint32 *buff = (uint32 *)GetUserField();
 	return buff[ 1 ];
+}
+
+sint32 nf_GameSetup::GetSavedHumanCount() const
+{
+	sint32 count = 0;
+	for (const TribeSlot &slot : m_savedTribeSlots)
+		if (slot.tribe > 1 && !slot.isAI) ++count;
+	return count;
+}
+
+bool nf_GameSetup::HasExtendedRoster() const
+{
+	for (sint32 i = k_NS_LEGACY_PLAYERS; i < k_NS_MAX_PLAYERS; ++i)
+		if (m_tribeSlots[i].tribe || m_savedTribeSlots[i].tribe) return true;
+	return false;
 }
 
 void nf_GameSetup::WriteToFile(FILE *saveFile) const
@@ -281,8 +320,9 @@ void nf_GameSetup::WriteToFile(FILE *saveFile) const
 	c3files_fwrite(&m_difficulty1, sizeof(m_difficulty1), 1, saveFile);
 	c3files_fwrite(&m_difficulty2, sizeof(m_difficulty2), 1, saveFile);
 
-	c3files_fwrite(&m_tribeSlots, sizeof(m_tribeSlots), 1, saveFile);
-	c3files_fwrite(&m_savedTribeSlots, sizeof(m_savedTribeSlots), 1, saveFile);
+	const size_t slotCount = HasExtendedRoster() ? k_NS_MAX_PLAYERS : k_NS_LEGACY_PLAYERS;
+	c3files_fwrite(m_tribeSlots, sizeof(TribeSlot), slotCount, saveFile);
+	c3files_fwrite(m_savedTribeSlots, sizeof(TribeSlot), slotCount, saveFile);
 
 	c3files_fwrite(&m_numAvailUnits, sizeof(m_numAvailUnits), 1, saveFile);
 	c3files_fwrite(&m_excludedUnits, sizeof(m_excludedUnits), 1, saveFile);
@@ -300,7 +340,7 @@ void nf_GameSetup::WriteToFile(FILE *saveFile) const
 	c3files_fwrite(&space, sizeof(space), 1, saveFile);
 }
 
-void nf_GameSetup::ReadFromFile(FILE *saveFile)
+bool nf_GameSetup::ReadFromFile(FILE *saveFile, bool extendedRoster)
 {
 	sint8 space = 0; // For the original implementation
 
@@ -331,8 +371,12 @@ void nf_GameSetup::ReadFromFile(FILE *saveFile)
 	c3files_fread(&m_difficulty1, sizeof(m_difficulty1), 1, saveFile);
 	c3files_fread(&m_difficulty2, sizeof(m_difficulty2), 1, saveFile);
 
-	c3files_fread(&m_tribeSlots, sizeof(m_tribeSlots), 1, saveFile);
-	c3files_fread(&m_savedTribeSlots, sizeof(m_savedTribeSlots), 1, saveFile);
+	memset(m_tribeSlots, 0, sizeof(m_tribeSlots));
+	memset(m_savedTribeSlots, 0, sizeof(m_savedTribeSlots));
+	const size_t slotCount = extendedRoster ? k_NS_MAX_PLAYERS : k_NS_LEGACY_PLAYERS;
+	if (c3files_fread(m_tribeSlots, sizeof(TribeSlot), slotCount, saveFile) != slotCount ||
+	    c3files_fread(m_savedTribeSlots, sizeof(TribeSlot), slotCount, saveFile) != slotCount)
+		return false;
 
 	c3files_fread(&m_numAvailUnits, sizeof(m_numAvailUnits), 1, saveFile);
 	c3files_fread(&m_excludedUnits, sizeof(m_excludedUnits), 1, saveFile);
@@ -347,7 +391,7 @@ void nf_GameSetup::ReadFromFile(FILE *saveFile)
 	c3files_fread(&m_numAvailWonders, sizeof(m_numAvailWonders), 1, saveFile);
 	c3files_fread(&m_excludedWonders, sizeof(m_excludedWonders), 1, saveFile);
 
-	c3files_fread(&space, sizeof(space), 1, saveFile);
+	return c3files_fread(&space, sizeof(space), 1, saveFile) == 1;
 }
 
 ns_GameSetup::ns_GameSetup(nf_GameSetup * game)

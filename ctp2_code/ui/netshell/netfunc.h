@@ -320,7 +320,9 @@ public:
 		KICKED				= dppt_MAKE(nf_PACKET_INITIALBYTE, 27),
 
 		PINGBACK			= dppt_MAKE(nf_PACKET_INITIALBYTE, 28),
-		UNLAUNCH			= dppt_MAKE(nf_PACKET_INITIALBYTE, 29)
+		UNLAUNCH			= dppt_MAKE(nf_PACKET_INITIALBYTE, 29),
+		GAMEPACKET_PART		= dppt_MAKE(nf_PACKET_INITIALBYTE, 30),
+		ADDAIPLAYER_BATCH	= dppt_MAKE(nf_PACKET_INITIALBYTE, 31)
 	};
 
 	typedef sint16 CODE;
@@ -376,13 +378,14 @@ static Messages messages;
 
 class Packet
 {
-#define nf_MAX_PACKETSIZE dpio_MAXLEN_RELIABLE - sizeof(Message::CODE)
 public:
-	typedef uint8 SizeT;
+	static constexpr size_t kLegacyCapacity = dpio_MAXLEN_RELIABLE - sizeof(Message::CODE);
+	static constexpr size_t kCapacity = 1024;
+	typedef uint16 SizeT;
 protected:
 	SizeT  m_size;
 
-	char   m_body[nf_MAX_PACKETSIZE];
+	char   m_body[kCapacity] = {};
 
 	char*  m_first;
 public:
@@ -407,7 +410,7 @@ public:
 
 	void Set(size_t s, void * b)
 	{
-		Assert(s < nf_MAX_PACKETSIZE);
+		if (s > sizeof(m_body)) return;
 		memcpy(m_body, b, s);
 		m_size = static_cast<NETFunc::Packet::SizeT>(s);
 		m_first = m_body;
@@ -431,7 +434,7 @@ public:
 	}
 
 	void Grow(size_t s) {
-		Assert((m_size + s) <= nf_MAX_PACKETSIZE);
+		Assert((m_size + s) <= sizeof(m_body));
 		m_size = static_cast<SizeT>(m_size + s);
 	}
 
@@ -1200,6 +1203,7 @@ public:
 protected:
 
 	STATUS Send(dp_t *p, dpid_t id, dpid_t from = dp_ID_BROADCAST);
+	STATUS SendPacket(dp_t *p, dpid_t id, dpid_t from = dp_ID_BROADCAST);
 
 	void Pack(void);
 
@@ -1379,6 +1383,7 @@ public:
 	static STATUS Kick(Player *p);
 
 	static void Receive(void);
+	static Message *ReceiveGameSetupPart(Message &part);
 
 	Message *GetMessage(void);
 

@@ -36,8 +36,11 @@
 #include "ns_improvements.h"
 #include "ns_wonders.h"
 
-#define k_NS_MAX_HUMANS		4
-#define k_NS_MAX_PLAYERS	8
+#include "gstypes.h"
+
+constexpr sint32 k_NS_MAX_PLAYERS = k_MAX_PLAYERS - 1;
+constexpr sint32 k_NS_MAX_HUMANS = k_NS_MAX_PLAYERS;
+constexpr sint32 k_NS_LEGACY_PLAYERS = 8;
 
 struct TribeSlot
 {
@@ -176,8 +179,10 @@ public:
 	void   SetSavedId( uint32 savedId );
 	uint32 GetSavedId( void );
 
+	sint32 GetSavedHumanCount() const;
+	bool   HasExtendedRoster() const;
 	void   WriteToFile(FILE *saveFile) const;
-	void   ReadFromFile(FILE *saveFile);
+	bool   ReadFromFile(FILE *saveFile, bool extendedRoster);
 
 private:
 	sint32 m_playstyle;
