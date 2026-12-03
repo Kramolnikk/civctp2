@@ -249,6 +249,7 @@ ProfileDB::ProfileDB()
     m_cityClick                         (FALSE),
     m_endTurnWithEmptyBuildQueues       (FALSE),
     m_runInBackground                   (FALSE),
+	m_allowSinglePlayerLAN              (TRUE),
     m_autoExpireTreatyTurn              (k_EXPIRATION_NEVER),
     m_cityCaptureOptions                (FALSE),
     m_upgrade                           (FALSE),
@@ -475,6 +476,7 @@ ProfileDB::ProfileDB()
 	Var("CityClick"                  , PV_BOOL  , &m_cityClick                  , NULL, false);
 	Var("EndTurnWithEmptyBuildQueues", PV_BOOL  , &m_endTurnWithEmptyBuildQueues, NULL, false);
 	Var("RunInBackground"            , PV_BOOL  , &m_runInBackground            , NULL);
+	Var("AllowSinglePlayerLAN"        , PV_BOOL  , &m_allowSinglePlayerLAN        , NULL, false);
 	Var("AutoExpireTreatyBase"       , PV_NUM   , &m_autoExpireTreatyTurn       , NULL, false);   //
 	Var("CityCaptureOptions"         , PV_BOOL  , &m_cityCaptureOptions         , NULL, false);   //
 	/// @todo Move this to the scenario editor

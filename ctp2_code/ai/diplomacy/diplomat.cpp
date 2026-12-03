@@ -109,6 +109,7 @@
 #include "SlicEngine.h"
 #include "dipwizard.h"
 #include "network.h"
+#include "ChimeraDiplomacy.h"
 #include "net_action.h"
 #include "SelItem.h"
 #include "net_action.h"
@@ -3689,6 +3690,8 @@ void Diplomat::ExecuteEventNewProposal( const PLAYER_INDEX & receiver )
 	if (proposal.detail.first_type > PROPOSAL_NONE && proposal.detail.first_type < PROPOSAL_MAX)
 		++s_proposalStats[proposal.detail.first_type][STAT_SENT];
 	m_foreigners[receiver].SetMyLastNewProposal(proposal);
+	if (g_network.IsHost() && g_network.IsChimera())
+		GetChimeraDiplomacy().Remember(m_playerId, receiver, proposal.id);
 
 	DPRINTF(k_DBG_DIPLOMACY,("  Player %d executes New Proposal for player %d: first  = %s.\n",
 			m_playerId, receiver, s_proposalNames[GetMyLastNewProposal(receiver).detail.first_type].c_str()));

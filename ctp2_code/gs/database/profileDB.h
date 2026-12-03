@@ -376,6 +376,8 @@ private:
     sint32 m_endTurnWithEmptyBuildQueues;
     /// Allow the application to run in the background with autoturn
     sint32 m_runInBackground;
+	/// Allow the LAN host to launch without a second network connection.
+	sint32 m_allowSinglePlayerLAN;
     /// Automatically expiry treaties after a number of turns
     sint32 m_autoExpireTreatyTurn;
     /// Enable city capture options pop-up
@@ -904,6 +906,7 @@ public:
     double PercentHomogenous()                  { return m_homogenous; }
     sint32 PercentRichness()                    { return m_richness; }
     BOOL    IsRunInBackground()                 { return m_runInBackground; }
+	BOOL IsAllowSinglePlayerLAN() const { return m_allowSinglePlayerLAN; }
     BOOL    IsSmoothBorders()                   { return m_smoothBorders; } //emod3
     BOOL    GetShowArmyNames()                  { return m_showArmyNames; } //emod3
     BOOL    IsCityCaptureOptions()              { return m_cityCaptureOptions; } //emod3

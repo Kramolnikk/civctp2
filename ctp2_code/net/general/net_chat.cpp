@@ -78,7 +78,7 @@ NetChat::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	if (m_len < 0 || m_len > k_MAX_CHAT_LEN || m_len != size - pos || m_from >= k_MAX_PLAYERS)
 		return;
 	if(g_network.IsHost()) {
-		sint32 sender = g_network.IdToIndex(id);
+		sint32 sender = g_network.ActingPlayerIndex(id);
 		if (sender < 0 || sender >= k_MAX_PLAYERS) return;
 		Assert(m_from == sender);
 		m_from = (uint8)sender;
@@ -91,12 +91,18 @@ NetChat::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	m_str[m_len] = 0;
 	pos += m_len * sizeof(MBCHAR);
 
+	if (g_network.IsChimera()) {
+		if (g_network.IsHost()) g_network.RelayChimeraChat(this, m_destmask, m_from);
+		g_network.ReceiveChimeraChat(m_destmask, m_str, m_from, m_destmask && !(m_destmask & (m_destmask - 1)));
+		return;
+	}
+
 	if(g_network.IsHost()) {
 		for(sint32 p = 0; p < k_MAX_PLAYERS; p++) {
 			if(!g_player[p]) continue;
 
 			if(m_destmask & (1 << p) && p != g_network.GetPlayerIndex() &&
-			   p != g_network.IdToIndex(id) &&
+			   p != g_network.ActingPlayerIndex(id) &&
 			   g_player[p]->IsNetwork()) {
 				g_network.QueuePacket(g_network.IndexToId(p), this);
 			}

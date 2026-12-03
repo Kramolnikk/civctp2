@@ -70,6 +70,7 @@ enum SAVEINFOLOAD
 #include "MapPoint.h"
 #include "StartingPosition.h"
 #include "civscenarios.h"
+#include "ChimeraRoster.h"
 #include "CivilisationPool.h"
 class CivArchive;
 
@@ -103,6 +104,7 @@ public:
 	CivGuid                 networkGUID[k_MAX_PLAYERS];
 
 	nf_GameSetup gameSetup;
+	ChimeraRoster chimeraRoster;
 
 	struct OptionScreenSettings
 	{
@@ -134,6 +136,7 @@ public:
 		BOOL	musicOn;
 	} options;
 
+	bool exportAsNetwork = false;
 	BOOL isScenario;
 	STARTINFOTYPE startInfoType;
 	sint32 numPositions;

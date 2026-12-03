@@ -493,6 +493,10 @@ ctp_ctp2_SOURCES = \
 	ui/ldl/ldl_memmap.cpp \
 	ui/ldl/ldlif.cpp \
 	ui/netshell/allinonewindow.cpp \
+	ui/netshell/ChimeraRoster.cpp \
+	ui/netshell/ChimeraRoster.h \
+	ui/netshell/ChimeraLobby.cpp \
+	ui/netshell/ChimeraTurn.cpp \
 	ui/netshell/connectionselectwindow.cpp \
 	ui/netshell/dialogboxwindow.cpp \
 	ui/netshell/gameselectwindow.cpp \

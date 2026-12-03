@@ -226,6 +226,7 @@ void NewTurnCount::StartNextPlayer(bool stop)
 
 	if(g_network.IsHost())
 	{
+		if (g_network.IsChimera()) g_network.AdvanceChimeraTurn(next_player);
 		g_network.QueuePacketToAll(new NetInfo(NET_INFO_CODE_BEGIN_TURN, next_player));
 	}
 

@@ -42,6 +42,7 @@
 //----------------------------------------------------------------------------
 
 #include <string>
+#include <deque>
 
 //----------------------------------------------------------------------------
 // Export overview
@@ -68,6 +69,8 @@ enum    NETSTATE
 //----------------------------------------------------------------------------
 
 #include "net_io.h"
+#include "ChimeraRoster.h"
+#include "ChimeraHandoff.h"
 #include "net_const.h"
 #include "gstypes.h"
 #include "GameEventDescription.h"
@@ -194,6 +197,22 @@ public:
 
 	void SetLaunchFromNetFunc(BOOL fromSave);
 	void InitFromNetFunc();
+	void SetChimeraRoster(const ChimeraRoster &roster, uint16 localPeer);
+	const ChimeraRoster &GetChimeraRoster() const { return m_chimeraRoster; }
+	bool IsChimera() const { return m_chimeraRoster.IsEnabled(); }
+	bool OwnsChimeraPlayer(sint32 player) const { return IsChimera() && m_chimeraRoster.Owns(m_chimeraPeer, player); }
+	void SetChimeraTurn(sint32 player, uint32 serial);
+	void AdvanceChimeraTurn(sint32 player);
+	bool SetChimeraControl(sint32 player, bool robot, bool announce = true);
+	void UpdateChimeraScreen();
+	void AcceptChimeraTurn(uint32 serial);
+	bool ChimeraScreenCovered() const;
+	uint32 ChimeraHumanMask() const;
+	bool SetChimeraHandoff(uint32 skip);
+	void RefreshChimeraAgentHandoff(uint32 skip, uint32 lease);
+	const ChimeraHandoff &GetChimeraHandoff() const { return m_chimeraHandoff; }
+	sint32 ConnectionIndex(sint32 player) const;
+	sint32 ActingPlayerIndex(uint16 id);
 	void SetNSPlayerInfo(uint16 id,
 						 char const * name,
 						 int civ,
@@ -323,6 +342,8 @@ public:
 	void HandleObjectNAK(uint32 myId, uint32 realId);
 	void CheckReceivedObject(uint32 id);
 	void AddChatText(MBCHAR *str, uint8 from, BOOL priv);
+	void RelayChimeraChat(Packetizer *packet, uint32 recipients, sint32 sender);
+	void ReceiveChimeraChat(uint32 recipients, MBCHAR *text, uint8 sender, BOOL priv);
 	void SetChatMask(uint32 mask) { m_chatMask = mask; }
 	void SendChatText(MBCHAR *str, size_t len);
 
@@ -514,6 +535,17 @@ private:
 	sint32 m_sessionIndex;
 
 	sint32 m_playerIndex;
+	ChimeraRoster m_chimeraRoster;
+	ChimeraHandoff m_chimeraHandoff;
+	bool m_chimeraOpening = false;
+	uint16 m_chimeraPeer = 0;
+	uint32 m_chimeraSerial = 0;
+	uint32 m_chimeraAccepted = 0;
+	bool m_chimeraEndPending = false;
+	sint32 m_chimeraTurn = -1;
+	sint32 m_chimeraActor = -1;
+	void TagChimeraPacket(Packetizer *packet);
+
 	BOOL m_isMyTurn;
 
 	BOOL m_inLoop;
@@ -563,6 +595,17 @@ private:
 
 	bool m_sensitiveUIBlocked;
 
+	struct ChimeraChatLine
+	{
+		uint32 recipients;
+		uint8 sender;
+		BOOL priv;
+		std::string text;
+	};
+	std::deque<ChimeraChatLine> m_chimeraChat;
+	void SendChimeraChat(uint32 recipients, MBCHAR *text, size_t len, BOOL priv);
+	void RestoreChimeraChat(sint32 player);
+	void DisplayChatText(const MBCHAR *str, uint8 from, BOOL priv, bool replay);
 	std::string m_chatStr;
 	uint32 m_chatMask;
 

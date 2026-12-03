@@ -396,6 +396,8 @@ void World::Reset(sint16 sx, sint16 sy, BOOL yWrap, BOOL xWrap)
 
 void World::AllocateMap()
 {
+	// A newly allocated map has no valid cached paths to any capital.
+	m_capitolDistanceDirtyFlags = ~uint32(0);
     Assert (2 * k_MAP_WRAPAROUND <= m_size.x);
     Assert (2 * k_MAP_WRAPAROUND <= m_size.y);
     Assert (1 <= m_numPlanes && m_numPlanes <= k_MAX_MAP_PLANES);

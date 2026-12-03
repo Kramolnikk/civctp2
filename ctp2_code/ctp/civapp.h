@@ -152,6 +152,7 @@ private:
 	bool		m_appLoaded;
 	bool		m_dbLoaded;
 	bool		m_gameLoaded;
+	bool		m_quitToLobbyPending = false;
 	bool		m_aiFinishedThisTurn;
 	bool		m_inBackground;
 	bool		m_isKeyboardScrolling;

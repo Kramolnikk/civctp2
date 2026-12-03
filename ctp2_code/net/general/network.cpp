@@ -44,6 +44,10 @@
 
 #include "net_types.h"
 #include "network.h"
+#include "ChimeraDiplomacy.h"
+#include "ns_gamesetup.h"
+
+extern nf_GameSetup g_gamesetup;
 #include "net_io.h"
 #include "net_anet.h"
 #include "net_thread.h"
@@ -375,6 +379,7 @@ void
 Network::Cleanup()
 {
 	NetAgreementMatrix::Reset();
+	SetChimeraRoster(ChimeraRoster(), 0);
 	uint16 i;
 
 	c3_RemoveAbortMessage();
@@ -505,6 +510,7 @@ void Network::InitFromNetFunc()
 				ClosePlayer(i);
 			}
 		}
+		if (IsChimera()) numLegalSlots = m_chimeraRoster.GroupCount();
 		g_gamesetup.SetSize(static_cast<sint16>(numLegalSlots));
 		SetMaxPlayers(numLegalSlots);
 		if(!g_exclusions) {
@@ -558,6 +564,40 @@ void Network::InitFromNetFunc()
 			c3_AbortMessage(nonConstStr, k_UTILITY_PROGRESS_ABORT, network_AbortCallback);
 		}
 	}
+}
+
+ChimeraDiplomacy &GetChimeraDiplomacy()
+{
+	static ChimeraDiplomacy diplomacy;
+	return diplomacy;
+}
+
+void Network::SetChimeraRoster(const ChimeraRoster &roster, uint16 localPeer)
+{
+	m_chimeraChat.clear();
+	GetChimeraDiplomacy().Reset();
+	m_chimeraOpening = roster.IsEnabled();
+	m_chimeraRoster = roster;
+	m_chimeraHandoff.Reset();
+	m_chimeraPeer = localPeer;
+	m_chimeraTurn = -1;
+	m_chimeraSerial = 0;
+	m_chimeraAccepted = 0;
+	m_chimeraActor = -1;
+	m_chimeraEndPending = false;
+	UpdateChimeraScreen();
+}
+
+sint32 Network::ConnectionIndex(sint32 player) const
+{
+	if (!IsChimera() || m_chimeraRoster.IsAI(m_chimeraRoster.SeatForPlayer(player))) return player;
+	int group = m_chimeraRoster.GroupForSeat(m_chimeraRoster.SeatForPlayer(player));
+	return group < 0 ? player : m_chimeraRoster.PrimaryPlayer(m_chimeraRoster.GetGroup(group).peer);
+}
+
+sint32 Network::ActingPlayerIndex(uint16 id)
+{
+	return m_chimeraActor >= 0 ? m_chimeraActor : IdToIndex(id);
 }
 
 void Network::SetNSPlayerInfo(uint16 id,
@@ -649,6 +689,7 @@ Network::Process()
 	if(!m_initialized)
 		return;
 
+	if (IsChimera()) UpdateChimeraScreen();
 	DoResetCityOwnerHack();
 
 
@@ -1034,12 +1075,71 @@ Network::GetHandler(uint8* buf,
 	return handler;
 }
 
+namespace
+{
+bool ChimeraConnectionPacket(uint8 *buf, sint32 size)
+{
+	if (size < 2) return false;
+	const uint16 type = MAKE_CIV3_ID(buf[0], buf[1]);
+	if (type == k_PACKET_REPORT_ID || type == k_PACKET_GUID_ID) return true;
+	if (type != k_PACKET_ACTION_ID || size < 4) return false;
+	const sint16 action = getshort(buf + 2);
+	return action == NET_ACTION_REQUEST_RESYNC || action == NET_ACTION_ACK_RESYNC;
+}
+}
+
+void Network::TagChimeraPacket(Packetizer *packet)
+{
+	uint8 *body = packet->m_packetbuf;
+	const sint32 size = packet->m_packetsize;
+	if (!body || size < 2 || (body[0] == 'H' && body[1] == 'C') ||
+	    ChimeraConnectionPacket(body, size)) return;
+	uint8 *tag = new uint8[size + 7];
+	tag[0] = 'H';
+	tag[1] = 'C';
+	tag[2] = static_cast<uint8>(m_playerIndex);
+	for (int i = 0; i < 4; ++i) tag[i + 3] = static_cast<uint8>(m_chimeraSerial >> (8 * i));
+	memcpy(tag + 7, body, size);
+	if (size >= 4 && MAKE_CIV3_ID(body[0], body[1]) == k_PACKET_ACTION_ID &&
+	    getshort(body + 2) == NET_ACTION_END_TURN && OwnsChimeraPlayer(m_chimeraTurn))
+	{
+		m_chimeraEndPending = true;
+		SetMyTurn(FALSE); // Keep orders blocked while the handoff window is suppressed.
+	}
+	delete [] body;
+	packet->m_packetbuf = tag;
+	packet->m_packetsize = size + 7;
+}
+
 void Network::PacketReady(sint32 from,
                           uint8* buf,
                           sint32 size)
 {
-	if(m_deleting)
+	if(m_deleting || !buf || size < 2)
 		return;
+	sint32 actor = -1;
+	uint32 serial = 0;
+	if (IsChimera() && m_iAmHost)
+	{
+		if (buf[0] == 'H' && buf[1] == 'C')
+		{
+			if (size < 9) return;
+			actor = buf[2];
+			for (int i = 0; i < 4; ++i) serial |= static_cast<uint32>(buf[3 + i]) << (8 * i);
+			if (!m_chimeraRoster.Owns(static_cast<uint16>(from), actor)) return;
+			buf += 7;
+			size -= 7;
+			const uint16 type = MAKE_CIV3_ID(buf[0], buf[1]);
+			const bool chat = type == k_PACKET_CHAT_ID;
+			const bool diplomacy = type == k_PACKET_DIP_RESPONSE_ID;
+			// Reliable replies can arrive after a handoff. The decoder also checks
+			// the pending proposal and its creation serial, not just the actor.
+			if (!(chat || (serial && (diplomacy || (serial == m_chimeraSerial && m_chimeraTurn == actor))))) return;
+			if (buf[0] == k_CHUNK_HEAD && buf[1] == k_CHUNK_BODY) return;
+		}
+		else if (!(buf[0] == k_CHUNK_HEAD && buf[1] == k_CHUNK_BODY) &&
+		         !ChimeraConnectionPacket(buf, size)) return;
+	}
 	if(buf[0] == k_CHUNK_HEAD &&
 	   buf[1] == k_CHUNK_BODY) {
 
@@ -1049,7 +1149,8 @@ void Network::PacketReady(sint32 from,
 		if (m_iAmHost && (type == k_PACKET_CITY_ID || type == k_PACKET_CITY2_ID ||
 		                 type == k_PACKET_CITY_BQ_ID || type == k_PACKET_HAPPY_ID))
 		{
-			const sint32 sender = IdToIndex(static_cast<uint16>(from));
+			// A secondary seat may own the city even though it shares the primary connection.
+			const sint32 sender = actor >= 0 ? actor : IdToIndex(static_cast<uint16>(from));
 			if (sender < 0 || SentResync(sender) || size < 6)
 				return;
 
@@ -1069,6 +1170,11 @@ void Network::PacketReady(sint32 from,
 		Packetizer* handler = GetHandler(buf, static_cast<sint16>(size));
 		Assert(handler != NULL);
 		if(handler) {
+			const sint32 previousActor = m_chimeraActor;
+			ChimeraDiplomacy &diplomacy = GetChimeraDiplomacy();
+			const uint32 previousSerial = diplomacy.PacketSerial();
+			m_chimeraActor = actor;
+			diplomacy.SetPacketSerial(serial);
 #if defined(_DEBUG) && defined(WIN32)
 			// ctp2-redux: pin heap damage to the packet that causes it
 			bool heapOkBefore = _CrtCheckMemory() != 0;
@@ -1079,6 +1185,8 @@ void Network::PacketReady(sint32 from,
 				c3debug_dprintf("ctp2-redux: HEAP DAMAGED while handling packet %02x %02x ('%c%c'), size %d, from %d", buf[0], buf[1], buf[0], buf[1], (int)size, (int)from);
 			}
 #endif
+			diplomacy.SetPacketSerial(previousSerial);
+			m_chimeraActor = previousActor;
 			handler->Release();
 		}
 
@@ -1117,6 +1225,11 @@ void Network::RemovePlayer(uint16 id)
 {
 	DPRINTF(k_DBG_NET, ("Removing player %d\n", id));
 
+	if (IsChimera() && !m_deleting && m_chimeraRoster.PrimaryPlayer(id) >= 0)
+	{
+		g_civApp->PostQuitToLobbyAction();
+		return;
+	}
 	if(id == m_pid) {
 		SessionLost();
 		// removing object bookkeeping
@@ -1197,6 +1310,10 @@ void Network::RemovePlayer(uint16 id)
 
 void Network::SetToHost()
 {
+	if (IsChimera()) {
+		if (!m_deleting) g_civApp->PostQuitToLobbyAction();
+		return;
+	}
 	if(!m_readyToStart) {
 		g_civApp->PostQuitToLobbyAction();
 		m_readyToStart = TRUE;
@@ -1236,7 +1353,7 @@ void Network::SetToHost()
 			}
 		}
 
-		SendNewHostMessage(m_playerData[m_playerIndex]->m_name,
+		SendNewHostMessage(m_playerData[ConnectionIndex(m_playerIndex)]->m_name,
 						   m_playerIndex);
 		SetMaxPlayers(CountOpenSlots() + CountTakenSlots());
 
@@ -1268,6 +1385,10 @@ void Network::ChangeHost(uint16 id)
 
 void Network::SessionLost()
 {
+	if (IsChimera()) {
+		if (!m_deleting) g_civApp->PostQuitToLobbyAction();
+		return;
+	}
 	if(g_slicEngine && m_readyToStart) {
 		SlicObject *so = new SlicObject("355SessionLost");
 		so->AddRecipient(m_playerIndex);
@@ -1328,7 +1449,7 @@ void Network::SetReady(uint16 id)
 	}
 
 	if(player->m_id == m_pid) {
-		m_playerIndex = index;
+		m_playerIndex = IsChimera() && OwnsChimeraPlayer(m_chimeraTurn) ? m_chimeraTurn : index;
 
 		if(g_director) {
 			g_director->NextPlayer();
@@ -1612,13 +1733,18 @@ void Network::SetReady(uint16 id)
 
 	SendJoinedMessage(player->m_name, index);
 	QueuePacket(player->m_id, new NetInfoMessage(NET_MSG_PLAYER_JOINED,
-						     m_playerData[m_playerIndex]->m_name,
+						     m_playerData[ConnectionIndex(m_playerIndex)]->m_name,
 						     m_playerIndex));
 
+	if (IsChimera())
+	{
+		if (!m_chimeraSerial) SetChimeraTurn(g_selected_item->GetCurPlayer(), 1);
+		QueuePacket(player->m_id, new NetInfo(NET_INFO_CODE_CHIMERA_TURN, m_chimeraTurn, m_chimeraSerial));
+	}
 	QueuePacket(player->m_id, new NetInfo(NET_INFO_CODE_SET_TURN,
 					      g_selected_item->GetCurPlayer()));
 
-	if(index == g_selected_item->GetCurPlayer()) {
+	if(index == ConnectionIndex(g_selected_item->GetCurPlayer())) {
 		player->m_ackBeginTurn = TRUE;
 	}
 
@@ -1699,8 +1825,8 @@ void Network::SendCityName(CityData *city)
 void
 Network::AddNewUnit(sint32 owner, Unit u)
 {
-	if(m_playerData[owner] && g_player[owner]->IsNetwork()) {
-		m_playerData[owner]->m_createdUnits.Insert(u);
+	if(m_playerData[ConnectionIndex(owner)] && g_player[owner]->IsNetwork()) {
+		m_playerData[ConnectionIndex(owner)]->m_createdUnits.Insert(u);
 	}
 }
 
@@ -1850,8 +1976,8 @@ Network::Enqueue(ArmyData *armyData)
 void
 Network::AddNewArmy(sint32 owner, const Army &army)
 {
-	if(m_playerData[owner] && g_player[owner]->IsNetwork()) {
-		m_playerData[owner]->m_createdArmies.Insert(army);
+	if(m_playerData[ConnectionIndex(owner)] && g_player[owner]->IsNetwork()) {
+		m_playerData[ConnectionIndex(owner)]->m_createdArmies.Insert(army);
 	}
 }
 
@@ -1961,6 +2087,7 @@ Network::QueuePacket(uint16 id,
 
 		m_playerData[index]->m_packetList->AddTail(packet);
 		packet->PacketizeAndSave();
+		if (IsChimera() && m_iAmClient) TagChimeraPacket(packet);
 
 		if(packet->m_unitId != 0) {
 			m_playerData[index]->m_unitHash.Add(packet->m_unitId);
@@ -2001,6 +2128,7 @@ Network::QueuePacketBookmark(uint16 id,
 
 		m_playerData[index]->m_packetList->InsertAt(m_playerData[index]->m_bookmarks->GetTail(), packet);
 		packet->PacketizeAndSave();
+		if (IsChimera() && m_iAmClient) TagChimeraPacket(packet);
 
 		if(packet->m_unitId != 0) {
 			m_playerData[index]->m_unitHash.Add(packet->m_unitId);
@@ -2086,6 +2214,7 @@ void Network::Bookmark(uint16 id)
 
 void Network::Block(sint32 index)
 {
+	index = ConnectionIndex(index);
 
 	if(m_playerData[index])
 		m_playerData[index]->m_blocked++;
@@ -2093,6 +2222,7 @@ void Network::Block(sint32 index)
 
 void Network::Unblock(sint32 index)
 {
+	index = ConnectionIndex(index);
 
 	if(m_playerData[index]) {
 		m_playerData[index]->m_blocked--;
@@ -2127,6 +2257,7 @@ Network::IdToIndex(uint16 id)
 uint16
 Network::IndexToId(sint32 index)
 {
+	index = ConnectionIndex(index);
 	for(sint32 i = 0; i < k_MAX_PLAYERS; i++) {
 		if(m_playerData[i] && m_playerData[i]->m_index == index) {
 			return m_playerData[i]->m_id;
@@ -2138,7 +2269,7 @@ Network::IndexToId(sint32 index)
 
 void Network::SetPlayerIndex(sint32 index, uint16 id)
 {
-	if(id == m_pid) {
+	if(id == m_pid && (!IsChimera() || !m_chimeraSerial || !OwnsChimeraPlayer(m_chimeraTurn))) {
 		m_playerIndex = index;
 	}
 	m_totalTimeUsed = 0;
@@ -2279,6 +2410,20 @@ sint32 Network::FindEmptySlot(PlayerData *player, uint16 id)
 
 sint32 Network::FindOldSlot(PlayerData *player, uint16 id)
 {
+	if (g_gamesetup.GetSavedId() == nf_GameSetup::k_ChimeraLanSavedId)
+	{
+		NSPlayerInfo *selected = GetNSPlayerInfoByID(id);
+		if (!selected) return -1;
+		bool human = false;
+		for (int slot = 0; slot < ChimeraRoster::kSeats; ++slot)
+			if (g_gamesetup.GetSavedTribeSlots()[slot].tribe == selected->m_civ + 1 &&
+			    !g_gamesetup.GetSavedTribeSlots()[slot].isAI) human = true;
+		if (!human) return -1;
+		for (int index = 1; index < k_MAX_PLAYERS; ++index)
+			if (g_player[index] && g_player[index]->GetCivilisation()->GetCivilisation() == selected->m_civ)
+				return m_playerData[index] ? -1 : index;
+		return -1;
+	}
 	sint32 p;
 
 	GUID zeroGuid;
@@ -2329,8 +2474,8 @@ Network::ProcessNewPlayer(uint16 id)
 			player->m_guid = m_guid;
 		}
 
-		newslot = FindOldSlot(player, id);
-		if(newslot < 0) {
+		newslot = IsChimera() ? m_chimeraRoster.PrimaryPlayer(id) : FindOldSlot(player, id);
+		if(newslot < 0 && !IsChimera() && g_gamesetup.GetSavedId() != nf_GameSetup::k_ChimeraLanSavedId) {
 			newslot = FindEmptySlot(player, id);
 		}
 
@@ -2340,7 +2485,8 @@ Network::ProcessNewPlayer(uint16 id)
 			return;
 		}
 
-		if(memcmp(&g_player[newslot]->m_networkGuid, &zeroGuid, sizeof(GUID)) &&
+		if(g_gamesetup.GetSavedId() != nf_GameSetup::k_ChimeraLanSavedId &&
+		   memcmp(&g_player[newslot]->m_networkGuid, &zeroGuid, sizeof(GUID)) &&
 		   memcmp(&g_player[newslot]->m_networkGuid, &player->m_guid, sizeof(GUID))) {
 
 			SendWrongPlayerJoinedMessage(player->m_name, newslot);
@@ -2359,7 +2505,7 @@ Network::ProcessNewPlayer(uint16 id)
 		}
 
 
-		Assert(!g_player[newslot]->IsNetwork());
+		Assert(IsChimera() || g_gamesetup.GetSavedId() == nf_GameSetup::k_ChimeraLanSavedId || !g_player[newslot]->IsNetwork());
 
 
 //		sint32 oldVisPlayer = g_selected_item->GetVisiblePlayer();
@@ -2369,7 +2515,7 @@ Network::ProcessNewPlayer(uint16 id)
 			m_playerIndex = newslot;
 			g_player[m_playerIndex]->m_networkId = m_pid;
 
-			if(newslot == g_selected_item->GetCurPlayer()) {
+			if(newslot == g_selected_item->GetCurPlayer() || OwnsChimeraPlayer(g_selected_item->GetCurPlayer())) {
 				SetMyTurn(TRUE);
 			}
 			if(g_director) {
@@ -2387,13 +2533,24 @@ Network::ProcessNewPlayer(uint16 id)
 			}
 		}
 
+		if (IsChimera())
+		{
+			for (int p = 1; p <= m_chimeraRoster.SeatCount(); ++p)
+			{
+				if (!m_chimeraRoster.Owns(id, p) || !g_player[p]) continue;
+				g_player[p]->m_networkId = id;
+				g_player[p]->m_networkGuid = player->m_guid;
+				g_player[p]->SetPlayerType(id == m_pid ? PLAYER_TYPE_HUMAN : PLAYER_TYPE_NETWORK);
+				ClosePlayer(p);
+			}
+		}
 		player->m_index = newslot;
 
 		NetInfo* netInfo = new NetInfo(NET_INFO_CODE_PLAYER_INDEX,
 									   newslot, player->m_id);
 		QueuePacketToAll(netInfo);
 		QueuePacketToAll(new NetSetPlayerGuid(newslot));
-		if(player->m_name) {
+		if(player->m_name && !IsChimera()) {
 			g_player[newslot]->m_civilisation->AccessData()->SetLeaderName(player->m_name);
 			QueuePacketToAll(new NetSetLeaderName(newslot));
 			if(g_networkPlayersScreen) {
@@ -2423,7 +2580,61 @@ Network::ProcessNewPlayer(uint16 id)
 	}
 }
 
+void Network::RelayChimeraChat(Packetizer *packet, uint32 recipients, sint32 sender)
+{
+	for (int i = 0; i < ChimeraRoster::kGroups; ++i)
+	{
+		const ChimeraRoster::Group &group = m_chimeraRoster.GetGroup(i);
+		if (!group.seats || group.peer == m_chimeraPeer || m_chimeraRoster.Owns(group.peer, sender)) continue;
+		const sint32 primary = m_chimeraRoster.PrimaryPlayer(group.peer);
+		if (primary > 0 && m_playerData[primary] && (recipients & m_chimeraRoster.PlayerMask(group.peer)))
+			QueuePacket(m_playerData[primary]->m_id, packet);
+	}
+}
+
+void Network::ReceiveChimeraChat(uint32 recipients, MBCHAR *text, uint8 sender, BOOL priv)
+{
+	if (!(recipients & m_chimeraRoster.PlayerMask(m_chimeraPeer))) return;
+	if (m_chimeraRoster.Shared(m_chimeraPeer))
+	{
+		if (m_chimeraChat.size() >= 256) m_chimeraChat.pop_front();
+		ChimeraChatLine line = { recipients, sender, priv, text };
+		m_chimeraChat.push_back(line);
+	}
+	if (m_playerIndex > 0 && (recipients & (uint32(1) << m_playerIndex)))
+		AddChatText(text, sender, priv);
+}
+
+void Network::RestoreChimeraChat(sint32 player)
+{
+	if (g_chatBox) g_chatBox->Clear();
+	m_chatList->m_list.DeleteAll();
+	m_chatStr.clear();
+	for (const ChimeraChatLine &line : m_chimeraChat)
+		if (line.recipients & (uint32(1) << player))
+			DisplayChatText(line.text.c_str(), line.sender, line.priv, true);
+}
+
+void Network::SendChimeraChat(uint32 recipients, MBCHAR *text, size_t len, BOOL priv)
+{
+	if (!OwnsChimeraPlayer(m_playerIndex) || ChimeraScreenCovered()) return;
+	const uint32 local = m_chimeraRoster.PlayerMask(m_chimeraPeer);
+	ReceiveChimeraChat(priv ? recipients : recipients | (uint32(1) << m_playerIndex),
+	                   text, static_cast<uint8>(m_playerIndex), priv);
+	if (!(recipients & ~local)) return;
+	NetChat *packet = new NetChat(recipients, text, len);
+	packet->AddRef();
+	if (IsHost()) RelayChimeraChat(packet, recipients, m_playerIndex);
+	else QueuePacket(m_hostId, packet);
+	packet->Release();
+}
+
 void Network::AddChatText(MBCHAR *str, uint8 from, BOOL priv)
+{
+	DisplayChatText(str, from, priv, false);
+}
+
+void Network::DisplayChatText(const MBCHAR *str, uint8 from, BOOL priv, bool replay)
 {
 	if (!str || from >= k_MAX_PLAYERS) return;
 	const MBCHAR *sender = from == 0 ? g_theStringDB->GetNameStr("NETWORK_SENDER_SYSTEM") :
@@ -2443,10 +2654,10 @@ void Network::AddChatText(MBCHAR *str, uint8 from, BOOL priv)
 				m_chatStr[i] = ')';
 		}
 
-		g_chatBox->AddLine(from, m_chatStr.c_str());
+		g_chatBox->AddLine(from, m_chatStr.c_str(), !replay);
 	}
 
-	m_chatList->AddLine((sint32)from, m_chatStr.c_str());
+	if (!replay) m_chatList->AddLine((sint32)from, m_chatStr.c_str());
 }
 
 void Network::SendChatText(MBCHAR *str, size_t len)
@@ -2533,7 +2744,11 @@ void Network::SendChatText(MBCHAR *str, size_t len)
 						dest = atoi(destination);
 					}
 					if(dest > 0 && dest < k_MAX_PLAYERS && g_player[dest]) {
-						NetChat *chatPacket = new NetChat(1 << dest, c, len - (c - str));
+						if (IsChimera()) {
+						SendChimeraChat(uint32(1) << dest, c, len - (c - str), TRUE);
+						return;
+					}
+					NetChat *chatPacket = new NetChat(1 << dest, c, len - (c - str));
 						if(g_network.IsHost()) {
 							QueuePacket(IndexToId(dest), chatPacket);
 						} else {
@@ -2548,6 +2763,10 @@ void Network::SendChatText(MBCHAR *str, size_t len)
 	}
 
 
+	if (IsChimera()) {
+		SendChimeraChat(m_chatMask, str, len, FALSE);
+		return;
+	}
 	AddChatText(str, static_cast<uint8>(g_selected_item->GetVisiblePlayer()), FALSE);
 
 	NetChat *chatPacket = new NetChat(m_chatMask, str, len);
@@ -3121,7 +3340,7 @@ void Network::SetMyTurn(BOOL turn)
 
 BOOL Network::IsLocalPlayer(sint32 index)
 {
-	if(index == m_playerIndex)
+	if(OwnsChimeraPlayer(index) || index == m_playerIndex)
 		return TRUE;
 
 	if(m_iAmClient)
@@ -3279,15 +3498,16 @@ BOOL Network::CanStillSetup(PLAYER_INDEX index)
 
 BOOL Network::CurrentPlayerAckedBeginTurn()
 {
-	Assert(m_playerData[g_selected_item->GetCurPlayer()]);
-	if(!m_playerData[g_selected_item->GetCurPlayer()])
+	Assert(m_playerData[ConnectionIndex(g_selected_item->GetCurPlayer())]);
+	if(!m_playerData[ConnectionIndex(g_selected_item->GetCurPlayer())])
 		return FALSE;
 
-	return m_playerData[g_selected_item->GetCurPlayer()]->m_ackBeginTurn;
+	return m_playerData[ConnectionIndex(g_selected_item->GetCurPlayer())]->m_ackBeginTurn;
 }
 
 void Network::BeginTurn(PLAYER_INDEX index)
 {
+	index = ConnectionIndex(index);
 	if(m_playerData[index]) {
 		m_playerData[index]->m_ackBeginTurn = FALSE;
 	}
@@ -3295,9 +3515,10 @@ void Network::BeginTurn(PLAYER_INDEX index)
 
 void Network::AckBeginTurn(PLAYER_INDEX index)
 {
-	Assert(m_playerData[index]);
-	if(m_playerData[index]) {
-		m_playerData[index]->m_ackBeginTurn = TRUE;
+	PlayerData *peer = m_playerData[ConnectionIndex(index)];
+	Assert(peer);
+	if(peer) {
+		peer->m_ackBeginTurn = TRUE;
 	}
 
 
@@ -3313,18 +3534,18 @@ void Network::AckBeginTurn(PLAYER_INDEX index)
 
 void Network::AddCreatedCity(PLAYER_INDEX owner, Unit &city)
 {
-	if(m_playerData[owner]) {
-		m_playerData[owner]->m_createdCities->Insert(city);
+	if(m_playerData[ConnectionIndex(owner)]) {
+		m_playerData[ConnectionIndex(owner)]->m_createdCities->Insert(city);
 	}
 }
 
 UnitDynamicArray *Network::GetCreatedCities(PLAYER_INDEX owner)
 {
-	Assert(m_playerData[owner]);
-	if(!m_playerData[owner])
+	Assert(m_playerData[ConnectionIndex(owner)]);
+	if(!m_playerData[ConnectionIndex(owner)])
 		return NULL;
 
-	return m_playerData[owner]->m_createdCities;
+	return m_playerData[ConnectionIndex(owner)]->m_createdCities;
 }
 
 void Network::AddResetCityOwnerHack(const Unit &unit)
@@ -3601,6 +3822,35 @@ void Network::SetProgress(sint32 progress)
 void Network::SetReadyToStart(BOOL ready)
 {
 	m_readyToStart = ready;
+	sint32 resumeConvertedAI = -1;
+	if (ready && !IsChimera() && g_gamesetup.GetSavedId() == nf_GameSetup::k_ChimeraLanSavedId)
+		for (int player = 1; player < k_MAX_PLAYERS; ++player)
+			if (g_player[player])
+				for (int slot = 0; slot < ChimeraRoster::kSeats; ++slot)
+					if (g_gamesetup.GetSavedTribeSlots()[slot].isAI &&
+					    g_gamesetup.GetSavedTribeSlots()[slot].tribe == g_player[player]->GetCivilisation()->GetCivilisation() + 1)
+					{
+						if (IsHost() && !g_player[player]->IsRobot() && player == g_selected_item->GetCurPlayer()) resumeConvertedAI = player;
+						g_player[player]->SetPlayerType(PLAYER_TYPE_ROBOT, PlayerTypeChange::AssignOnly);
+					}
+	if (ready && !IsChimera() && g_gamesetup.GetSavedId() == nf_GameSetup::k_ChimeraLanSavedId && g_player[m_playerIndex])
+		g_player[m_playerIndex]->SetPlayerType(PLAYER_TYPE_HUMAN, PlayerTypeChange::AssignOnly);
+	if (IsChimera() && ready)
+		for (int p = 1; p <= m_chimeraRoster.SeatCount(); ++p)
+			if (g_player[p])
+				g_player[p]->SetPlayerType(m_chimeraRoster.IsAI(m_chimeraRoster.SeatForPlayer(p)) ? PLAYER_TYPE_ROBOT :
+				    OwnsChimeraPlayer(p) ? PLAYER_TYPE_HUMAN : PLAYER_TYPE_NETWORK, PlayerTypeChange::AssignOnly);
+	if (IsChimera() && ready && m_iAmHost)
+	{
+		const sint32 current = g_selected_item->GetCurPlayer();
+		if (!m_chimeraSerial) SetChimeraTurn(current, 1);
+		if (OwnsChimeraPlayer(current))
+		{
+			m_playerIndex = current;
+			SetMyTurn(TRUE);
+		}
+	}
+	if (IsChimera()) UpdateChimeraScreen();
 	if(ready) {
 		g_director->AddCopyVision();
 		g_tiledMap->InvalidateMix();
@@ -3631,7 +3881,7 @@ void Network::SetReadyToStart(BOOL ready)
 			for(i = 0; i < k_MAX_PLAYERS; i++) {
 				if(!g_player[i]) continue;
 				if(i == m_playerIndex) continue;
-				if(!m_playerData[i] && !g_player[i]->IsRobot()) {
+				if(!m_chimeraRoster.SeatForPlayer(i) && !m_playerData[ConnectionIndex(i)] && !g_player[i]->IsRobot()) {
 					SendLeftMessage(g_player[i]->m_civilisation->GetLeaderName(), i);
 
 
@@ -3647,7 +3897,7 @@ void Network::SetReadyToStart(BOOL ready)
 						ClosePlayer(i);
 					}
 				}
-				if(i == g_selected_item->GetCurPlayer() && g_player[i]->IsRobot()) {
+				if(i == g_selected_item->GetCurPlayer() && g_player[i]->IsRobot() && i != resumeConvertedAI) {
 
 					g_gevManager->EndTurnRequest();
 				}
@@ -3661,6 +3911,12 @@ void Network::SetReadyToStart(BOOL ready)
 		}
 
 		MainControlPanel::UpdatePlayer(g_selected_item->GetCurPlayer());
+		if (resumeConvertedAI >= 0)
+		{
+			if (NewTurnCount::GetStopPlayer() == resumeConvertedAI) NewTurnCount::SetStopPlayer(m_playerIndex);
+			SetMyTurn(TRUE);
+			g_gevManager->AddEvent(GEV_INSERT_Tail, GEV_BeginScheduler, GEA_Player, resumeConvertedAI, GEA_End);
+		}
 	}
 }
 
@@ -3746,27 +4002,27 @@ void Network::SendNewHostMessage(MBCHAR *name, sint32 player)
 
 void Network::Resync(sint32 playerIndex)
 {
-	if(!m_playerData[playerIndex]) {
+	if(!m_playerData[ConnectionIndex(playerIndex)]) {
 		return;
 	}
 
-	if(m_playerData[playerIndex]->m_sentResync)
+	if(m_playerData[ConnectionIndex(playerIndex)]->m_sentResync)
 		return;
 
 	uint16 id = IndexToId(playerIndex);
 	if(id != 0xffff) {
-		m_playerData[playerIndex]->m_sentResync = TRUE;
+		m_playerData[ConnectionIndex(playerIndex)]->m_sentResync = TRUE;
 
 
 
 
-		m_playerData[playerIndex]->m_createdUnits.Clear();
-		m_playerData[playerIndex]->m_createdArmies.Clear();
-		m_playerData[playerIndex]->m_createdCities->Clear();
+		m_playerData[ConnectionIndex(playerIndex)]->m_createdUnits.Clear();
+		m_playerData[ConnectionIndex(playerIndex)]->m_createdArmies.Clear();
+		m_playerData[ConnectionIndex(playerIndex)]->m_createdCities->Clear();
 
 
 		if(g_selected_item->GetCurPlayer() == playerIndex &&
-		   !m_playerData[playerIndex]->m_ackBeginTurn) {
+		   !m_playerData[ConnectionIndex(playerIndex)]->m_ackBeginTurn) {
 
 
 			g_gevManager->AddEvent(GEV_INSERT_Tail,
@@ -3813,6 +4069,12 @@ void Network::StartResync()
 
 	m_readyToStart = FALSE;
 	m_waitingOnResync = FALSE;
+	if (IsChimera())
+	{
+		// A discarded END can restore the same turn serial. Reopen its Ready gate.
+		m_chimeraEndPending = false;
+		m_chimeraAccepted = 0;
+	}
 
 	if(m_gameObjects) {
 
@@ -3846,6 +4108,7 @@ void Network::StartResync()
 
 void Network::AckResync(sint32 index)
 {
+	index = ConnectionIndex(index);
 	if(!m_playerData[index])
 		return;
 
@@ -3886,10 +4149,10 @@ BOOL Network::SentResync(sint32 playerindex)
 	if(!m_iAmHost)
 		return FALSE;
 
-	if(!m_playerData[playerindex])
+	if(!m_playerData[ConnectionIndex(playerindex)])
 		return FALSE;
 
-	return m_playerData[playerindex]->m_sentResync;
+	return m_playerData[ConnectionIndex(playerindex)]->m_sentResync;
 }
 
 uint32 Network::PackedPos(const MapPoint &pnt)

@@ -44,6 +44,7 @@
 
 #include "c3.h"
 #include "gamefile.h"
+#include "network.h"
 
 #include "AchievementTracker.h"
 #include "AdvanceRecord.h"
@@ -370,7 +371,7 @@ uint32 GameFile::Save(const MBCHAR *filepath, SaveInfo *info)
 	PROGRESS( 130 );
 
 	if(saveEverything)
-		g_turn->Serialize(archive);
+		g_turn->Serialize(archive, info && info->exportAsNetwork);
 
 	PROGRESS( 140 );
 
@@ -593,7 +594,18 @@ uint32 GameFile::Save(const MBCHAR *filepath, SaveInfo *info)
 
 	delete [] compressedData;
 
-	c3files_fclose(fpSave);
+	bool layoutWritten = true;
+	if (g_network.IsChimera())
+	{
+		uint8 layout[ChimeraRoster::kPacketSize];
+		const ChimeraRoster &roster = g_network.GetChimeraRoster();
+		const char *leaders[ChimeraRoster::kSeats] = {};
+		for (int i = 1; i <= roster.SeatCount(); ++i)
+			if (g_player[i]) leaders[i - 1] = g_player[i]->GetLeaderName();
+		roster.SaveLayout(layout, leaders);
+		layoutWritten = c3files_fwrite(layout, 1, sizeof(layout), fpSave) == sizeof(layout);
+	}
+	const bool closed = c3files_fclose(fpSave) == 0 && layoutWritten;
 
 	DPRINTF(k_DBG_FILE,
 	        ("Time to save game data = %4.2f seconds\n", (double)(clock() - start) / CLOCKS_PER_SEC)
@@ -604,7 +616,7 @@ uint32 GameFile::Save(const MBCHAR *filepath, SaveInfo *info)
 		ProgressWindow::EndProgress(g_theProgressWindow);
 	}
 
-	return GAMEFILE_ERR_STORE_OK;
+	return closed ? GAMEFILE_ERR_STORE_OK : GAMEFILE_ERR_STORE_FAILED;
 }
 
 uint32 GameFile::Restore(const MBCHAR *filepath)
@@ -1091,6 +1103,16 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info, bool extende
 	}
 
 	if (!info->gameSetup.ReadFromFile(saveFile, extendedRoster)) return false;
+	if (info->gameSetup.GetSavedId() == nf_GameSetup::k_ChimeraSavedId)
+	{
+		const long resume = ftell(saveFile);
+		uint8 layout[ChimeraRoster::kPacketSize];
+		bool loaded = false;
+		for (int size = sizeof(layout); !loaded && size >= ChimeraRoster::kLegacyPacketSize; --size)
+			if (!fseek(saveFile, -static_cast<long>(size), SEEK_END) && fread(layout, 1, size, saveFile) == size)
+				loaded = info->chimeraRoster.LoadLayout(layout, size);
+		if (resume < 0 || !loaded || fseek(saveFile, resume, SEEK_SET)) return false;
+	}
 
 	NETFunc::Session *  s       = (NETFunc::Session *) &info->gameSetup;
 	dp_session_t *      sess    =
@@ -1500,6 +1522,7 @@ void GameFile::SaveExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 		c3files_fwrite(&guid, 1, sizeof(GUID), saveFile); // Check Linux implementation, should have 16 bytes
 	}
 
+	if (g_network.IsChimera()) info->gameSetup.SetSavedId(nf_GameSetup::k_ChimeraSavedId);
 	info->gameSetup.WriteToFile(saveFile);
 
 	n = c3files_fwrite(&info->options, sizeof(SaveInfo::OptionScreenSettings), 1, saveFile);
@@ -1611,6 +1634,16 @@ void GameFile::SetProfileFromExtendedInfo(SaveInfo *info)
 
 	nf_GameSetup temp = g_gamesetup;
 	g_gamesetup = info->gameSetup;
+	if (temp.GetSavedId() == nf_GameSetup::k_ChimeraLanSavedId &&
+	    (info->gameSetup.GetSavedId() == nf_GameSetup::k_ChimeraSavedId ||
+	     info->gameSetup.GetSavedId() == nf_GameSetup::k_ChimeraLanSavedId))
+	{
+		// Keep the lobby's explicit human/AI conversion when reading the old world.
+		g_gamesetup.SetSavedId(nf_GameSetup::k_ChimeraLanSavedId);
+		g_gamesetup.SetSize(temp.GetSize());
+		memcpy(g_gamesetup.GetSavedTribeSlots(), temp.GetSavedTribeSlots(),
+		       k_NS_LEGACY_PLAYERS * sizeof(TribeSlot));
+	}
 
 	memcpy(
 		g_gamesetup.GetTribeSlots(),

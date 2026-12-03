@@ -176,10 +176,15 @@ public:
 	sint32 GetNumAvailWonders()                       const { return m_numAvailWonders;                   }
 	void   SetNumAvailWonders(sint32 numAvailWonders)       {        m_numAvailWonders = numAvailWonders; }
 
+	enum { k_HotseatCopySavedId = 2, k_ChimeraSavedId = 3, k_ChimeraLanSavedId = 4 };
+	sint32 GetSavedHumanCount() const;
+	bool HasFixedHumanSlots()
+	{
+		return GetSavedId() == k_HotseatCopySavedId || GetSavedId() == k_ChimeraLanSavedId;
+	}
 	void   SetSavedId( uint32 savedId );
 	uint32 GetSavedId( void );
 
-	sint32 GetSavedHumanCount() const;
 	bool   HasExtendedRoster() const;
 	void   WriteToFile(FILE *saveFile) const;
 	bool   ReadFromFile(FILE *saveFile, bool extendedRoster);

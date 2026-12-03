@@ -110,7 +110,8 @@ enum PLAYER_TYPE
 enum class PlayerTypeChange
 {
 	AssignOnly,
-	ResumeAndNotify
+	ResumeAndNotify,
+	ResumeLocally
 };
 
 typedef sint32      PLAYER_INDEX;

@@ -255,6 +255,24 @@ AUI_ERRCODE AllinoneWindow::InitCommon( void )
 	return AUI_ERRCODE_OK;
 }
 
+namespace
+{
+void ChimeraToggle(aui_Control *, uint32 action, uint32, Cookie)
+{
+	if (action == AUI_BUTTON_ACTION_EXECUTE && g_allinoneWindow)
+		g_allinoneWindow->HandleChimeraCommand(g_allinoneWindow->IsChimeraLobby() ? "/chimera off" : "/chimera on");
+}
+
+void ChimeraSeat(aui_Control *, uint32 action, uint32, Cookie cookie)
+{
+	if (action != AUI_BUTTON_ACTION_EXECUTE || !g_allinoneWindow) return;
+	char command[32];
+	snprintf(command, sizeof(command), "/chimera %s %d",
+	         g_allinoneWindow->GetChimeraRoster().IsRestored() ? "group" : "players", cookie.m_sin32Type);
+	g_allinoneWindow->HandleChimeraCommand(command);
+}
+}
+
 AUI_ERRCODE AllinoneWindow::CreateControls( void )
 {
 	AUI_ERRCODE errcode = AUI_ERRCODE_OK;
@@ -681,6 +699,31 @@ AUI_ERRCODE AllinoneWindow::CreateControls( void )
 	m_controls[ CONTROL_CANCELBUTTON ] = control;
 
 	aui_Ldl::SetupHeirarchyFromRoot( "allinonewindow" );
+	aui_Control *chat = m_controls[CONTROL_CHATBOX];
+	c3_Button *chimera = new c3_Button(&errcode, aui_UniqueId(), 2,
+	                                  chat->Height() + 26, 150, 24, "pattern.tga", ChimeraToggle);
+	if (!AUI_NEWOK(chimera, errcode)) return errcode;
+	chimera->SetTextColor(RGB(255, 255, 255));
+	m_controls[CONTROL_CHIMERABUTTON] = chimera;
+	chat->InsertChild(chimera, 0);
+	const sint32 gap = 4;
+	const sint32 left = chimera->X() + chimera->Width() + gap;
+	const sint32 width = chat->Width() - 2 - left - gap * (ChimeraRoster::kGroups - 1);
+	for (sint32 i = 0; i < ChimeraRoster::kGroups; ++i)
+	{
+		const sint32 start = width * i / ChimeraRoster::kGroups;
+		const sint32 end = width * (i + 1) / ChimeraRoster::kGroups;
+		c3_Button *seat = new c3_Button(&errcode, aui_UniqueId(), left + start + gap * i,
+		                                chimera->Y(), end - start, chimera->Height(), "pattern.tga",
+		                                ChimeraSeat, i + 1);
+		if (!AUI_NEWOK(seat, errcode)) return errcode;
+		char text[2] = { static_cast<char>('1' + i), 0 };
+		seat->SetText(text);
+		seat->SetTextColor(RGB(255, 255, 255));
+		m_controls[CONTROL_CHIMERASEAT1 + i] = seat;
+		chat->InsertChild(seat, 0);
+	}
+	UpdateChimeraButton();
 	aui_Ldl::SetupHeirarchyFromRoot( "ruleswindow" );
 	aui_Ldl::SetupHeirarchyFromRoot( "exclusionswindow" );
 
@@ -1708,6 +1751,12 @@ void AllinoneWindow::SetupNewScenario()
 
 AUI_ERRCODE AllinoneWindow::Idle( void )
 {
+	UpdateChimeraButton();
+	if (m_joinedGame && IsChimeraLobby() && ChimeraCanLaunch() && !g_playersetup.IsReadyToLaunch())
+	{
+		aui_Control *ready = m_controls[CONTROL_OKBUTTON];
+		ready->GetAction()->Execute(ready, AUI_BUTTON_ACTION_EXECUTE, 0);
+	}
 	if ( m_mode == CREATE ||
 		 m_mode == CONTINUE_CREATE )
 	{
@@ -1721,6 +1770,7 @@ AUI_ERRCODE AllinoneWindow::Idle( void )
 			if (NETFunc::Message * m = g_netfunc->GetMessage())
 			{
 				g_netfunc->HandleMessage(m);
+				HandleChimeraMessage(*m);
 
 				switch (m->GetCode())
 				{
@@ -1859,7 +1909,7 @@ AUI_ERRCODE AllinoneWindow::Idle( void )
 					m_shouldAddAIPlayer = 0;
 				}
 				else if(m->GetCode() == NETFunc::Message::GAMELAUNCH)
-					launchGame = true;
+					launchGame = !IsChimeraLobby() || ChimeraCanLaunch();
 				else if(m->GetCode() == NETFunc::Message::PLAYERPACKET)
 				{
 					ns_HPlayerListBox *l = (ns_HPlayerListBox *)
@@ -1890,6 +1940,8 @@ AUI_ERRCODE AllinoneWindow::Idle( void )
 			g_netfunc->SetPlayerSetup(&g_playersetup);
 
 			g_netfunc->PushChatMessage(m_messageGameCreate->GetString());
+			if (m_mode == CREATE)
+				g_netfunc->PushChatMessage(const_cast<char *>("For a shared-PC LAN game, type /chimera on."));
 
 			NETFunc::EnumPlayers(false, &gameKey);
 
@@ -1937,6 +1989,7 @@ AUI_ERRCODE AllinoneWindow::Idle( void )
 
 				if ( info )
 				{
+					if (info->chimeraRoster.IsRestored()) StoreChimeraRoster(info->chimeraRoster, true);
 					LoadGUIDs(info);
 
 					m_receivedGuids = true;
@@ -2058,9 +2111,10 @@ AUI_ERRCODE AllinoneWindow::Idle( void )
 			uint32 tickNow = GetTickCount();
 			if ( tickNow - m_tickPlayer > k_PACKET_DELAY )
 			{
-				if ( (!g_gamesetup.GetDynamicJoin() && CurNumHumanPlayers() < 2) ||
+				const sint32 requiredHumans = g_theProfileDB->IsAllowSinglePlayerLAN() ? 1 : 2;
+				if ( (!g_gamesetup.GetDynamicJoin() && CurNumHumanPlayers() < requiredHumans) ||
 					 (g_gamesetup.GetDynamicJoin() && ((ns_HPlayerListBox *)
-				m_controls[ CONTROL_HPLAYERSLISTBOX ])->NumItems() < 2 )
+				m_controls[ CONTROL_HPLAYERSLISTBOX ])->NumItems() < (g_theProfileDB->IsAllowSinglePlayerLAN() ? 1 : 2) )
 					 || g_playersetup.IsReadyToLaunch() )
 				{
 					if ( !m_controls[ CONTROL_OKBUTTON ]->IsDisabled() )
@@ -2103,6 +2157,7 @@ AUI_ERRCODE AllinoneWindow::Idle( void )
 			if (NETFunc::Message * m = g_netfunc->GetMessage())
 			{
 				g_netfunc->HandleMessage(m);
+				HandleChimeraMessage(*m);
 				g_gamesetup.Handle(m);
 
 				switch ( m->GetCode() )
@@ -2237,7 +2292,7 @@ AUI_ERRCODE AllinoneWindow::Idle( void )
 				else if(m->GetCode() == NETFunc::Message::GAMEHOST) {
 					becameHost = true;
 				} else if(m->GetCode() == NETFunc::Message::GAMELAUNCH) {
-					launchGame = true;
+					launchGame = !IsChimeraLobby() || ChimeraCanLaunch();
 				} else if(m->GetCode() == NETFunc::Message::PLAYERKICK) {
 					playerKick = true;
 					n = false;
@@ -2860,7 +2915,7 @@ sint32 AllinoneWindow::CurNumPlayers( void )
 
 sint32 AllinoneWindow::CivilizationCapacity() const
 {
-	sint32 limit = k_NS_MAX_PLAYERS;
+	sint32 limit = IsChimeraLobby() ? ChimeraRoster::kSeats : k_NS_MAX_PLAYERS;
 	if (m_scenInfo.isScenario &&
 	    m_scenInfo.m_startInfoType != STARTINFOTYPE_NONE &&
 	    m_scenInfo.m_startInfoType != STARTINFOTYPE_NOLOCS)
@@ -2870,6 +2925,15 @@ sint32 AllinoneWindow::CivilizationCapacity() const
 
 sint32 AllinoneWindow::HumanCapacity(sint32 aiPlayers) const
 {
+	if (g_gamesetup.HasFixedHumanSlots())
+		return g_gamesetup.GetSavedHumanCount();
+
+	if (IsChimeraLobby())
+	{
+		const sint32 extra = m_chimeraRoster.SeatCount() - m_chimeraRoster.GroupCount();
+		return std::min<sint32>(ChimeraRoster::kGroups, CivilizationCapacity() - aiPlayers - extra);
+	}
+
 	if ((m_mode == CONTINUE_CREATE || m_mode == CONTINUE_JOIN) && !m_scenInfo.isScenario)
 	{
 		const sint32 savedHumans = g_gamesetup.GetSavedHumanCount();
@@ -2884,6 +2948,8 @@ sint32 AllinoneWindow::OKToAddPlayers( void )
 	if (humans == 0) return 1;
 
 	sint32 players = humans + CurNumAiPlayers();
+	if (IsChimeraLobby())
+		players += m_chimeraRoster.SeatCount() - m_chimeraRoster.GroupCount();
 	return players < CivilizationCapacity() ? players : 0;
 }
 
@@ -2977,6 +3043,9 @@ AUI_ERRCODE AllinoneWindow::SetParent( aui_Region *region )
 		AddChild( m_controls[ CONTROL_PLAYERSSHEET ] );
 
 		m_joinedGame = false;
+		m_chimeraRoster = ChimeraRoster();
+		m_savedChimeraRoster = ChimeraRoster();
+		memset(m_savedChimeraSlots, 0, sizeof(m_savedChimeraSlots));
 		m_receivedGuids = false;
 		g_playersetup.SetTribe( 0 );
 
@@ -3233,6 +3302,12 @@ void AllinoneWindow::OKButtonAction::Execute(
 {
 	if ( action != (uint32)AUI_BUTTON_ACTION_EXECUTE ) return;
 
+	if (g_allinoneWindow->ChimeraSetupPending()) return;
+	if (g_allinoneWindow->IsChimeraLobby() && !g_allinoneWindow->ChimeraCanLaunch())
+	{
+		g_allinoneWindow->ConfirmChimeraSeats();
+		return;
+	}
 	if ( g_playersetup.IsReadyToLaunch() ) return;
 
 #if defined(USE_SDL)
@@ -3251,9 +3326,12 @@ void AllinoneWindow::OKButtonAction::Execute(
 
 	if ( g_netfunc->IsHost() && !g_gamesetup.GetDynamicJoin() )
 	{
-		if ( w->CurNumHumanPlayers() <= 1 ||
+		const sint32 requiredHumans = g_gamesetup.HasFixedHumanSlots()
+		                            ? g_gamesetup.GetSavedHumanCount()
+		                            : (g_theProfileDB->IsAllowSinglePlayerLAN() ? 1 : 2);
+		if ( w->CurNumHumanPlayers() < requiredHumans ||
 			 ((aui_ListBox *)w->FindControl( CONTROL_GPLAYERSLISTBOX ))->
-			 NumItems() <= 1 )
+			 NumItems() < (g_theProfileDB->IsAllowSinglePlayerLAN() ? 1 : 2) )
 		{
 			if ( !w->FindControl( CONTROL_GPLAYERSLISTBOX )->IsDisabled() )
 				w->FindControl( CONTROL_GPLAYERSLISTBOX )->Enable( false );
@@ -3272,6 +3350,7 @@ void AllinoneWindow::OKButtonAction::Execute(
 
 	if ( g_netfunc->IsHost() )
 	{
+		if (w->IsChimeraLobby()) g_gamesetup.SetPlayStyle(0);
 		sint32 playStyleValue = g_gamesetup.GetPlayStyleValue();
 
 		switch ( g_gamesetup.GetPlayStyle() )
@@ -3311,6 +3390,11 @@ void AllinoneWindow::OKButtonAction::Execute(
 		{
 			ls->GetAction()->Execute( ls, AUI_SWITCH_ACTION_ON, 0 );
 		}
+
+		// Locking a restored room can queue a setup update. Send it before
+		// launch or the host can reject its own start while guests load.
+		if (w->IsChimeraLobby() && w->IsLoadedChimera() && w->m_shouldUpdateGame)
+			w->ReallyUpdateGameSetup();
 	}
 
 	agesscreen_setStartAge( g_gamesetup.GetStartAge() );
@@ -3383,12 +3467,38 @@ void AllinoneWindow::OKButtonAction::Execute(
 	g_netfunc->PushChatMessage( readytolaunch.GetString() );
 }
 
+void AllinoneWindow::AddChimeraPlayers()
+{
+	for (int index = 1; index <= m_chimeraRoster.SeatCount(); ++index)
+	{
+		int seat = m_chimeraRoster.SeatForPlayer(index);
+		int group = m_chimeraRoster.GroupForSeat(seat);
+		uint16 peer = m_chimeraRoster.GetGroup(group).peer;
+		ns_HPlayerItem *item = GetHPlayerFromId(peer);
+		if (!item) continue;
+		nf_PlayerSetup setup(item->GetPlayer());
+		bool primary = m_chimeraRoster.PrimaryPlayer(peer) == index;
+		int tribe = primary ? setup.GetTribe() : 0;
+		char fallback[80];
+		snprintf(fallback, sizeof(fallback), "%.*s %d", dp_PNAMELEN, item->GetPlayer()->GetName(), seat);
+		const char *name = m_chimeraRoster.GetName(seat);
+		if (!*name) name = primary ? item->GetPlayer()->GetName() : fallback;
+		g_network.SetNSPlayerInfo(peer, name, tribe ? tribe - 1 : CIV_INDEX_RANDOM, setup.GetGroup(),
+		    g_gamesetup.GetHandicapping() ? setup.GetCivPoints() : g_gamesetup.GetCivPoints(),
+		    g_gamesetup.GetHandicapping() ? setup.GetPwPoints() : g_gamesetup.GetPwPoints());
+	}
+}
+
 void AllinoneWindow_SetupGameForLaunch( void )
 {
 	sint32 numPlayers = ((aui_ListBox *)g_allinoneWindow->FindControl(
 		AllinoneWindow::CONTROL_HPLAYERSLISTBOX))->NumItems();
 
-	g_theProfileDB->SetNPlayers(numPlayers + 1);
+	const bool chimera = g_allinoneWindow->IsChimeraLobby();
+	g_network.SetChimeraRoster(g_allinoneWindow->GetChimeraRoster(), g_netfunc->GetPlayer()->GetId());
+	g_theProfileDB->SetNPlayers(1 + (chimera ? g_allinoneWindow->GetChimeraRoster().SeatCount() +
+	                                         g_allinoneWindow->CurNumAiPlayers() : numPlayers));
+	if (chimera) g_allinoneWindow->AddChimeraPlayers();
 
 	aui_ListBox *HPlayersList = (aui_ListBox *)g_allinoneWindow->FindControl(AllinoneWindow::CONTROL_HPLAYERSLISTBOX);
 	sint32 i;
@@ -3419,6 +3529,7 @@ void AllinoneWindow_SetupGameForLaunch( void )
 
 			}
 		} else {
+			if (chimera) continue;
 			nfPlayer = item->GetPlayer();
 			nf_PlayerSetup playersetup(nfPlayer);
 

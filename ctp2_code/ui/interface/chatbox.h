@@ -86,7 +86,8 @@ public:
 	void SetActive(bool active);
 
 	void AddText(const MBCHAR *text);
-	void AddLine(sint32 playerNum, const MBCHAR *text);
+	void AddLine(sint32 playerNum, const MBCHAR *text, bool notify = true);
+	void Clear();
 
 private:
 

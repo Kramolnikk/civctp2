@@ -152,7 +152,14 @@ void ChatBox::SetActive(bool active)
 	m_active = active;
 }
 
-void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text)
+void ChatBox::Clear()
+{
+	if (m_active) SetActive(false);
+	m_chatWindow->GetTextField()->SetFieldText("");
+	m_chatWindow->GetTextBox()->SetHyperText("");
+}
+
+void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text, bool notify)
 {
 	COLOR		color = g_colorSet->ComputePlayerColor(playerNum);
 	COLORREF	colorRef = g_colorSet->GetColorRef(color);
@@ -163,7 +170,7 @@ void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text)
 	aui_Ranger *ranger = m_chatWindow->GetTextBox()->GetRanger();
 	ranger->SetValue(ranger->GetValueX(), ranger->GetMaximumY());
 
-	if (g_c3ui->GetWindow(m_chatWindow->Id()) == NULL)
+	if (notify && g_c3ui->GetWindow(m_chatWindow->Id()) == NULL)
 	{
 		g_soundManager->AddSound(SOUNDTYPE_SFX, (uint32)0,
 									gamesounds_GetGameSoundID(GAMESOUNDS_CHAT_MESSAGE),
@@ -505,6 +512,39 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 			}
 		}
 
+		return TRUE;
+	}
+
+	else if (!strncmp(s, "/chimera handoff ", 17) && g_network.IsChimera())
+	{
+		uint32 mask = 0;
+		const char *args = s + 17;
+		bool valid = !strcmp(args, "manual");
+		if (!strncmp(args, "skip ", 5))
+		{
+			args += 5;
+			valid = *args != 0;
+			while (*args && valid)
+			{
+				if (*args < '1' || *args > '8' || (mask & (1U << (*args - '0')))) { valid = false; break; }
+				mask |= 1U << (*args++ - '0');
+				if (*args && (*args++ != ',' || !*args)) valid = false;
+			}
+		}
+		const bool changed = valid && g_network.SetChimeraHandoff(mask);
+		g_chatBox->AddLine(g_network.GetPlayerIndex(), changed ? "Chimera handoff policy changed." :
+		                  "Use /chimera handoff skip 1,2 or /chimera handoff manual for local human seats.");
+		return TRUE;
+	}
+
+	else if (!strncmp(s, "/chimera type ", 14) && g_network.IsChimera())
+	{
+		int player = 0; char type[16] = {}, extra[2] = {};
+		const bool valid = sscanf(s + 14, "%d %15s %1s", &player, type, extra) == 2 &&
+		                   (!strcmp(type, "ai") || !strcmp(type, "human"));
+		const bool changed = valid && g_network.SetChimeraControl(player, !strcmp(type, "ai"));
+		g_chatBox->AddLine(g_network.GetPlayerIndex(), changed ? "Chimera control changed." :
+		                  "Host only: /chimera type PLAYER ai|human. Keep primary seats human.");
 		return TRUE;
 	}
 

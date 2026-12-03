@@ -2,6 +2,7 @@
 
 #include "net_player.h"
 #include "net_util.h"
+#include "network.h"
 
 #include "player.h"
 #include "Advances.h"
@@ -127,6 +128,9 @@ void NetPlayer::Unpacketize(uint16 id, uint8* buf, uint16 size)
 
 	PLAYER_TYPE playerType;
 	PULLLONGTYPE(playerType, PLAYER_TYPE);
+	if (g_network.IsChimera() && g_network.GetChimeraRoster().SeatForPlayer(pidx))
+		playerType = g_network.GetChimeraRoster().IsAI(g_network.GetChimeraRoster().SeatForPlayer(pidx)) ? PLAYER_TYPE_ROBOT :
+		             g_network.OwnsChimeraPlayer(pidx) ? PLAYER_TYPE_HUMAN : PLAYER_TYPE_NETWORK;
 	p->SetPlayerType(playerType, PlayerTypeChange::AssignOnly);
 	PULLLONG(p->mask_alliance);
 	PULLLONG(p->m_government_type);

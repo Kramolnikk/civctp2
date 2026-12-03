@@ -26,6 +26,7 @@
 #include "net_diplomacy.h"
 
 #include "network.h"
+#include "ChimeraDiplomacy.h"
 #include "net_packet.h"
 #include "net_info.h"
 #include "net_util.h"
@@ -266,6 +267,11 @@ void NetDipResponse::Packetize(uint8 *buf, uint16 &size)
 
 void NetDipResponse::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 {
+	const bool chimeraHost = g_network.IsHost() && g_network.IsChimera();
+	// Header, two fixed proposal arguments, tone and the fixed threat argument.
+	const uint16 argumentSize = 1 + 7 * 4 + 8;
+	const uint16 responseSize = 22 + 2 * (1 + argumentSize) + 1 + 4 + argumentSize;
+	if (chimeraHost && size != responseSize) return;
 	uint16 packid;
 	uint16 pos = 0;
 	PULLID(packid);
@@ -281,11 +287,26 @@ void NetDipResponse::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	netdiplomacy_UnpacketizeProposalData(m_resp.counter, buf, pos);
 	netdiplomacy_UnpacketizeThreatData(m_resp.threat, buf, pos);
 
+	if (chimeraHost)
+	{
+		const sint32 actor = g_network.ActingPlayerIndex(id);
+		if (m_executor != actor || m_resp.senderId <= 0 || m_resp.senderId >= k_MAX_PLAYERS ||
+		    m_resp.receiverId <= 0 || m_resp.receiverId >= k_MAX_PLAYERS || m_resp.senderId == m_resp.receiverId ||
+		    !g_player[m_resp.senderId] || !g_player[m_resp.receiverId] ||
+		    m_resp.type <= RESPONSE_INVALID || m_resp.type >= RESPONSE_MAX) return;
+		if (!((m_executor == m_resp.senderId && m_otherGuy == m_resp.receiverId) ||
+		      (m_executor == m_resp.receiverId && m_otherGuy == m_resp.senderId))) return;
+	}
+
 	// Completed negotiations clear their last response. A repeated acceptance must not
 	// execute the deal again (for example, transfer the same gold a second time).
 	const NewProposal &proposal =
 		Diplomat::GetDiplomat(m_resp.senderId).GetMyLastNewProposal(m_resp.receiverId);
 	if (proposal == Diplomat::s_badNewProposal)
+		return;
+
+	if (chimeraHost &&
+	    !GetChimeraDiplomacy().Accept(m_resp.senderId, m_resp.receiverId, proposal.id))
 		return;
 
 	// A counteroffer can be accepted by the original proposer.

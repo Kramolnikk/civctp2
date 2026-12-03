@@ -9630,6 +9630,7 @@ void Player::SetPlayerType(PLAYER_TYPE pt, PlayerTypeChange change)
 		return;
 
 	if (IsRobot()) ResumeAfterResearchChoice();
+	if (change == PlayerTypeChange::ResumeLocally) return;
 	if(g_network.IsHost())
 	{
 		if(IsRobot())

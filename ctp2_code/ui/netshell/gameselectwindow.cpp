@@ -397,7 +397,9 @@ void GameSelectWindow::PasswordScreenDone( const MBCHAR *password )
 			loadsavescreen_removeMyWindow( AUI_BUTTON_ACTION_EXECUTE );
 
 			g_gamesetup = saveInfo->gameSetup;
-			if (!saveInfo->isScenario && g_gamesetup.GetSavedHumanCount() > 0)
+			if (saveInfo->chimeraRoster.IsRestored())
+				maxConnections = static_cast<sint16>(saveInfo->chimeraRoster.GroupCount());
+			else if (!saveInfo->isScenario && g_gamesetup.GetSavedHumanCount() > 0)
 				maxConnections = static_cast<sint16>(g_gamesetup.GetSavedHumanCount());
 
 			NETFunc::Session *s = (NETFunc::Session *)&g_gamesetup;
@@ -438,7 +440,9 @@ void GameSelectWindow::PasswordScreenDone( const MBCHAR *password )
 			case LSS_LOAD_MP:
 				w->SetScenarioGame( FALSE );
 
-				g_gamesetup.SetSavedId( 1 );
+				if (!g_gamesetup.HasFixedHumanSlots() &&
+				    g_gamesetup.GetSavedId() != nf_GameSetup::k_ChimeraSavedId)
+					g_gamesetup.SetSavedId(1);
 				break;
 
 
@@ -488,7 +492,8 @@ void GameSelectWindow::PasswordScreenDone( const MBCHAR *password )
 		}
 
 		g_gamesetup.SetPassword( temp );
-		g_gamesetup.SetSize(maxConnections);
+		g_gamesetup.SetSize(g_gamesetup.HasFixedHumanSlots()
+		                    ? static_cast<sint16>(g_gamesetup.GetSavedHumanCount()) : maxConnections);
 		g_gamesetup.SetClosed( false );
 		g_gamesetup.SetSyncLaunch( true );
 

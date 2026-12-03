@@ -52,6 +52,7 @@
 #include "player.h"                   // g_player
 #include "net_info.h"
 #include "network.h"
+#include "ns_gamesetup.h"
 #include "net_vision.h"
 #include "SelItem.h"                  // g_selected_item
 #include "tiledmap.h"                 // g_tiledMap
@@ -60,6 +61,16 @@
 #include "World.h"                    // g_theWorld
 
 extern sint32 g_god;
+extern nf_GameSetup g_gamesetup;
+
+namespace
+{
+bool ReceivingChimeraWorld()
+{
+	return g_network.IsClient() && !g_network.ReadyToStart() &&
+	       (g_network.IsChimera() || g_gamesetup.GetSavedId() == nf_GameSetup::k_ChimeraLanSavedId);
+}
+}
 
 /// The fog of war has been toggled off.
 /// This should make all tiles visible once explored.
@@ -562,12 +573,16 @@ void Vision::DoFillCircleOp(const MapPoint &posRC, CIRCLE_OP op,
 			}
 
 			*entry = (*entry + 1) | k_EXPLORED_BIT;
-			Cell *cell = g_theWorld->GetCell(iso);
-			for (sint32 i = 0; i < cell->GetNumTradeRoutes(); ++i)
+			// Full-state resync can deliver cells before their route objects.
+			if (!ReceivingChimeraWorld())
 			{
-				TradeRoute route = cell->GetTradeRoute(i);
-				if (route.IsValid() && std::find(routes.begin(), routes.end(), route) == routes.end())
-					routes.push_back(route);
+				Cell *cell = g_theWorld->GetCell(iso);
+				for (sint32 i = 0; i < cell->GetNumTradeRoutes(); ++i)
+				{
+					TradeRoute route = cell->GetTradeRoute(i);
+					if (route.IsValid() && std::find(routes.begin(), routes.end(), route) == routes.end())
+						routes.push_back(route);
+				}
 			}
 			if(redraw && removeadd)
 			{
@@ -644,6 +659,9 @@ void Vision::DoFillCircleOp(const MapPoint &posRC, CIRCLE_OP op,
 
 void Vision::AddUnseen(const MapPoint &point)
 {
+	// The host sends authoritative fog after cities and units. Do not take
+	// snapshots of the client's incomplete world during that initial sync.
+	if (ReceivingChimeraWorld()) return;
 	if(!IsExplored(point))
 	{
 		return;

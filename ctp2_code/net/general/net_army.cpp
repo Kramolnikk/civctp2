@@ -67,8 +67,8 @@ void NetNewArmy::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	Assert(pos == size);
 
 	if(g_network.IsHost()) {
-		Assert(m_player == g_network.IdToIndex(id));
-		if(m_player != g_network.IdToIndex(id))
+		Assert(m_player == g_network.ActingPlayerIndex(id));
+		if(m_player != g_network.ActingPlayerIndex(id))
 			return;
 	}
 
@@ -139,8 +139,8 @@ void NetRemoveArmy::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	}
 
 	if(g_network.IsHost()) {
-		Assert(m_player == g_network.IdToIndex(id));
-		if(m_player != g_network.IdToIndex(id))
+		Assert(m_player == g_network.ActingPlayerIndex(id));
+		if(m_player != g_network.ActingPlayerIndex(id))
 			return;
 	}
 
@@ -258,7 +258,7 @@ void NetGroupRequest::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 {
 	sint32 pos = 0;
 	uint16 packid;
-	sint32 pl = g_network.IdToIndex(id);
+	sint32 pl = g_network.ActingPlayerIndex(id);
 
 	PULLID(packid);
 	Assert(packid == k_PACKET_GROUP_REQUEST_ID);
@@ -270,7 +270,7 @@ void NetGroupRequest::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	if(m_armyId != 0) {
 		Assert(g_theArmyPool->IsValid(m_armyId));
 		if(!g_theArmyPool->IsValid(m_armyId)) {
-			g_network.Resync(g_network.IdToIndex(id));
+			g_network.Resync(g_network.ActingPlayerIndex(id));
 			return;
 		}
 		theArmy.m_id = m_armyId;
@@ -315,7 +315,7 @@ void NetUngroupRequest::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 {
 	sint32 pos = 0;
 	uint16 packid;
-	sint32 pl = g_network.IdToIndex(id);
+	sint32 pl = g_network.ActingPlayerIndex(id);
 
 	PULLID(packid);
 	Assert(packid == k_PACKET_UNGROUP_REQUEST_ID);

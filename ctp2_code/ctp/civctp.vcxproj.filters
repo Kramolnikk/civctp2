@@ -2282,6 +2282,15 @@
     <ClCompile Include="..\ui\interface\sciencevictorydialog.cpp">
       <Filter>ui\interface\ctp2_Dialogs\ScienceVictory</Filter>
     </ClCompile>
+    <ClCompile Include="..\ui\netshell\ChimeraRoster.cpp">
+      <Filter>ui\netshell</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ui\netshell\ChimeraTurn.cpp">
+      <Filter>ui\netshell</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ui\netshell\ChimeraLobby.cpp">
+      <Filter>ui\netshell</Filter>
+    </ClCompile>
     <ClCompile Include="..\ui\netshell\allinonewindow.cpp">
       <Filter>ui\netshell</Filter>
     </ClCompile>
@@ -4647,6 +4656,9 @@
     </ClInclude>
     <ClInclude Include="..\ui\freetype\ftnameid.h">
       <Filter>ui\freetype No. 1</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ui\netshell\ChimeraRoster.h">
+      <Filter>ui\netshell</Filter>
     </ClInclude>
     <ClInclude Include="..\ui\netshell\allinonewindow.h">
       <Filter>ui\netshell</Filter>

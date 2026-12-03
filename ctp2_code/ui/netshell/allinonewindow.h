@@ -27,6 +27,7 @@ extern AllinoneWindow *g_allinoneWindow;
 
 
 #include "StartingPosition.h"
+#include "ChimeraRoster.h"
 
 struct ns_ScenarioInfo
 {
@@ -110,6 +111,16 @@ public:
 
 
 	void RequestTribe( sint32 index );
+	bool HandleChimeraCommand(const char *text);
+	void ConfirmChimeraSeats();
+	bool ChimeraCanLaunch() const;
+	const ChimeraRoster &GetChimeraRoster() const { return m_chimeraRoster; }
+	void AddChimeraPlayers();
+	bool IsChimeraLobby() const { return m_chimeraRoster.IsEnabled(); }
+	bool IsLoadedChimera() const { return m_chimeraRoster.IsRestored() || m_savedChimeraRoster.IsRestored(); }
+	bool ChimeraSetupPending() const;
+	bool ToggleLoadedChimera(bool enabled);
+	void RememberLoadedChimera(const ChimeraRoster &roster);
 
 	BOOL IsMine( NETFunc::Player *player );
 	ns_HPlayerItem *GetHPlayerFromId( dpid_t id );
@@ -248,6 +259,11 @@ public:
 
 		CONTROL_OKBUTTON,
 		CONTROL_CANCELBUTTON,
+		CONTROL_CHIMERABUTTON,
+		CONTROL_CHIMERASEAT1,
+		CONTROL_CHIMERASEAT2,
+		CONTROL_CHIMERASEAT3,
+		CONTROL_CHIMERASEAT4,
 		CONTROL_LAST,
 		CONTROL_MAX = CONTROL_LAST - CONTROL_FIRST
 	};
@@ -296,6 +312,19 @@ protected:
 	sint32 m_shouldAddAIPlayer;
 
 	bool m_joinedGame;
+
+	ChimeraRoster m_chimeraRoster;
+	ChimeraRoster m_savedChimeraRoster;
+	TribeSlot m_savedChimeraSlots[ChimeraRoster::kSeats] = {};
+	bool StoreChimeraRoster(const ChimeraRoster &roster, bool force = false);
+	void ReadChimeraRoster();
+	void UpdateChimeraButton();
+	void ShowChimeraRoster() const;
+	bool ApplyChimeraRequest(dpid_t peer, NETFunc::Message &message);
+	void SubmitChimeraRequest(ChimeraRoster::Request code, const uint8 *data, size_t size);
+	void HandleChimeraMessage(NETFunc::Message &message);
+	int ChimeraCapacity();
+
 
 	aui_Action *m_dbActionArray[ 1 ];
 

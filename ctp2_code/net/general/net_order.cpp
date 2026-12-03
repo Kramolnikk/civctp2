@@ -186,6 +186,9 @@ void NetOrder::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 
 	sint32 i;
 	uint16 n;
+	if (g_network.IsChimera() && g_network.IsHost() &&
+	    (m_owner != g_network.ActingPlayerIndex(id) || m_army.GetOwner() != m_owner)) return;
+
 	PULLSHORT(n);
 
 	Path *path = NULL;

@@ -2062,6 +2062,7 @@ sint32 CivApp::InitializeGame(CivArchive *archive)
 		                       GEA_End);
 	}
 
+	if (g_network.IsChimera()) g_network.UpdateChimeraScreen();
 	ProgressWindow::EndProgress( g_theProgressWindow );
 
 	return 0;
@@ -2720,8 +2721,10 @@ sint32 CivApp::Process(void)
 	if (m_gameLoaded && g_savedGameRequest && g_selected_item)
 	{
 		Player *    p = g_player[g_selected_item->GetCurPlayer()];
-		if(p && !p->IsRobot()
-		|| g_selected_item->GetVisiblePlayer() == g_selected_item->GetCurPlayer())
+		const bool chimeraHost = g_network.IsChimera() && g_network.IsHost() &&
+		                         g_network.ReadyToStart() && !g_gevManager->EventsPending();
+		if ((p && !p->IsRobot()) || chimeraHost ||
+		    g_selected_item->GetVisiblePlayer() == g_selected_item->GetCurPlayer())
 		{
 			if (g_director)
 				g_director->CatchUp();
@@ -2912,7 +2915,9 @@ sint32 CivApp::QuitToLobby(void)
 		StartMessageSystem();
 	}
 
-	return NetShell::Enter( k_NS_FLAGS_RETURN );
+	const sint32 result = NetShell::Enter( k_NS_FLAGS_RETURN );
+	m_quitToLobbyPending = false;
+	return result;
 }
 
 void CivApp::QuitGame(void)
@@ -3103,6 +3108,9 @@ void CivApp::PostQuitToSPShellAction(void)
 
 void CivApp::PostQuitToLobbyAction(void)
 {
+	// CleanupGame processes UI actions while the old game is still loaded.
+	if (m_quitToLobbyPending) return;
+	m_quitToLobbyPending = true;
 	g_c3ui->AddAction(new QuitToLobbyAction());
 }
 

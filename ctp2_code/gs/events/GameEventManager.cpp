@@ -941,6 +941,8 @@ void GameEventManager::NotifyResync()
 void GameEventManager::EndTurnRequest()
 {
 	const PLAYER_INDEX currentPlayer = g_selected_item->GetCurPlayer();
+	if (g_network.ChimeraScreenCovered() && g_network.OwnsChimeraPlayer(currentPlayer))
+		return;
 	if (currentPlayer == g_selected_item->GetVisiblePlayer())
 	{
 		Player *player = g_player[currentPlayer];

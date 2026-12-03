@@ -320,7 +320,7 @@ void NetAction::Unpacketize(uint16 id, uint8* buf, uint16 size)
 		PULLLONG(m_data[i]);
 	}
 
-	sint32 index = g_network.IdToIndex(id);
+	sint32 index = g_network.ActingPlayerIndex(id);
 
 	if(g_network.SentResync(index)) {
 
@@ -340,7 +340,7 @@ void NetAction::Unpacketize(uint16 id, uint8* buf, uint16 size)
 		}
 		case NET_ACTION_END_TURN:
 		{
-			int curPlayerIndex = g_network.IdToIndex(id);
+			int curPlayerIndex = g_network.ActingPlayerIndex(id);
 
 			if(curPlayerIndex != g_selected_item->GetCurPlayer()) {
 				if(g_turn->SimultaneousMode()) {
@@ -352,8 +352,8 @@ void NetAction::Unpacketize(uint16 id, uint8* buf, uint16 size)
 				if(g_network.ShouldAckBeginTurn()) {
 					DPRINTF(k_DBG_NET, ("NET_ACTION_END_TURN, %d\n", curPlayerIndex));
 
-					Assert(g_network.m_playerData[index]->m_createdArmies.Num() == 0);
-					Assert(g_network.m_playerData[index]->m_createdUnits.Num() == 0);
+					Assert(g_network.m_playerData[g_network.ConnectionIndex(index)]->m_createdArmies.Num() == 0);
+					Assert(g_network.m_playerData[g_network.ConnectionIndex(index)]->m_createdUnits.Num() == 0);
 
 					if(g_battleViewWindow && g_c3ui->GetWindow(g_battleViewWindow->Id())) {
 						battleview_ExitButtonActionCallback(NULL, AUI_BUTTON_ACTION_EXECUTE, 0, nullptr);
@@ -518,10 +518,10 @@ void NetAction::Unpacketize(uint16 id, uint8* buf, uint16 size)
 			DPRINTF(k_DBG_NET, ("Server: client %d created Unit %lx\n",
 								index, m_data[0]));
 
-			if(!g_network.m_playerData[index])
+			if(!g_network.m_playerData[g_network.ConnectionIndex(index)])
 				break;
 
-			PlayerData *pd = g_network.m_playerData[index];
+			PlayerData *pd = g_network.m_playerData[g_network.ConnectionIndex(index)];
 			Assert(pd->m_createdUnits.Num() > 0);
 			if(pd->m_createdUnits.Num() <= 0) {
 				g_network.Resync(index);
@@ -1222,7 +1222,7 @@ void NetAction::Unpacketize(uint16 id, uint8* buf, uint16 size)
 		}
 		case NET_ACTION_END_SLICE:
 		{
-			int curPlayerIndex = g_network.IdToIndex(id);
+			int curPlayerIndex = g_network.ActingPlayerIndex(id);
 
 			Assert(curPlayerIndex == g_selected_item->GetCurPlayer());
 			if(curPlayerIndex != g_selected_item->GetCurPlayer())
@@ -1503,7 +1503,7 @@ void NetAction::Unpacketize(uint16 id, uint8* buf, uint16 size)
 								index, m_data[0], m_data[1]));
 
 			CAUSE_NEW_ARMY cause = (CAUSE_NEW_ARMY)m_data[1];
-			PlayerData *pd = g_network.m_playerData[index];
+			PlayerData *pd = g_network.m_playerData[g_network.ConnectionIndex(index)];
 			Assert((pd && pd->m_createdArmies.Num() > 0) || (cause == CAUSE_NEW_ARMY_UNGROUPING) || (cause == CAUSE_NEW_ARMY_GROUPING));
 			if((!pd || pd->m_createdArmies.Num() <= 0) && (cause != CAUSE_NEW_ARMY_UNGROUPING) && (cause != CAUSE_NEW_ARMY_GROUPING)) {
 				g_network.Resync(index);

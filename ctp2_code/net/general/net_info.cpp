@@ -286,6 +286,8 @@ const uint32 NetInfo::m_args[NET_INFO_CODE_NULL] = {
 	3, // NET_INFO_CODE_ACCOMPLISHED_FEAT
 	1, // NET_INFO_CODE_DISBANDED_CITY_SETTLER
 	1, // NET_INFO_CODE_MATERIALS				(unconfirmed value)
+	2, // NET_INFO_CODE_CHIMERA_TURN
+	2, // NET_INFO_CODE_CHIMERA_CONTROL
 };
 
 void
@@ -338,6 +340,12 @@ NetInfo::Unpacketize(uint16 id, uint8* buf, uint16 size)
 	}
 
 	switch(m_type) {
+		case NET_INFO_CODE_CHIMERA_CONTROL:
+			g_network.SetChimeraControl(m_data, m_data2 != 0, false);
+			break;
+		case NET_INFO_CODE_CHIMERA_TURN:
+			g_network.SetChimeraTurn(m_data, m_data2);
+			break;
 		case NET_INFO_CODE_PLAYER_INDEX:
 
 			g_network.SetPlayerIndex(m_data, (uint16)m_data2);

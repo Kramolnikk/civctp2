@@ -44,6 +44,7 @@
 #include "ns_string.h"
 
 #include "ns_chatbox.h"
+#include "allinonewindow.h"
 
 ns_ChatBox::ns_ChatBox(
 	AUI_ERRCODE *retval,
@@ -226,6 +227,14 @@ void ns_ChatBox::InputFieldAction::Execute(
 		return;
 
 	Assert(strlen(text) <= 240);
+
+	if (g_allinoneWindow &&
+	    g_allinoneWindow->FindControl(AllinoneWindow::CONTROL_CHATBOX) == chatbox &&
+	    g_allinoneWindow->HandleChimeraCommand(text))
+	{
+		chatbox->GetInputField()->SetFieldText("");
+		return;
+	}
 
 	if(chatbox->IsWhisper()) {
 		if(chatbox->GetPlayer())

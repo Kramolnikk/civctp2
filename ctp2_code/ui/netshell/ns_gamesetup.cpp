@@ -261,6 +261,14 @@ void nf_GameSetup::Unpack()
 	}
 }
 
+sint32 nf_GameSetup::GetSavedHumanCount() const
+{
+	sint32 count = 0;
+	for (const TribeSlot &slot : m_savedTribeSlots)
+		if (slot.tribe > 1 && !slot.isAI) ++count;
+	return count;
+}
+
 void nf_GameSetup::SetSavedId( uint32 savedId )
 {
 	uint32 *buff = (uint32 *)GetUserField();
@@ -272,14 +280,6 @@ uint32 nf_GameSetup::GetSavedId( void )
 {
 	uint32 *buff = (uint32 *)GetUserField();
 	return buff[ 1 ];
-}
-
-sint32 nf_GameSetup::GetSavedHumanCount() const
-{
-	sint32 count = 0;
-	for (const TribeSlot &slot : m_savedTribeSlots)
-		if (slot.tribe > 1 && !slot.isAI) ++count;
-	return count;
 }
 
 bool nf_GameSetup::HasExtendedRoster() const

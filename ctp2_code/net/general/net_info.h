@@ -187,6 +187,8 @@ enum NET_INFO_CODE {
 	// Propagate PW each turn update
 	NET_INFO_CODE_MATERIALS,					// unconfirmed value
 
+	NET_INFO_CODE_CHIMERA_TURN,
+	NET_INFO_CODE_CHIMERA_CONTROL,
 	NET_INFO_CODE_NULL
 };
 
