@@ -169,7 +169,7 @@ lobbywindow:nswindow {
 
 	changebutton:nscommonbutton {
 
-		int	xpix	149
+		int	xpix	50
 
 		int	ypix	278
 
@@ -185,7 +185,7 @@ lobbywindow:nswindow {
 
 	createbutton:nscommonbutton {
 
-		int	xpix	310
+		int	xpix	191
 
 		int	ypix	278
 
@@ -201,7 +201,7 @@ lobbywindow:nswindow {
 
 	joinbutton:nscommonbutton {
 
-		int	xpix	469
+		int	xpix	332
 
 		int	ypix	278
 
@@ -214,6 +214,28 @@ lobbywindow:nswindow {
 	}
 
 
+
+	# Language-neutral entry point. Text can be localized in an LDL override.
+	ipbutton:nscommonbutton {
+		int xpix 473
+		int ypix 278
+		int widthpix 123
+		int heightpix 21
+		bool nodatabase true
+		string text "IP..."
+	}
+	ipprompt {
+		bool nodatabase true
+		string text "Host IPv4 address (optional :port):"
+	}
+	ipinvalid {
+		bool nodatabase true
+		string text "Cannot connect. Enter an IPv4 address, for example 192.168.0.134 or 192.168.0.134:23000 (port 1-65535)."
+	}
+	iptimeout {
+		bool nodatabase true
+		string text "No game found at this address. Check the host IP, UDP port and that the host has created a room."
+	}
 
 	currentlobbystatictext:nsstatictext {
 
@@ -422,7 +444,7 @@ lobbywindow:nswindow {
 
 		int	xpix	48
 
-		int	ypix	310
+		int	ypix	321
 
 
 		string	text	"str_ldl_Profile"
@@ -433,7 +455,7 @@ lobbywindow:nswindow {
 
 		int	xpix	48
 
-		int	ypix	355
+		int	ypix	362
 
 		string	text	"str_ldl_Details"
 
@@ -444,7 +466,7 @@ lobbywindow:nswindow {
 
 		int	xpix	38
 
-		int	ypix	400
+		int	ypix	403
 
 		int	widthpix	100
 
@@ -460,7 +482,7 @@ lobbywindow:nswindow {
 
 		int	xpix	38
 
-		int	ypix	425
+		int	ypix	428
 
 		int	widthpix	100
 
