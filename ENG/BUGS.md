@@ -4,6 +4,8 @@ Full descriptions of conditions, reproduction, changes, and validation.
 
 ## Game bugs
 
+- [Keyboard layout does not switch in Windows](AE-174.md)
+
 - [City Walls barely protect against religious conversion](AE-173.md)
 - [Linux does not discover Windows LAN games](AE-172.md)
 - [Unloading a transport skips movement animation](AE-170.md)
