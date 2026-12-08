@@ -4,6 +4,7 @@ Full descriptions of conditions, reproduction, changes, and validation.
 
 ## Game bugs
 
+- [City Walls barely protect against religious conversion](AE-173.md)
 - [Linux does not discover Windows LAN games](AE-172.md)
 - [Unloading a transport skips movement animation](AE-170.md)
 - [Chinese text files fail to load at startup](AE-169.md)
