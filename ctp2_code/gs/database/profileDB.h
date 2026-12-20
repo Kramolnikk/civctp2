@@ -441,6 +441,10 @@ private:
     /// option skips it too)
     sint32 m_playIntroMovie;
 
+	/// UDP port for LAN discovery and game traffic; the launch override is not saved.
+	sint32 m_networkPort;
+	static sint32 s_networkPortOverride;
+
     PointerList<ProfileVar> *m_vars;
     BOOL m_loadedFromTutorial;
     BOOL m_dontSave;
@@ -902,6 +906,9 @@ public:
     double PercentContinent()                   { return m_continent; }
     double PercentHomogenous()                  { return m_homogenous; }
     sint32 PercentRichness()                    { return m_richness; }
+	sint32 GetNetworkPort() const;
+	static void SetNetworkPortOverride(sint32 port) { s_networkPortOverride = port; }
+
     BOOL    IsRunInBackground()                 { return m_runInBackground; }
     BOOL    IsSmoothBorders()                   { return m_smoothBorders; } //emod3
     BOOL    GetShowArmyNames()                  { return m_showArmyNames; } //emod3

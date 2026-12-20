@@ -40,6 +40,7 @@
 #include "c3.h"
 #include "netfunc.h"
 #include "c3files.h"
+#include "profileDB.h"
 #include <algorithm>
 
 #if defined(_DEBUG)
@@ -730,6 +731,13 @@ NETFunc::TransportSetup::TransportSetup(Transport *t) {
 	m_parameters.modeministr = StringDup(t->GetParams()->modeministr);
 	m_parameters.phonenum = StringDup(t->GetParams()->phonenum);
 	type = t->GetType();
+	// The LAN port must be shared by broadcast participants; other transports keep their setup.
+	const char *filename = strrchr(m_transport.fname, '\\');
+	const char *slash = strrchr(m_transport.fname, '/');
+	if (slash && (!filename || slash > filename)) filename = slash;
+	filename = filename ? filename + 1 : m_transport.fname;
+	if (stricmp(filename, "wudplan.dll") == 0)
+		m_parameters.portnum = g_theProfileDB->GetNetworkPort();
 }
 
 NETFunc::TransportSetup::~TransportSetup(void) {
