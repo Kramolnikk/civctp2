@@ -128,8 +128,28 @@ void loadsavescreen_deleteDialog( bool response, Cookie data )
 
 
 
-sint32	loadsavescreen_displayMyWindow(uint32 type)
+static bool CanExportHotseat()
 {
+	if (g_turn && g_network.IsActive() && g_network.IsHost() && g_network.IsMyTurn()
+	    && !g_turn->SimultaneousMode())
+	{
+		sint32 humans = 0;
+		for (PLAYER_INDEX p = 1; p < k_MAX_PLAYERS; ++p)
+		{
+			Player *player = g_player[p];
+			if (player && !player->m_isDead && (player->IsHuman() || player->IsNetwork()))
+				++humans;
+		}
+		if (humans >= 2) return true;
+	}
+	MessageBoxDialog::Information("str_ldl_lan_hotseat_requirements", "HotseatCopyRequirements");
+	return false;
+}
+
+sint32	loadsavescreen_displayMyWindow(uint32 type, bool exportAsHotseat)
+{
+	if (exportAsHotseat && (type != LSS_SAVE_GAME || !CanExportHotseat()))
+		return AUI_ERRCODE_INVALIDPARAM;
 	if (type == LSS_SAVE_MP && g_turn && g_turn->IsHotSeat() && !g_network.IsActive())
 	{
 		sint32 civilizations = 0;
@@ -153,6 +173,8 @@ sint32	loadsavescreen_displayMyWindow(uint32 type)
 	if (retval == AUI_ERRCODE_OK)
     {
 		g_loadsaveWindow->SetType(type);
+		if (exportAsHotseat)
+			g_loadsaveWindow->GetSaveInfoToSave()->exportMode = SaveInfo::ExportMode::Hotseat;
 		g_c3ui->AddWindow(g_loadsaveWindow);
 		keypress_RegisterHandler(g_loadsaveWindow);
 	}
@@ -687,6 +709,8 @@ void loadsavescreen_SaveGame(const MBCHAR *usePath, const MBCHAR *useName)
 
 	Assert( saveInfo != NULL );
 	if ( !saveInfo ) return;
+	// The host may have lost a player while the save dialog was open.
+	if (saveInfo->exportMode == SaveInfo::ExportMode::Hotseat && !CanExportHotseat()) return;
 
 	if (!g_loadsaveWindow->GetGameName(saveInfo->gameName)) return;
 	if (!g_loadsaveWindow->GetSaveName(saveInfo->fileName)) return;
@@ -889,9 +913,9 @@ void loadsavescreen_SaveMPGame(void)
 		}
 	}
 
-	saveInfo->exportAsNetwork = g_turn && g_turn->IsHotSeat() && !g_network.IsActive();
-	if (saveInfo->exportAsNetwork)
+	if (g_turn && g_turn->IsHotSeat() && !g_network.IsActive())
 	{
+		saveInfo->exportMode = SaveInfo::ExportMode::Network;
 		nf_GameSetup setup;
 		setup.Init();
 		setup.SetName(saveInfo->gameName);
