@@ -225,16 +225,7 @@ lobbywindow:nswindow {
 		string text "IP..."
 	}
 	ipprompt {
-		bool nodatabase true
-		string text "Host IPv4 address (optional :port):"
-	}
-	ipinvalid {
-		bool nodatabase true
-		string text "Cannot connect. Enter an IPv4 address, for example 192.168.0.134 or 192.168.0.134:23000 (port 1-65535)."
-	}
-	iptimeout {
-		bool nodatabase true
-		string text "No game found at this address. Check the host IP, UDP port and that the host has created a room."
+		string text "str_ldl_lan_prompt"
 	}
 
 	currentlobbystatictext:nsstatictext {
