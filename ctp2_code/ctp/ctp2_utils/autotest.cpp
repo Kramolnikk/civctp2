@@ -121,6 +121,16 @@ namespace
 		return true;
 	}
 
+	void HandleResearchChoice(bool single)
+	{
+		if (!sci_advancescreen_isOnScreen()) return;
+		// In single player the event queue waits for confirmation of the selected advance.
+		if (single)
+			sci_advancescreen_backPress(NULL, AUI_BUTTON_ACTION_EXECUTE, 0, nullptr);
+		else
+			sci_advancescreen_removeMyWindow(AUI_BUTTON_ACTION_EXECUTE);
+	}
+
 	// Play the own civilisation a little, through the same game events and
 	// city/player calls the user interface uses, so the actions travel over
 	// the network like real clicks. Uses its own random generator: the
@@ -693,8 +703,7 @@ void autotest_Process(bool gameLoaded)
 	if (s_play && round != s_playedRound && Now() - s_myTurnSince > playAt)
 	{
 		s_playedRound = round;
-		if (sci_advancescreen_isOnScreen())
-			sci_advancescreen_removeMyWindow(AUI_BUTTON_ACTION_EXECUTE);
+		HandleResearchChoice(single);
 		PlayTurn(me, round);
 	}
 
@@ -713,8 +722,7 @@ void autotest_Process(bool gameLoaded)
 	// Retry the end of turn every few seconds in case a request was swallowed.
 	if (Now() - s_myTurnSince > endAt && Now() - s_lastEndTurn > 4.0)
 	{
-		if (sci_advancescreen_isOnScreen())
-			sci_advancescreen_removeMyWindow(AUI_BUTTON_ACTION_EXECUTE);
+		HandleResearchChoice(single);
 
 		s_lastEndTurn = Now();
 		autotest_Log("end turn (round %d)", round);
