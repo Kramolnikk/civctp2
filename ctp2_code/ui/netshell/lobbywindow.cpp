@@ -32,6 +32,7 @@
 
 #include "c3.h"
 #include "lobbywindow.h"
+#include "profileDB.h"
 
 #include "aui_ldl.h"
 #include "aui_uniqueid.h"
@@ -99,7 +100,8 @@ AUI_ERRCODE LobbyWindow::InitCommon( void )
 	s_startedLeavingAt = 0;
 
 	m_wait = false;
-	m_directAddress[0] = 0;
+	const char *last = g_theProfileDB->GetLastLanAddress();
+	strcpy(m_directAddress, strlen(last) < sizeof(m_directAddress) ? last : "");
 	m_directStarted = 0;
 	m_directInvalid = false;
 	m_directPending = false;
@@ -711,7 +713,12 @@ void LobbyWindow::DirectIPResponse(bool response, const char *text, Cookie cooki
 		g_lobbyWindow->m_directInvalid = true;
 		return;
 	}
-	strcpy(g_lobbyWindow->m_directAddress, text);
+	// Preserve an omitted port so the next launch can use its own NetPort.
+	text += strspn(text, " \t\r\n\v\f");
+	const size_t length = strspn(text, "0123456789.:");
+	memcpy(g_lobbyWindow->m_directAddress, text, length);
+	g_lobbyWindow->m_directAddress[length] = 0;
+	g_theProfileDB->SetLastLanAddress(g_lobbyWindow->m_directAddress);
 	g_lobbyWindow->m_directStarted = GetTickCount();
 	g_lobbyWindow->m_directPending = true;
 	g_lobbyWindow->m_controls[CONTROL_IPBUTTON]->Enable(FALSE);
