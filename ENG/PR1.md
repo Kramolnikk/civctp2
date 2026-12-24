@@ -2,7 +2,7 @@
 
 [All reports](BUGS.md) · [Русский](../RU/PR1.md)
 
-Each of the 84 changes has its own commit. Follow a link for the conditions, cause, fix and test results.
+Each of the 85 changes has its own commit. Follow a link for the conditions, cause, fix and test results.
 
 ## Cities and construction
 
@@ -94,6 +94,7 @@ Each of the 84 changes has its own commit. Follow a link for the conditions, cau
 ## Map, windows and text
 
 - [AE-175](AE-175.md) — Smoothing terrain in the editor preserves underwater ridges next to shallow water.
+- [AE-264](AE-264.md) — A continental shelf or submarine canyon keeps its orientation when a ridge reaches it from deep water. The terrain types stay the same.
 - [AE-192](AE-192.md) — Tile selection checks the last available variant and wraps back to the start of the list correctly.
 - [AE-177](AE-177.md) — SDL draws graph labels below the horizontal axis in saved game previews.
 - [AE-178](AE-178.md) — In the multiplayer lobby, the selected row stays inside the Game Style dropdown border.
