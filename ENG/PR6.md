@@ -23,6 +23,8 @@ German text stores ß as `0xDF`. The Windows edit control used the system code p
 
 ## Language packs and playtest builds
 
+SDL now uses the same character boundaries for arrow keys, word selection, Backspace and Delete. The decoder handles movement in both directions. The game still uses single-byte text internally.
+
 An optional [`Encoding` field in Language.txt](AE-237.md) replaces the directory-name check in #523. Czech and Polish use Windows-1250, the other five enabled languages use Windows-1252. The shared tables also cover Windows-1251 and Windows-1253. Packs without a recognized encoding retain the legacy mapping. Twelve Czech and Polish entries use spellings available in Windows-1250. No fonts or Russian translation are bundled.
 
 [`FontCharset`](IDEA-026.md) is an optional Windows font setting in `userprofile.txt`. Its default is `auto`. It affects font selection. The language pack determines how game text is decoded.
@@ -33,7 +35,7 @@ An optional [`Encoding` field in Language.txt](AE-237.md) replaces the directory
 
 Win32 DirectX and SDL builds passed. In SDL on Windows 10, all twelve combinations of three save names (“Łódź”, “Томск”, “Große”) and four system code pages (1250–1253) preserved both folder and file names. The same German leader sent “Łódź”, “Привет”, “Grüße” and “Αθήνα” under the corresponding code pages.
 
-On x86-64 and ARM64 Linux, in-game checks covered the seven enabled languages and a separate Russian pack. They included leader names, clipboard operations, Great Library search, credits, playtest help, local chat display and reopening Polish and Russian saves.
+On x86-64 and ARM64 Linux, in-game checks covered the seven enabled languages and a separate Russian pack. They included leader names, clipboard operations, Great Library search, credits, playtest help, local chat display and reopening Polish and Russian saves. The two Linux machines also exchanged Polish messages in both directions in the LAN lobby and during a game.
 
 ## Input after #523
 
