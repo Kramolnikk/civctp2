@@ -14,3 +14,4 @@
 - [The Polish and Czech maps show “Empty” below a city name](AE-257.md)
 - [Select a character set for Windows fonts](IDEA-026.md)
 - [Console help and messages in the selected language](IDEA-072.md)
+- [Scenario titles and descriptions in the selected language](IDEA-073.md)
