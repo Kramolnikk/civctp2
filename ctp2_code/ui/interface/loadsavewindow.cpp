@@ -61,6 +61,7 @@
 #include "colorset.h"               // g_colorSet
 #include "player.h"                 // g_player
 #include "StrDB.h"                  // g_theStringDB
+#include "MessageBoxDialog.h"
 #include "profileDB.h"              // g_theProfileDB
 #include "TurnCnt.h"                // g_turn
 #include "spnewgamewindow.h"
@@ -927,13 +928,101 @@ void LoadSaveWindow::EnableFields( BOOL enable )
 	m_noteTextBox->Enable( enable );
 }
 
-bool LoadSaveWindow::NoName( void )
+static bool FixSaveName(MBCHAR *name)
 {
-	MBCHAR s[_MAX_PATH];
+	bool changed = false;
+	for (; *name; ++name)
+	{
+		if (strchr("\\*\"/:|?<>", *name))
+		{
+			*name = '#';
+			changed = true;
+		}
+	}
+	return changed;
+}
 
-	m_saveTextBox->GetFieldText( s, _MAX_PATH );
+SaveInfo *LoadSaveWindow::PrepareSave(const MBCHAR *usePath, const MBCHAR *useName)
+{
+	SaveInfo *info = m_saveInfoToSave;
+	if (!info || !GetGameName(info->gameName) || !GetSaveName(info->fileName)
+	    || !GetNote(info->note) || (!useName && !*info->fileName))
+		return NULL;
 
-	return 0 == strcmp(s, "");
+	if (!*info->gameName)
+	{
+		if (m_gameInfo)
+			strcpy(info->gameName, m_gameInfo->name);
+		else
+		{
+			BuildDefaultSaveName(NULL, info->gameName);
+			info->gameName[SAVE_LEADER_NAME_SIZE] = '\0';
+			// Building a folder name also fills in the file field.
+			SetSaveName(info->fileName);
+		}
+		SetGameName(info->gameName);
+	}
+
+	MBCHAR root[_MAX_PATH];
+	if (usePath)
+		strcpy(root, usePath);
+	else
+	{
+		const C3SAVEDIR dir = m_type == LSS_SAVE_MP ? C3SAVEDIR_MP
+		                    : m_type == LSS_SAVE_SCEN ? C3SAVEDIR_SCEN : C3SAVEDIR_GAME;
+		if (!g_civPaths->GetSavePath(dir, root)) return NULL;
+	}
+
+	// A scenario pack supplies its own directory and fixed file name.
+	if (useName)
+	{
+		strcpy(info->fileName, useName);
+		info->pathName = SavePath(root).Child(useName);
+		return info;
+	}
+
+	// A field can truncate a name or show '?' for several different files.
+	// Keep each unchanged part of the selected path in its native encoding.
+	const bool keepFolder = !usePath && m_gameInfo &&
+		!strncmp(info->gameName, m_gameInfo->name, m_gameTextBox->GetMaxFieldLen() - 1);
+	const bool keepFile = !usePath && m_gameInfo && m_saveInfo && m_saveInfo != m_saveInfoRemember &&
+		!strncmp(info->fileName, m_saveInfo->fileName, m_saveTextBox->GetMaxFieldLen() - 1);
+	if (keepFolder && keepFile)
+	{
+		info->pathName = m_saveInfo->pathName;
+		return info;
+	}
+
+	bool changed = !keepFolder && FixSaveName(info->gameName);
+	if (!keepFile)
+	{
+		if (FixSaveName(info->fileName)) changed = true;
+		const size_t last = strlen(info->fileName) - 1;
+		if (info->fileName[last] == '.')
+		{
+			info->fileName[last] = '\0';
+			if (!*info->fileName) return NULL;
+			SetSaveName(info->fileName);
+		}
+	}
+
+	const SavePath folder = keepFolder ? m_gameInfo->path : SavePath(root).Child(info->gameName);
+	if (!folder.EnsureDirectory())
+	{
+		MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+		return NULL;
+	}
+	info->pathName = keepFile ? folder.ChildWithNameOf(m_saveInfo->pathName) : folder.Child(info->fileName);
+
+	if (changed)
+	{
+		SetGameName(info->gameName);
+		SetSaveName(info->fileName);
+		// Avoid opening two modal dialogs when the corrected name already exists.
+		if (!info->pathName.Exists())
+			MessageBoxDialog::Information("str_ldl_InvalidCharsFixed", "InfoInvalidCharsFixed");
+	}
+	return info;
 }
 
 LSCivsListItem::LSCivsListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, const MBCHAR *name)
