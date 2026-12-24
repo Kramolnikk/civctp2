@@ -2,7 +2,11 @@
 
 [All reports](BUGS.md) · [Русский](../RU/PR6.md)
 
-This follow-up builds on [cue4u’s #523](https://github.com/civctp2/civctp2/pull/523). That change maps the game’s Windows-1250 and Windows-1252 bytes to the right font glyphs. This PR shares those tables with text input, measurement, wrapping and drawing. The comparison starts at [the #523 commit](https://github.com/civctp2/civctp2/commit/45f1dff78cdcd9b8e048e2df0a9106893b3b6eee) so reviewers can see just the follow-up.
+I started working on language support on 18 November, with a setting for Windows fonts. That grew into a shared way to handle text in DirectX and SDL, from reading a language pack to typing a leader’s name and saving a game.
+
+[cue4u’s #523](https://github.com/civctp2/civctp2/pull/523) was especially helpful. Testing it on Linux let me separate two problems. The font could draw “Łódź”, but typing the same name still gave me “Aódz”. I had also written out the code page tables by hand. [Martin’s review](https://github.com/civctp2/civctp2/pull/523#issuecomment-8032747070) showed me how to remove them from my implementation.
+
+[This comparison](https://github.com/Kramolnikk/civctp2/compare/pr6-base-523...pr6-localization-on-523) starts at [cue4u’s original commit](https://github.com/civctp2/civctp2/commit/45f1dff78cdcd9b8e048e2df0a9106893b3b6eee). I’d like to keep #523 independent. If it’s merged, I’ll adapt this branch to the version that lands and leave out anything already covered.
 
 ## Why a German leader could be called “Alexander der GroЯe”
 
@@ -26,13 +30,19 @@ German text stores ß as `0xDF`. The Windows edit control used the system code p
 
 SDL now uses the same character boundaries for arrow keys, word selection, Backspace and Delete. The decoder handles movement in both directions. The game still uses single-byte text internally.
 
-An optional [`Encoding` field in Language.txt](AE-237.md) replaces the directory-name check in #523. Czech and Polish use Windows-1250, the other five enabled languages use Windows-1252. The shared tables also cover Windows-1251 and Windows-1253. Packs without a recognized encoding retain the legacy mapping. Twelve Czech and Polish entries use spellings available in Windows-1250. No fonts or Russian translation are bundled.
+The game reads `Encoding` from the language database. When it initializes a decoder, it asks `MultiByteToWideChar` on Windows or `iconv` on Linux for the character corresponding to each high byte. It keeps the result for measuring, drawing and editing text. Undefined bytes retain their original values.
+
+An optional [`Encoding` field in Language.txt](AE-237.md) replaces the directory-name check in #523. Czech and Polish use Windows-1250, the other five enabled languages use Windows-1252. The decoder also supports Windows-1251 and Windows-1253. Packs without a recognized encoding retain the legacy mapping. Twelve Czech and Polish entries use spellings available in Windows-1250. No fonts or Russian translation are bundled.
 
 [`FontCharset`](IDEA-026.md) is an optional Windows font setting in `userprofile.txt`. Its default is `auto`. It affects font selection. The language pack determines how game text is decoded.
 
 [Playtest help and diagnostics](IDEA-072.md) add 287 strings to each of the nine language directories. Commands stay the same. SDL [draws the command buttons with its bitmap font](AE-247.md) and [keeps help legible over unexplored tiles](AE-256.md). The console stays disabled in Final builds.
 
 ## Verification
+
+I compared all 256 byte values in each of the four code pages with the previous mappings. All 1,024 matched in Win32 DirectX, Win32 SDL and Linux ARM64. I also checked typing in SDL on Windows and Linux ARM64 in the seven enabled languages and with a separate Russian pack.
+
+### Earlier checks on this branch
 
 Win32 DirectX and SDL builds passed. In SDL on Windows 10, all twelve combinations of three save names (“Łódź”, “Томск”, “Große”) and four system code pages (1250–1253) preserved both folder and file names. The same German leader sent “Łódź”, “Привет”, “Grüße” and “Αθήνα” under the corresponding code pages.
 
@@ -50,7 +60,7 @@ The font can already draw these Polish letters. SDL used to lose them during inp
 
 ## Map and Great Library
 
-This comparison uses the original master before #523. It illustrates the improvement from #523 preserved when the tables moved to the shared decoder.
+This comparison uses the original master before #523. The examples show the rendering fix introduced in #523 and preserved by the shared decoder.
 
 [AE-237](AE-237.md) — map labels and Great Library articles now use the selected language’s encoding. For example, Czech “Elektøina” now reads “Elektřina”, Polish “narzêdzi” reads “narzędzi”, and French “œufs” displays the ligature œ in place of an empty box.
 
