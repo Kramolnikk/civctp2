@@ -17,7 +17,7 @@ German text stores ß as `0xDF`. The Windows edit control used the system code p
 ## What changes in play
 
 - [SDL fields](AE-246.md) preserve “Łódź” when typing, copying and pasting. [Selecting a word](AE-255.md) includes all of “Große” and [works without a preferred language list](AE-254.md).
-- [Chat](AE-249.md) keeps the sender’s name separate from the message. Windows uses the system code page for player messages. Linux uses the active language pack. The packet format is unchanged.
+- [Chat](AE-249.md) keeps the sender’s name separate from the message. Windows uses the system code page for player messages. Linux uses the active language pack. Network packets still carry no encoding identifier. Players using different code pages can see different letters for the same byte.
 - [Saved games](AE-250.md) use native wide paths on Windows and UTF-8 for new names on Linux. Loading and deleting use the original directory entry even if a character cannot be shown in the current language. The save format is unchanged.
 - [Diplomatic reports](AE-252.md) name both parties to a deal. [Trade alerts](AE-253.md) identify the city at its route limit. [Empty build queues](AE-257.md) read “Pusto” in Polish and “Prázdno” in Czech.
 
@@ -36,6 +36,8 @@ An optional [`Encoding` field in Language.txt](AE-237.md) replaces the directory
 Win32 DirectX and SDL builds passed. In SDL on Windows 10, all twelve combinations of three save names (“Łódź”, “Томск”, “Große”) and four system code pages (1250–1253) preserved both folder and file names. The same German leader sent “Łódź”, “Привет”, “Grüße” and “Αθήνα” under the corresponding code pages.
 
 On x86-64 and ARM64 Linux, in-game checks covered the seven enabled languages and a separate Russian pack. They included leader names, clipboard operations, Great Library search, credits, playtest help, local chat display and reopening Polish and Russian saves. The two Linux machines also exchanged Polish messages in both directions in the LAN lobby and during a game.
+
+In a four-player LAN game on two Windows systems and two Linux systems (x86-64 and ARM64), each player received messages from all three peers using a common code page. A second game with German, Polish and Russian interfaces was saved and resumed from the lobby with the same cities and units.
 
 ## Input after #523
 
