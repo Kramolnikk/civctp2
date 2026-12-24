@@ -4,7 +4,7 @@
 
 I started working on language support on 18 November, with a setting for Windows fonts. That grew into a shared way to handle text in DirectX and SDL, from reading a language pack to typing a leader’s name and saving a game.
 
-[cue4u’s #523](https://github.com/civctp2/civctp2/pull/523) was especially helpful. Testing it on Linux let me separate two problems. The font could draw “Łódź”, but typing the same name still gave me “Aódz”. I had also written out the code page tables by hand. [Martin’s review](https://github.com/civctp2/civctp2/pull/523#issuecomment-8032747070) showed me how to remove them from my implementation.
+Thank you, @cue4u, for opening [#523](https://github.com/civctp2/civctp2/pull/523). We independently took the same approach and wrote our code page tables by hand. The discussion on your PR made me realize that neither of us needed to maintain those tables. Following [Martin’s suggestion](https://github.com/civctp2/civctp2/pull/523#issuecomment-8032747070), I replaced my tables with calls to `MultiByteToWideChar` on Windows and `iconv` on Linux.
 
 [This comparison](https://github.com/Kramolnikk/civctp2/compare/pr6-base-523...pr6-localization-on-523) starts at [cue4u’s original commit](https://github.com/civctp2/civctp2/commit/45f1dff78cdcd9b8e048e2df0a9106893b3b6eee). I’d like to keep #523 independent. If it’s merged, I’ll adapt this branch to the version that lands and leave out anything already covered.
 
