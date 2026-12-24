@@ -60,7 +60,7 @@ The font can already draw these Polish letters. SDL used to lose them during inp
 
 ## Map and Great Library
 
-This comparison uses the original master before #523. The examples show the rendering fix introduced in #523 and preserved by the shared decoder.
+The left column shows the original master and the right column shows the same text with the shared decoder. The rendering work in #523 addresses the same problem.
 
 [AE-237](AE-237.md) — map labels and Great Library articles now use the selected language’s encoding. For example, Czech “Elektøina” now reads “Elektřina”, Polish “narzêdzi” reads “narzędzi”, and French “œufs” displays the ligature œ in place of an empty box.
 

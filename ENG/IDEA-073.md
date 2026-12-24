@@ -2,6 +2,10 @@
 
 A player could choose a Russian interface and still see an English scenario title and description. Replacing the shared file would change those labels for everyone. The game also uses the original scenario name to find the scenario when loading a saved game.
 
+Both AE Mod entries are in German, including the description of the second scenario about religion.
+
+![Both AE Mod titles and descriptions in German](../assets/IDEA-073/ae-de.png)
+
 ## How to reproduce
 
 1. Install a language pack and open New Game → Select Scenario.
