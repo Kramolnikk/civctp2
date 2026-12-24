@@ -2,7 +2,7 @@
 
 [All reports](BUGS.md) · [Русский](../RU/PR1.md)
 
-Each of the 85 changes has its own commit. Follow a link for the conditions, cause, fix and test results.
+Each of the 86 changes has its own commit. Follow a link for the conditions, cause, fix and test results.
 
 ## Cities and construction
 
@@ -48,6 +48,7 @@ Each of the 85 changes has its own commit. Follow a link for the conditions, cau
 - [AE-187](AE-187.md) — Founding or disbanding a city updates the amount of research shared through a pact.
 - [AE-188](AE-188.md) — The research estimate handles a fully funded advance and a remaining cost that is an exact multiple of the research rate without adding a turn.
 - [AE-195](AE-195.md) — The builder keeps the remaining celebration turns after the Egalitarian Act changes hands. Cities founded by the recipient do not inherit the celebration. Happiness updates as soon as it ends.
+- [AE-265](AE-265.md) — In the Science Manager (F6), the `<` and `>` buttons for scrolling through empires are visible below the table.
 
 ## Science victory and scoring
 
