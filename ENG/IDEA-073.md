@@ -19,7 +19,11 @@ Create a file with the same name in the language directory next to the shared fi
 
 The game uses the two translated lines together. If the file is missing or either line is empty or too long, it keeps both original lines. Only the shared `packlist.txt` determines the number of scenarios. The New Game screen also shows the translated title. Saved game lookup and editor writes keep the original names.
 
+Five packs and six scenarios have labels in English, German, French, Italian, Spanish, Polish and Czech. The Russian translation supplies its own 11 pairs the same way. Dates in the descriptions follow the selected language. Labels for original game packs are used when those packs are installed.
+
 ## Verification
+
+All 11 entries were checked in each of the eight languages on Windows SDL and ARM64 Linux. The rendered titles and descriptions matched across both systems.
 
 In SDL on Windows and on x86-64 and ARM64 Linux, a translated scenario appeared next to a second scenario with its original labels. Switching languages restored both original entries. On Windows, an incomplete pack translation and an oversized scenario description also fell back to the original text.
 
