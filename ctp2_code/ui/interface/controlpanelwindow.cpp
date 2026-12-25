@@ -169,6 +169,7 @@
 #include "trademanager.h"
 
 #include "MainControlPanel.h"
+#include "CityControlPanel.h"
 #include "EditQueue.h"
 #include "diplomacywindow.h"
 #include "dipwizard.h"
@@ -3102,6 +3103,13 @@ void ControlPanelWindow::AdjustToScreen()
 	Move(basex,basey);
 }
 
+static void SetControlLabel(aui_Control *control, const MBCHAR *label)
+{
+	if (!control) return;
+	control->SetText(label ? label : "");
+	control->ShouldDraw(TRUE);
+}
+
 void ControlPanelWindow::SetControlText(aui_Control *control, const MBCHAR *fmt, ...)
 {
 	if ((control==NULL)||(fmt==NULL))
@@ -3111,11 +3119,10 @@ void ControlPanelWindow::SetControlText(aui_Control *control, const MBCHAR *fmt,
 	char			 text[512];
 
 	va_start(v_args, fmt);
-	vsprintf(text,fmt,v_args);
+	const int length = vsnprintf(text, sizeof(text), fmt, v_args);
 	va_end( v_args );
 
-	control->SetText(text);
-	control->ShouldDraw(TRUE);
+	if (length >= 0 && size_t(length) < sizeof(text)) SetControlLabel(control, text);
 }
 
 void ControlPanelWindow::PollCIVStatus()
@@ -3142,7 +3149,7 @@ void ControlPanelWindow::PollCIVStatus()
 	SetControlText((aui_Control *)m_turnsToAdvance,"%d",turnLeft );
 
 	if (rec!=NULL)
-		SetControlText((aui_Control *)m_currentAdvance,"%s",rec->GetNameText());
+		SetControlLabel(m_currentAdvance, rec->GetNameText());
 }
 
 void ControlPanelWindow::PollUNITStatus()
@@ -3275,9 +3282,9 @@ ControlPanelWindow::CityPanelRedisplay()
 	sint32 pop;
 	double happiness	=c->GetHappiness();
 	sint32 growth		=c->GetGrowthRate();
-	BuildQueue		*q	=c->GetBuildQueue();
-
-	MBCHAR  *buildName		=q->GetName();
+	const BuildNode *head = c->GetBuildQueue()->GetHead();
+	const MBCHAR *buildName = head ? CityControlPanel::GetBuildName(head)
+	                               : g_theStringDB->GetNameStr("str_ldl_ND_EMPTY");
 	sint32  buildRemaining	=c->HowMuchLonger();
 
 	c->GetPop(pop);;
@@ -3285,7 +3292,7 @@ ControlPanelWindow::CityPanelRedisplay()
 	SetControlText((aui_Control *)m_cityHappiness  ,"%3.2f",happiness);
 	SetControlText((aui_Control *)m_cityPopulation ,"%d",pop);
 	SetControlText((aui_Control *)m_cityGrowth	   ,"%d",growth);
-	SetControlText((aui_Control *)m_buildingItem   ,buildName);
+	SetControlLabel(m_buildingItem, buildName);
 	SetControlText((aui_Control *)m_turnsRemaining ,"%d",buildRemaining);
 }
 
@@ -3376,11 +3383,11 @@ void ControlPanelWindow::UnitPanelRedisplay()
 
 	BuildUnitListBox();
 
-	SetControlText((aui_Control *)m_unitType	,"%s"	,name.c_str());
+	SetControlLabel(m_unitType, name.c_str());
 	SetControlText((aui_Control *)m_unitAttack	,"%3.2f",attack  );
 	SetControlText((aui_Control *)m_unitDefense	,"%3.2f",defense );
 	SetControlText((aui_Control *)m_unitMove	,"%3.2f",movement);
-	SetControlText((aui_Control *)m_unitStatus	,"%s"	,order);
+	SetControlLabel(m_unitStatus, order);
 
 	if (unit.IsValid())
 	{

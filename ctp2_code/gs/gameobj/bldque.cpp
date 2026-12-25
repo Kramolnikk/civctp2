@@ -51,6 +51,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "ArchiveRecord.h"
 #include "BldQue.h"
 
 #include "c3errors.h"
@@ -114,7 +115,6 @@ namespace
 BuildQueue::BuildQueue()
 :
 	m_list                      (new PointerList<BuildNode>),
-	m_name                      (NULL),
 	m_frontWhenBuilt            (NULL),
 	m_owner                     (PLAYER_UNASSIGNED),
 	m_city                      (),
@@ -125,27 +125,6 @@ BuildQueue::BuildQueue()
 	m_popcoststobuild_pending   (false)          // EMOD
 {
 }
-/* Doesn't seem to copy m_list properly
-BuildQueue::BuildQueue(BuildQueue & copy)
-:
-	m_list(copy.m_list),
-	m_name(NULL),
-	m_frontWhenBuilt(NULL),
-	m_owner(copy.m_owner),
-	m_city(copy.m_owner),
-	m_wonderStarted(copy.m_owner),
-	m_wonderStopped(copy.m_owner),
-	m_wonderComplete(copy.m_owner),
-	m_settler_pending(copy.m_owner),
-	m_popcoststobuild_pending(copy.m_owner)          // EMOD
-{
-	SetName(copy.m_name);
-	if(copy.m_frontWhenBuilt != NULL)
-	{
-		m_frontWhenBuilt = m_list->GetHead();
-	}
-}*/
-
 
 BuildQueue::~BuildQueue()
 {
@@ -157,11 +136,13 @@ BuildQueue::~BuildQueue()
 		delete m_list;
 	}
 
-	delete[] m_name;
 }
 
 void BuildQueue::Serialize(CivArchive &archive)
 {
+	// Queue presets have their own files. This unused legacy slot in the
+	// city record must still occupy exactly 256 bytes in older saves.
+	uint8 reserved[256] = {};
 	if (archive.IsStoring())
 	{
 		archive.PutSINT32(m_owner);
@@ -169,15 +150,7 @@ void BuildQueue::Serialize(CivArchive &archive)
 		archive.PutSINT32(m_wonderStarted);
 		archive.PutSINT32(m_wonderStopped);
 
-		MBCHAR name[256]; // Replace an unused but saved member
-		memset(name, '\0', sizeof(name));
-		if(m_name != NULL)
-		{
-			strcpy(name, m_name);
-		}
-
-		archive.StoreChunk((uint8*)&name, (uint8*)&name + sizeof(name));
-
+		archive.Store(reserved, sizeof(reserved));
 		archive << m_wonderComplete;
 		sint32 c = m_list->GetCount();
 		Assert(c >= 0);
@@ -185,7 +158,10 @@ void BuildQueue::Serialize(CivArchive &archive)
 		PointerList<BuildNode>::Walker walk(m_list);
 		while(walk.IsValid())
 		{
-			archive.Store((uint8*)walk.GetObj(), sizeof(BuildNode));
+			const BuildNode &node = *walk.GetObj();
+			ArchiveRecord<BuildNode> record(node);
+			record.Copy(node.m_cost, node.m_type, node.m_category, node.m_flags);
+			archive.Store(record.bytes, sizeof(record.bytes));
 			walk.Next();
 		}
 	}
@@ -196,11 +172,7 @@ void BuildQueue::Serialize(CivArchive &archive)
 		m_wonderStarted = archive.GetSINT32();
 		m_wonderStopped = archive.GetSINT32();
 
-		MBCHAR name[256]; // Replace an unused but saved member
-		archive.LoadChunk((uint8*)&name, (uint8*)&name + sizeof(name));
-		m_name = new MBCHAR[strlen(name) + 1];
-		strcpy(m_name, name);
-
+		archive.Load(reserved, sizeof(reserved));
 		if(g_saveFileVersion >= 62)
 		{
 			archive >> m_wonderComplete;
@@ -1515,21 +1487,6 @@ bool BuildQueue::RemoveNodeByIndex(sint32 index,
 	}
 
 	return true;
-}
-
-void BuildQueue::SetName(MBCHAR *name)
-{
-	delete[] m_name;
-
-	if(name != NULL)
-	{
-		m_name = new MBCHAR[strlen(name) + 1];
-		strcpy(m_name, name);
-	}
-	else
-	{
-		m_name = NULL;
-	}
 }
 
 void BuildQueue::RemoveObjectsOfType(sint32 cat, sint32 type,

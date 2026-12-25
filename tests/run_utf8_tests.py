@@ -23,6 +23,7 @@ def main():
         "save_path": [FILEIO / "SavePath.cpp", FILEIO / "Utf8.cpp"],
         "launch_options": [],
         "slic_text": [],
+        "archive_record": [],
         "army_label": [],
         "net_text": [],
         "map_text": [],

@@ -1501,7 +1501,6 @@ void CityData::Copy(CityData *copy)
 
 	// Let's copy the buld queue the old way. Anyway, this CityData copying looks very dubious
 	m_build_queue = copy->m_build_queue;
-	m_build_queue.SetName(copy->m_build_queue.GetName());
 	m_tradeSourceList = copy->m_tradeSourceList;
 	m_tradeDestinationList = copy->m_tradeDestinationList;
 

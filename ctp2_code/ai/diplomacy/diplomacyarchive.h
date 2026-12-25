@@ -2,6 +2,7 @@
 #define CTP2_DIPLOMACY_ARCHIVE_H
 
 #include "civarchive.h"
+#include "ArchiveRecord.h"
 #include "diplomattypes.h"
 #include "StrDB.h"
 
@@ -57,12 +58,82 @@ namespace DiplomacyArchive
 		Keys(n.threat, visit);
 	}
 
+	// Save nested records at their native offsets, without carrying stack
+	// bytes between the enum, the aligned arguments and the trailing keys.
+	template<class R>
+	void Fields(R &out, const DiplomacyArg &a)
+	{
+		out.Copy(a.playerId, a.cityId, a.armyId, a.agreementId, a.advanceType,
+		         a.unitType, a.pollution, a.gold, a.percent);
+	}
+
+	template<class R>
+	void Fields(R &out, const ProposalData &p)
+	{
+		out.Copy(p.first_type, p.second_type, p.tone);
+		Fields(out, p.first_arg);
+		Fields(out, p.second_arg);
+	}
+
+	template<class R>
+	void Fields(R &out, const ThreatData &t)
+	{
+		out.Copy(t.type);
+		Fields(out, t.arg);
+	}
+
+	template<class R>
+	void Fields(R &out, const ai::Agreement &a)
+	{
+		out.Copy(a.id, a.senderId, a.receiverId, a.start, a.end);
+		Fields(out, a.proposal);
+	}
+
+	template<class R>
+	void Fields(R &out, const Threat &t)
+	{
+		out.Copy(t.id, t.senderId, t.receiverId, t.start, t.end);
+		Fields(out, t.detail);
+	}
+
+	template<class R>
+	void Fields(R &out, const AiState &s)
+	{
+		out.Copy(s.priority, s.dbIndex);
+	}
+
+	template<class R>
+	void Fields(R &out, const NewProposal &p)
+	{
+		out.Copy(p.id, p.priority, p.senderId, p.receiverId);
+		Fields(out, p.detail);
+	}
+
+	template<class R>
+	void Fields(R &out, const Response &r)
+	{
+		out.Copy(r.id, r.priority, r.senderId, r.receiverId, r.type);
+		Fields(out, r.counter);
+		Fields(out, r.threat);
+	}
+
+	template<class R>
+	void Fields(R &out, const NegotiationEvent &n)
+	{
+		Fields(out, n.proposal);
+		Fields(out, n.response);
+		Fields(out, n.agreement);
+		Fields(out, n.threat);
+		out.Copy(n.round);
+	}
+
 	template<class T>
 	void Store(CivArchive &archive, T value)
 	{
-		T record(value);
-		Keys(record, [](StringId &id) { id = -1; });
-		archive.Store(reinterpret_cast<uint8 *>(&record), sizeof(record));
+		ArchiveRecord<T> record(value);
+		Fields(record, value);
+		Keys(value, [&](StringId &id) { record.Set(id, StringId(-1)); });
+		archive.Store(record.bytes, sizeof(record.bytes));
 		Keys(value, [&](StringId &id) { g_theStringDB->SerializeReference(archive, id); });
 	}
 
