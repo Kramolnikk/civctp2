@@ -138,11 +138,12 @@ FILE *c3files_OpenText(const char *path)
 	return NULL;
 }
 
-FILE* c3files_fopen(C3DIR dirID, MBCHAR const * s1, MBCHAR const * s2, bool checkScenario)
+FILE* c3files_fopen(C3DIR dirID, MBCHAR const * s1, MBCHAR const * s2, bool checkScenario,
+                    std::string *scenarioDefault)
 {
 	MBCHAR  s[_MAX_PATH];
 
-	if (!g_civPaths->FindFile(dirID, s1, s, false, true, checkScenario)) return NULL;
+	if (!g_civPaths->FindFile(dirID, s1, s, false, true, checkScenario, true, scenarioDefault)) return NULL;
 	if ((!strcmp(s2, "r") || !strcmp(s2, "rt")) &&
 	    (dirID == C3DIR_GAMEDATA || dirID == C3DIR_AIDATA ||
 	     dirID == C3DIR_GL || dirID == C3DIR_UIDATA))

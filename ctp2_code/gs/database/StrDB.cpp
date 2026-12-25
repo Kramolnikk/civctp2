@@ -46,6 +46,7 @@
 #include "c3errors.h"
 
 #include "Token.h"
+#include <memory>
 
 extern sint32   g_abort_parse;
 extern bool g_load_defaults;
@@ -636,23 +637,31 @@ bool StringDB::Parse(MBCHAR * filename)
 {
 	g_load_defaults = true;
 
-	Token *	strToken = new Token(filename, C3DIR_GAMEDATA);
+	std::unique_ptr<Token> table(new Token(filename, C3DIR_GAMEDATA, 0, nullptr,
+	                                       Token::Lookup::ScenarioStrings));
+	while (ParseAStringEntry(table.get())) {}
 
-	while (ParseAStringEntry(strToken))
+	// Finish the entire selected language first, including deliberate empty
+	// entries. A partial scenario translation may inherit missing keys from
+	// its matching default table. Ordinary game strings come last.
+	const auto defaults = table->ScenarioDefaults();
+	table.reset();
+	if (g_load_defaults && !g_abort_parse)
 	{
-		// No action: ParseAStringEntry fills m_head and m_all.
-	}
-
-	delete strToken;	// or make it an auto_ptr
-
-	if(g_load_defaults){
-		strToken = new Token("Strings.txt", C3DIR_GAMEDATA);
-		strToken->SetCheckScenario(false);
-		while (ParseAStringEntryNoDuplicates(strToken))
+		for (const std::string &path : defaults)
 		{
-			// No action: ParseAStringEntry fills m_head and m_all.
+			table.reset(new Token(path.c_str(), C3DIR_DIRECT, 0, nullptr, Token::Lookup::DirectText));
+			while (ParseAStringEntryNoDuplicates(table.get())) {}
+			if (g_abort_parse) return false;
+			if (!g_load_defaults) break;
 		}
-		delete strToken;	// or make it an auto_ptr
+	}
+	if (g_load_defaults && !g_abort_parse)
+	{
+		// The constructor already consumes the first token. Disable scenario
+		// lookup before it can process an import, including an initial one.
+		table.reset(new Token("Strings.txt", C3DIR_GAMEDATA, 0, nullptr, Token::Lookup::BaseOnly));
+		while (ParseAStringEntryNoDuplicates(table.get())) {}
 	}
 
 	if (g_abort_parse)

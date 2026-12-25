@@ -30,11 +30,36 @@ lines of `packlist.txt` or `scenario.txt`, and the scenario's own language
 directory can provide `turnlength.txt`. A missing or invalid translation
 falls back to the shared file as a whole.
 
-The scenario's default dictionary supplies English dialogue where there
-is no localized file. For names and library labels it supplies only the
-scenario overrides and old identifiers missing from the current base.
-The existing StringDB pass then reads ordinary entries in the selected
-language. Local unit lists keep their order. When a scenario relies on
+## Translating a scenario in stages
+
+For dialogue and buttons, keep a complete English table in
+`scen0000/default/gamedata/scen_str.txt`. A translator can add keys one
+at a time in the corresponding language folder. The game reads all
+localized imports first. For each translated scenario or pack table with
+a matching file under `default`, it fills only the missing keys from that
+file. Ordinary game strings come last. An explicit `""` stays empty.
+`ScenarioDoNotImportDefaults` disables the supplementary passes. An
+absent localized file still uses the usual whole-file lookup.
+
+To check this in an isolated French installation, keep just these four
+entries in `NuclearDetente/scen0000/french/gamedata/scen_str.txt`.
+
+```text
+ND_START_TITLE ""
+ND_BUTTON_NEXT "Suite Δ"
+ND_BUTTON_RULES "Règles"
+ND_START_MESSAGE_B "Suite du scénario Łódź Δ 風"
+```
+
+Start Nuclear Détente. The first message has an empty title, an English
+body and a French Next button. Select `Suite Δ` to see the translated
+second page. Repeat by loading an English save from the first page.
+
+## Other scenario resources
+
+For names and library labels the default table supplies only the scenario
+overrides and old identifiers missing from the current base.
+Local unit lists keep their order. When a scenario relies on
 the common list, only entries for unit types absent from its own database
 are omitted. A local list missing a group required by current strategies
 gets that group from the common file. No base rule files are written.

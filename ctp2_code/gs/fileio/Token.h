@@ -143,6 +143,7 @@ enum TOKEN_TYPES
 
 #include "c3files.h"
 #include "dbtypes.h"
+#include <vector>
 class StringDB;
 
 struct TokenData {
@@ -153,7 +154,9 @@ struct TokenData {
 class Token
 {
 public:
-	Token(char const * fn, C3DIR dir, sint32 a_Count = 0, TokenData * il = NULL);
+	enum class Lookup { Normal, ScenarioStrings, BaseOnly, DirectText };
+	Token(char const *fn, C3DIR dir, sint32 count = 0, TokenData *tokens = NULL,
+	      Lookup lookup = Lookup::Normal);
     /// @todo Remove when no longer referenced (backwards compatibility)
 	Token(const char *fn, sint32, TokenData *il, C3DIR dir);
 	~Token();
@@ -174,7 +177,7 @@ public:
 	void GetString(char *str);
 	void GetNumber(sint32 &n);
 	void GetFloat(double &n);
-	void SetCheckScenario(bool checkScenario){ m_checkScenario = checkScenario; };
+	const std::vector<std::string> &ScenarioDefaults() const { return m_scenarioDefaults; }
 
 	char const * ErrStr();
 
@@ -201,7 +204,8 @@ private:
 	MBCHAR			m_savedFilename[_MAX_PATH];
 	sint32			m_savedLineNumber;
 	FILE			*m_savedFin;
-	bool			m_checkScenario;
+	Lookup m_lookup;
+	std::vector<std::string> m_scenarioDefaults;
 
 	friend bool token_ParseValNext(Token *aToken, sint32 t, sint32 &val);
 	friend bool token_ParseFloatNext(Token *aToken, sint32 t, double &val);

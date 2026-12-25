@@ -45,6 +45,7 @@
 
 #include "c3.h"
 #include "Token.h"
+#include "TextResource.h"
 
 #include "c3errors.h"
 #include "c3files.h"
@@ -192,10 +193,12 @@ Token::Token
 	 char const *   fn,
 	 C3DIR	        dir,
 	 sint32         a_ImportCount,
-	 TokenData *    it
+	 TokenData *    it,
+	 Lookup         lookup
 )
 :
-    m_fin               (c3files_fopen(dir, fn, "r")),
+    m_fin               (lookup == Lookup::DirectText ? c3files_OpenText(fn)
+                                                      : c3files_fopen(dir, fn, "r", lookup != Lookup::BaseOnly)),
     m_len               (0),
     m_index             (0),
     m_val_string_len    (0),
@@ -208,7 +211,7 @@ Token::Token
     m_importFile		(NULL),
     m_savedLineNumber   (0),
     m_savedFin          (NULL),
-	m_checkScenario     (true)
+	m_lookup            (lookup)
 {
 	Assert(ValidateAllTokens());
 
@@ -227,46 +230,9 @@ Token::Token
 	}
 }
 
-/// @todo Remove when no longer referenced
-/// This is the same as above: only the parameter order differs.
-Token::Token
-(
-	 const char *   fn,
-	 sint32         n,
-	 TokenData *    it,
-	 C3DIR	        dir
-)
-:	m_fin		        (c3files_fopen(dir, fn, "r")),
-    m_len               (0),
-    m_index             (0),
-    m_val_string_len    (0),
-    m_current_type      (TOKEN_UNKNOWN),
-    m_val_number        (0),
-    m_cur               (' '),
-    m_num_it            (n),
-    m_imported_tokens   (it),
-    m_dir               (dir),
-    m_importFile		(NULL),
-    m_savedLineNumber   (0),
-    m_savedFin          (NULL),
-	m_checkScenario     (true)
-{
-	Assert(ValidateAllTokens());
-
-	strcpy(m_filename, fn);
-
-	if (m_fin)
-	{
-		g_parse_line		= 1;
-		g_saved_parse_line	= 0;
-		Next();
-	}
-	else
-	{
-		c3errors_ErrorDialog("Token.cpp", "Could not open %s", m_filename);
-		g_abort_parse		= TRUE;
-	}
-}
+Token::Token(const char *fn, sint32 n, TokenData *it, C3DIR dir)
+: Token(fn, dir, n, it)
+{}
 
 Token::~Token()
 {
@@ -376,7 +342,10 @@ bool Token::HandleImport(void)
 	strcpy(m_filename, fileName);
 
 	m_savedFin = m_fin;
-	m_importFile = c3files_fopen(m_dir, fileName, "r", m_checkScenario);
+	std::string fallback;
+	m_importFile = c3files_fopen(m_dir, fileName, "r", m_lookup != Lookup::BaseOnly,
+	                             m_lookup == Lookup::ScenarioStrings ? &fallback : nullptr);
+	if (m_importFile && !fallback.empty()) m_scenarioDefaults.push_back(fallback);
 
 	if (!m_importFile)
     {
@@ -509,7 +478,7 @@ sint32 Token::Next()
 
 	if (GetType() == TOKEN_IMPORT)
     {
-		if (m_importFile)
+		if (m_importFile || m_lookup == Lookup::DirectText)
         {
 			c3errors_FatalDialog("Token", "Nested import is not supported, nested import ignored.\n");
 		}
@@ -521,22 +490,14 @@ sint32 Token::Next()
 		return Next();
 	}
 
-	if(GetType() == TOKEN_DO_NOT_IMPORT_DEFAULTS
-	|| GetType() == TOKEN_SCENARIO_DO_NOT_IMPORT_DEFAULTS
-	){
-//#warning "TODO" // Not c++ standart, so VS does not have this
-#if 1//0
-		
-		if(g_civPaths->GetCurScenarioPath()     == NULL        // Load only defaults if this isn't a scenario
-		&& g_civPaths->GetCurScenarioPackPath() == NULL
-		|| GetType() == TOKEN_SCENARIO_DO_NOT_IMPORT_DEFAULTS  // But not if you have this token
-		){
+	if (GetType() == TOKEN_DO_NOT_IMPORT_DEFAULTS ||
+	    GetType() == TOKEN_SCENARIO_DO_NOT_IMPORT_DEFAULTS)
+	{
+		const bool scenario = g_civPaths->GetCurScenarioPath() || g_civPaths->GetCurScenarioPackPath();
+		if (!scenario || GetType() == TOKEN_SCENARIO_DO_NOT_IMPORT_DEFAULTS)
 			g_load_defaults = false;
-		}
-
 		return Next();
 	}
-#endif
 	return GetType();
 }
 

@@ -455,8 +455,10 @@ MBCHAR *CivPaths::MakeAssetPath
 }
 
 MBCHAR *CivPaths::FindFile(C3DIR dir, const MBCHAR *filename, MBCHAR *path,
-                           bool silent, bool check_prjfile, bool checkScenario, bool checkLocalizedPath)
+                           bool silent, bool check_prjfile, bool checkScenario, bool checkLocalizedPath,
+                           std::string *scenarioDefault)
 {
+	if (scenarioDefault) scenarioDefault->clear();
 	MBCHAR			fullPath[_MAX_PATH];
 
 	Assert(path != NULL);
@@ -478,36 +480,26 @@ MBCHAR *CivPaths::FindFile(C3DIR dir, const MBCHAR *filename, MBCHAR *path,
 		return path;
 	}
 
-	if(checkScenario)
+	if (checkScenario)
 	{
-		if (m_curScenarioPath)
+		for (const char *root : {m_curScenarioPath, m_curScenarioPackPath})
 		{
-			sprintf(fullPath, "%s%s%s%s%s%s%s", m_curScenarioPath, FILE_SEP, m_localizedPath, FILE_SEP, m_assetPaths[dir], FILE_SEP, filename);
-			if (checkLocalizedPath && c3files_PathIsValid(fullPath))
+			if (!root) continue;
+			auto makePath = [&](const char *language) {
+				const int n = snprintf(fullPath, sizeof(fullPath), "%s%s%s%s%s%s%s",
+				                       root, FILE_SEP, language, FILE_SEP, m_assetPaths[dir], FILE_SEP, filename);
+				return n >= 0 && size_t(n) < sizeof(fullPath) && c3files_PathIsValid(fullPath);
+			};
+			if (checkLocalizedPath && makePath(m_localizedPath))
 			{
 				strcpy(path, fullPath);
+				// Only string imports request the matching default table. It
+				// must be a sibling in this very scenario or pack.
+				if (scenarioDefault && makePath(m_defaultPath) && strcmp(path, fullPath))
+					*scenarioDefault = fullPath;
 				return path;
 			}
-			sprintf(fullPath, "%s%s%s%s%s%s%s", m_curScenarioPath, FILE_SEP, m_defaultPath, FILE_SEP, m_assetPaths[dir], FILE_SEP, filename);
-
-			if (c3files_PathIsValid(fullPath))
-			{
-				strcpy(path, fullPath);
-				return path;
-			}
-		}
-
-		if (m_curScenarioPackPath)
-		{
-			sprintf(fullPath, "%s%s%s%s%s%s%s", m_curScenarioPackPath, FILE_SEP, m_localizedPath, FILE_SEP, m_assetPaths[dir], FILE_SEP, filename);
-			if (checkLocalizedPath && c3files_PathIsValid(fullPath))
-			{
-				strcpy(path, fullPath);
-				return path;
-			}
-			sprintf(fullPath, "%s%s%s%s%s%s%s", m_curScenarioPackPath, FILE_SEP, m_defaultPath, FILE_SEP, m_assetPaths[dir], FILE_SEP, filename);
-
-			if (c3files_PathIsValid(fullPath))
+			if (makePath(m_defaultPath))
 			{
 				strcpy(path, fullPath);
 				return path;

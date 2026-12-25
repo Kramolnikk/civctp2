@@ -41,6 +41,7 @@
 #define __CIVPATHS_H__ 1
 
 #include "c3files.h"
+#include <string>
 #include <vector>	// list did not work: crashes on begin() for empty list
 
 class LanguageRecord;
@@ -89,7 +90,8 @@ public:
 	MBCHAR *GetSavePath(C3SAVEDIR dir, MBCHAR *path);
 
 	MBCHAR *FindFile(C3DIR dir, const MBCHAR *filename, MBCHAR *path,
-	                 bool silent = false, bool check_prjfile = true, bool checkScenario = true, bool checkLocalizedPath = true);
+	                 bool silent = false, bool check_prjfile = true, bool checkScenario = true, bool checkLocalizedPath = true,
+	                 std::string *scenarioDefault = nullptr);
 
 	MBCHAR *GetSpecificPath(C3DIR dir, MBCHAR *path, BOOL local);
 

@@ -99,6 +99,7 @@ typedef sint32      DriveIdType;
 // Project dependencies
 //----------------------------------------------------------------------------
 
+#include <string>
 #include "ctp2_inttypes.h"	// uint8, sint32
 
 template <class T> class PointerList;
@@ -107,7 +108,8 @@ template <class T> class PointerList;
 // Class declarations
 //----------------------------------------------------------------------------
 
-FILE*		c3files_fopen(C3DIR dirID, const MBCHAR *, const MBCHAR *, bool checkScenario = true);
+FILE*		c3files_fopen(C3DIR dirID, const MBCHAR *, const MBCHAR *, bool checkScenario = true,
+                        std::string *scenarioDefault = nullptr);
 FILE*		c3files_freopen(const MBCHAR *, const MBCHAR *, FILE *);
 sint32		c3files_fclose(FILE *);
 
