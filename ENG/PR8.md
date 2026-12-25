@@ -4,6 +4,12 @@
 
 Six fixes cover Alexander’s data and the events in Sogdia. Three address problems with resuming a campaign. One more restores startup for three scenarios that use the shared AI build lists.
 
+## Scenario titles and descriptions
+
+The [scenario picker](IDEA-073.md) now shows five packs and six scenarios in the selected language. This includes English, German, French, Italian, Spanish, Polish and Czech. [#531](https://github.com/civctp2/civctp2/pull/531) supplies the Russian text.
+
+Each language can supply its own `packlist.txt` for a pack and `scenario.txt` for a scenario. The first line holds the title and the second holds the description. If the file is missing or either line is empty or too long, the game shows both original lines. Saved games still use the original scenario name.
+
 ## Shared AI build lists
 
 - [AE-263](AE-263.md) — AE Mod 0.03, The Magnificent Samurai and Nuclear Detente load without a missing unit error.
