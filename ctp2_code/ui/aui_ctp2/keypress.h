@@ -11,6 +11,7 @@ class KeyboardHandler;
 extern void init_keymap();
 extern void init_defaultKeymap();
 extern void cleanup_keymap();
+extern void ui_DismissKeypressTip();
 extern sint32 ui_HandleKeypress(WPARAM wParam, LPARAM lParam);
 
 void keypress_RegisterHandler(KeyboardHandler *handler);

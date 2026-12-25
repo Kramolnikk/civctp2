@@ -2396,6 +2396,7 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 
 		// Send the entire commit (including IME input) to the active editor.
 		// A covered field must not receive text intended for another dialog.
+		ui_DismissKeypressTip();
 		aui_Control *focus = aui_Control::GetKeyboardFocus();
 		if (focus && g_c3ui && focus->GetParentWindow() == g_c3ui->TopWindow()
 		    && focus->HandleText(text))

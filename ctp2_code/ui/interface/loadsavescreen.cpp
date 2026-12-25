@@ -188,7 +188,9 @@ AUI_ERRCODE loadsavescreen_Initialize( aui_Control::ControlActionCallback *callb
 	strcpy(windowBlock, "LoadSaveWindow");
 
 	AUI_ERRCODE errcode = AUI_ERRCODE_OK;
-	g_loadsaveWindow= new LoadSaveWindow(&errcode, aui_UniqueId(), windowBlock, 16 , AUI_WINDOW_TYPE_STANDARD);
+	// Use the same layer as the map dialog. Otherwise an open chat window
+	// stays above the active field and its shortcuts reach the game.
+	g_loadsaveWindow = new LoadSaveWindow(&errcode, aui_UniqueId(), windowBlock, 16, AUI_WINDOW_TYPE_FLOATING);
 	Assert( AUI_NEWOK(g_loadsaveWindow, errcode) );
 	if ( !AUI_NEWOK(g_loadsaveWindow, errcode) ) return errcode;
 
