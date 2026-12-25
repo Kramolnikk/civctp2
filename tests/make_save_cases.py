@@ -49,6 +49,13 @@ def cases(data, city=None):
     if body[72:80] == b"KATO89-U":
         yield "rmagic", wrap(body[:72] + b"\0" + body[73:])
         yield "rend", wrap(body[:80])
+    # Exercise the optional city extension on a full save without any
+    # trailing extension. Keep the original stream and its outer sizes valid.
+    if b"SLO1" not in body and not body.endswith(b"WNAM"):
+        yield "origins_count", wrap(body + b"SLO1")
+        yield "origins_city", wrap(body + b"SLO1" + struct.pack("<I", 1))
+        yield "origins_unknown", wrap(body + b"SLO1" + struct.pack("<II", 1, 0))
+
     if city:
         label = city.encode("utf-8") + b"\0"
         record = struct.pack("<I", len(label)) + label
