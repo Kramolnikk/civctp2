@@ -381,6 +381,7 @@ size_t aui_TextField::SetMaxFieldLen( size_t maxFieldLen )
 		if (maxFieldLen > 1)
 			SendMessage(m_hwnd, EM_SETLIMITTEXT, maxFieldLen - 1, 0);
 #else
+		CancelPreview();
 		char *newText = new char[maxFieldLen];
 		const size_t length = Utf8::Copy(newText, maxFieldLen, m_Text);
 		delete[] m_Text;
@@ -965,9 +966,14 @@ void aui_TextField::CancelPreview()
 	if (m_preedit.empty()) return;
 	m_preedit.clear();
 	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
-#if SDL_VERSION_ATLEAST(2, 0, 22)
-	if (GetKeyboardFocus() == this) SDL_ClearComposition();
-#endif
+	// A new insertion point starts a new composition. SDL2's X11 driver
+	// resets IBus on StopTextInput, but has no ClearComposition callback.
+	// Keep the application's existing text-input state and shortcuts.
+	if (GetKeyboardFocus() == this && SDL_IsTextInputActive())
+	{
+		SDL_StopTextInput();
+		SDL_StartTextInput();
+	}
 }
 
 bool aui_TextField::HandleText(const char *text)
@@ -1120,6 +1126,7 @@ bool aui_TextField::HandleKey(uint32 wParam)
 			}
 			case SDLK_PASTE:
 			{
+				CancelPreview();
 				char *pasted = SDL_GetClipboardText();
 				if (pasted) HandleText(pasted);
 				SDL_free(pasted);
