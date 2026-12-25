@@ -24,9 +24,6 @@
 // __TILETOOL__
 // - Probably supposed to generate the tool for creating the *.til files.
 //
-// _JAPANESE
-// - Use SJIS token parsing when set.
-//
 //----------------------------------------------------------------------------
 //
 // Modifications from the original Activision code:
@@ -58,10 +55,6 @@
 #ifndef __MAKESPR__
 #include "AdvanceRecord.h"
 #include "BuildingRecord.h"
-#endif
-
-#if defined(_JAPANESE)
-#include "japanese.h"
 #endif
 
 extern sint32 g_abort_parse;
@@ -223,7 +216,7 @@ Token::Token
 
 	if (m_fin)
 	{
-		g_parse_line		= 0;
+		g_parse_line		= 1;
 		g_saved_parse_line	= 0;
 		Next();
 	}
@@ -264,7 +257,7 @@ Token::Token
 
 	if (m_fin)
 	{
-		g_parse_line		= 0;
+		g_parse_line		= 1;
 		g_saved_parse_line	= 0;
 		Next();
 	}
@@ -296,10 +289,10 @@ bool Token::IsNumber(char const * str)
 	if (*str == '-' || *str == '+')
 		str++;
 
-	if (!isdigit(*str++))
+	if (!isdigit(static_cast<unsigned char>(*str++)))
 		return false;
 
-	while (isdigit(*str))
+	while (isdigit(static_cast<unsigned char>(*str)))
 		str++;
 
 	if (0 == *str)
@@ -308,10 +301,10 @@ bool Token::IsNumber(char const * str)
 	if (*str++ != '.')
 		return false;
 
-	if (!isdigit(*str++))
+	if (!isdigit(static_cast<unsigned char>(*str++)))
 		return false;
 
-	while (isdigit(*str))
+	while (isdigit(static_cast<unsigned char>(*str)))
 		str++;
 
 	return (0 == *str);
@@ -368,11 +361,16 @@ bool Token::HandleImport(void)
 		return false;
 	}
 
+	if (m_val_string_len >= _MAX_PATH)
+	{
+		c3errors_FatalDialog(ErrStr(), "Resource path too long.");
+		return false;
+	}
 	MBCHAR		fileName[_MAX_PATH];
 	GetString(fileName);
 
 	g_saved_parse_line = g_parse_line;
-	g_parse_line = 0;
+	g_parse_line = 1;
 
 	strcpy(m_savedFilename, m_filename);
 	strcpy(m_filename, fileName);
@@ -410,14 +408,14 @@ sint32 Token::Next()
 
 		for ( ; IsWhitespace(m_cur) ; m_cur = getc(m_fin))
 		{
-			if ((m_cur == 13) || (m_cur == 10)) {
+			if (m_cur == 10) {
 				g_parse_line++;
 			}
 		}
 
 		if (m_cur == '#') {
 			for ( ; (m_cur != EOF) && (m_cur != 10); m_cur = getc(m_fin)) {
-				if ((m_cur == 13) || (m_cur == 10)) {
+				if (m_cur == 10) {
 					g_parse_line++;
 				}
 			}
@@ -444,91 +442,64 @@ sint32 Token::Next()
 	} else if (m_cur == '}') {
 		m_current_type = TOKEN_CLOSE_BRACE;
 		m_cur = ' ';
-	} else if (m_cur == '\"') { // HACK - FIX ME - check if this can deal with international
-		// charater set.
+	} else if (m_cur == '"') {
 		m_current_type = TOKEN_QUOTED_STRING;
-		m_cur = getc(m_fin);
 		m_val_string_len = 0;
-		while (m_cur != '\"' && m_val_string_len < k_MAX_TEXT_LEN) {
-			if (m_cur == EOF){
-				m_current_type = TOKEN_MISSING_QUOTE;
-				m_val_string[m_val_string_len] = 0;
-				return m_current_type;
-			} else if ((m_cur == 10) || (m_cur == 13)){
-				m_val_string[m_val_string_len] = ' ';
-				m_val_string_len++;
+		// UTF-8 continuation bytes cannot be mistaken for ASCII delimiters.
+		while ((m_cur = getc(m_fin)) != '"')
+		{
+			if (m_cur == '\\')
+			{
 				m_cur = getc(m_fin);
-				g_parse_line++;
-
-			} else if((m_cur == '\\')) {
-				m_cur = getc(m_fin);
-				switch(m_cur) {
-				case EOF:
-					m_current_type = TOKEN_MISSING_QUOTE;
-					m_val_string[m_val_string_len] = 0;
-					return m_current_type;
-				case 'n':
-					m_val_string[m_val_string_len] = 10;
-					break;
-				case 'r':
-					m_val_string[m_val_string_len] = 13;
-					break;
-				case 't':
-					m_val_string[m_val_string_len] = 8;
-					break;
-				default:
-					m_val_string[m_val_string_len] = static_cast<char>(m_cur);
-					break;
+				switch (m_cur)
+				{
+				case 'n': m_cur = 10; break;
+				case 'r': m_cur = 13; break;
+				case 't': m_cur = 8; break; // historical game escape
 				}
-				m_val_string_len++;
-				m_cur = getc(m_fin);
-			} else {
-				if (k_MAX_TEXT_LEN <= m_val_string_len) {
-					m_current_type = TOKEN_MISSING_QUOTE;
-					m_val_string[m_val_string_len] = 0;
-					return m_current_type;
-				}
-
-				m_val_string[m_val_string_len] = static_cast<char>(m_cur);
-				m_val_string_len++;
-#if defined(_JAPANESE)
-				 // japanese sjis-code
-				if ( IS_SJIS_1ST(m_cur) ) {
-					m_cur =  getc(m_fin);
-					if ( IS_SJIS_2ND(m_cur) ) {
-						m_val_string[m_val_string_len] = m_cur;
-						m_val_string_len++;
-						m_cur =  getc(m_fin);
-					}
-				} else {
-					m_cur =  getc(m_fin);
-				}
-#else
-				m_cur =  getc(m_fin);
-#endif
 			}
+			else if (m_cur == '\r' || m_cur == '\n')
+			{
+				if (m_cur == '\r')
+				{
+					const int next = getc(m_fin);
+					if (next != '\n' && next != EOF) ungetc(next, m_fin);
+				}
+				++g_parse_line;
+				m_cur = ' ';
+			}
+			if (m_cur == EOF)
+			{
+				m_val_string[m_val_string_len] = 0;
+				return m_current_type = TOKEN_MISSING_QUOTE;
+			}
+			if (m_val_string_len >= k_MAX_TEXT_LEN - 1)
+			{
+				c3errors_FatalDialog(ErrStr(), "Quoted text exceeds %d UTF-8 bytes.", k_MAX_TEXT_LEN - 1);
+				return m_current_type = TOKEN_EOF;
+			}
+			m_val_string[m_val_string_len++] = static_cast<char>(m_cur);
 		}
 		m_val_string[m_val_string_len] = 0;
 		m_cur = ' ';
-	} else  {
-		m_buf[0] = static_cast<char>(m_cur);
+	} else {
 		m_index = 0;
-		do {
+		do
+		{
+			if (m_index >= k_MAX_TOKEN_LEN - 1)
+			{
+				c3errors_FatalDialog(ErrStr(), "Resource identifier too long.");
+				return m_current_type = TOKEN_EOF;
+			}
+			m_buf[m_index++] = static_cast<char>(m_cur);
 			m_cur = getc(m_fin);
-			if (EOF == m_cur)
-			{
-				break;
-			}
-			else
-			{
-				m_index++;
-				m_buf[m_index] = static_cast<char>(m_cur);
-			}
-		} while ((m_buf[m_index] == '_') || (m_buf[m_index] == '.') || isalnum(m_buf[m_index]));
+		}
+		while (m_cur == '_' || m_cur == '.' ||
+		       (m_cur >= '0' && m_cur <= '9') ||
+		       (m_cur >= 'A' && m_cur <= 'Z') ||
+		       (m_cur >= 'a' && m_cur <= 'z'));
 
-		m_cur = m_buf[m_index];
-		m_buf[m_index] = 0 ;
-
+		m_buf[m_index] = 0;
 		if (IsNumber(m_buf))
 			NextNumber() ;
 		else

@@ -38,6 +38,12 @@
 
 #include "c3.h"
 #include "c3files.h"
+#include "TextResource.h"
+#include "Utf8.h"
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#endif
 
 #include "appstrings.h"
 #include "civ3_main.h"
@@ -110,11 +116,38 @@ namespace
 
 #endif // USE_SDL
 
+// Share the same input contract across the C lexers and the C++ parsers.
+// Read binary first to catch embedded DOS EOF bytes. Preserve the existing
+// CRLF handling of the parser after validation.
+FILE *c3files_OpenText(const char *path)
+{
+	FILE *file = fopen(path, "rb");
+	if (!file) return NULL;
+	size_t line;
+	const char *error = Utf8::CheckResource(file, line);
+#ifdef _WIN32
+	if (!error && _setmode(_fileno(file), _O_TEXT) == -1)
+		error = "cannot switch to text mode";
+#endif
+	if (!error) return file;
+
+	fclose(file);
+	c3errors_FatalDialog("Text resource",
+		"%s, line %lu: %s. Save this resource as UTF-8 without a BOM.",
+		path, static_cast<unsigned long>(line), error);
+	return NULL;
+}
+
 FILE* c3files_fopen(C3DIR dirID, MBCHAR const * s1, MBCHAR const * s2, bool checkScenario)
 {
 	MBCHAR  s[_MAX_PATH];
 
-	return g_civPaths->FindFile(dirID, s1, s, false, true, checkScenario) ? fopen(s, s2) : NULL;
+	if (!g_civPaths->FindFile(dirID, s1, s, false, true, checkScenario)) return NULL;
+	if ((!strcmp(s2, "r") || !strcmp(s2, "rt")) &&
+	    (dirID == C3DIR_GAMEDATA || dirID == C3DIR_AIDATA ||
+	     dirID == C3DIR_GL || dirID == C3DIR_UIDATA))
+		return c3files_OpenText(s);
+	return fopen(s, s2);
 }
 
 FILE* c3files_freopen(const MBCHAR *s1, const MBCHAR *s2, FILE *file)

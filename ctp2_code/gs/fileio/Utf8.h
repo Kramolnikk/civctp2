@@ -4,6 +4,7 @@
 #define CTP2_UTF8_H
 
 #include <cstddef>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -95,7 +96,12 @@ namespace Utf8
 			++it;
 			--limit;
 		}
-		while (it > text && Continuation(*it)) --it;
+		if (it == text) return 0;
+		const char *last = it - 1;
+		while (last > text && Continuation(*last)) --last;
+		uint32_t code;
+		const char *check = last;
+		if (!Read(check, it, code) || check != it) it = last;
 		return it - text;
 	}
 
@@ -107,6 +113,10 @@ namespace Utf8
 		dest[bytes] = 0;
 		return bytes;
 	}
+
+	// Check an entire binary input stream and rewind it for the lexer.
+	// Returns an ASCII diagnostic on failure. Lines start at one.
+	const char *CheckResource(std::FILE *input, size_t &line);
 
 	bool ToWide(const char *text, size_t length, std::wstring &result);
 	bool FromWide(const wchar_t *text, size_t length, std::string &result);

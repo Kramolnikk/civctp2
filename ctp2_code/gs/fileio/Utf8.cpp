@@ -64,3 +64,34 @@ bool Utf8::FromWide(const wchar_t *text, size_t length, std::string &result)
 	result.swap(value);
 	return true;
 }
+
+const char *Utf8::CheckResource(std::FILE *input, size_t &line)
+{
+	char block[16384];
+	size_t carry = 0;
+	bool first = true;
+	line = 1;
+	for (;;)
+	{
+		size_t bytes = std::fread(block + carry, 1, sizeof(block) - carry, input);
+		if (std::ferror(input)) return "read error";
+		const bool done = std::feof(input) != 0;
+		if (!bytes && !done) return "short read";
+		const char *it = block;
+		const char *end = it + carry + bytes;
+		// Hold at most three bytes across reads. Never split a scalar.
+		while (it < end && (done || end - it >= 4))
+		{
+			uint32_t c;
+			if (!Read(it, end, c)) return "invalid UTF-8";
+			if (first && c == 0xfeff) return "unexpected byte order mark";
+			if (!c || c == 0x1a) return "embedded NUL or SUB";
+			if (c == '\n') ++line;
+			first = false;
+		}
+		if (done) break;
+		carry = end - it;
+		std::memmove(block, it, carry);
+	}
+	return std::fseek(input, 0, SEEK_SET) == 0 ? nullptr : "cannot rewind";
+}

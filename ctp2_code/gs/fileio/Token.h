@@ -190,7 +190,7 @@ private:
 	char			m_val_string[k_MAX_TEXT_LEN];
 	/// Last read character (or EOF)
 	int 			m_cur;
-	char			m_estr[_MAX_PATH + 10];
+	char			m_estr[_MAX_PATH + 32];
 
 	sint32			m_num_it;
 	TokenData		*m_imported_tokens;
