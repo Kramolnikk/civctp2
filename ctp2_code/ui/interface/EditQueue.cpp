@@ -877,7 +877,7 @@ void EditQueue::UpdateFileLists()
 		if (!label) {
 			break;
 		}
-		label->SetText(name.c_str());
+		ui_TruncateString(label, name.c_str());
 		item->SetUserData(&file);
 		m_queueFileList->AddItem(item);
 	}
@@ -931,7 +931,7 @@ void EditQueue::UpdateQueueList()
 				{
 					ctp2_Static * label = (ctp2_Static *)box->GetChildByIndex(0);
 					EditItemInfo * itemInfo = walk.GetObj();
-					label->SetText(itemInfo->GetName());
+					ui_TruncateString(label, itemInfo->GetName());
 
 					ctp2_Static *time = (ctp2_Static *)box->GetChildByIndex(1);
 					time->SetText("");
@@ -2360,12 +2360,12 @@ void EditQueue::DisplayQueueContents()
 		}
 
 		EditItemInfo *editItemInfo = new EditItemInfo(entry.category, entry.type);
-		label->SetText(editItemInfo->GetName());
+		ui_TruncateString(label, editItemInfo->GetName());
 		item->SetUserData(editItemInfo);
 		m_queueContents->AddItem(item);
 	}
 
-	m_queueName->SetText(m_queueTarget.DisplayName().c_str());
+	ui_TruncateString(m_queueName, m_queueTarget.DisplayName().c_str());
 }
 
 void EditQueue::DeleteCallback(aui_Control * control, uint32 action, uint32 data, Cookie cookie)

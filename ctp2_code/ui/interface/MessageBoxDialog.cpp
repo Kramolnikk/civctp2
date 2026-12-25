@@ -1,5 +1,6 @@
 #include "c3.h"
 #include "aui_action.h"
+#include "aui_bitmapfont.h"
 
 #include "MessageBoxDialog.h"
 
@@ -124,10 +125,31 @@ m_userData(userData)
 
 
 	const MBCHAR *str = g_theStringDB->GetNameStr(message);
-	if(str) {
-		m_messageDisplay->SetText(str);
-	} else {
-		m_messageDisplay->SetText(message);
+	m_messageDisplay->SetText(str ? str : message);
+
+	// Size the modal to the actual wrapped text before it becomes visible.
+	// Short prompts retain the positions from the language layout.
+	m_messageDisplay->TextReloadFont();
+	aui_BitmapFont *font = m_messageDisplay->GetTextFont();
+	std::vector<size_t> ends;
+	if (font && m_messageDisplay->GetText() &&
+	    AUI_SUCCESS(font->GetLineBreaks(m_messageDisplay->GetText(), m_messageDisplay->Width(), ends)))
+	{
+		const sint32 height = static_cast<sint32>(ends.size()) * font->GetLineSkip();
+		const sint32 grow = std::min(height - m_messageDisplay->Height(),
+		                             g_c3ui->Height() - m_window->Height());
+		if (grow > 0)
+		{
+			aui_Region *background = m_messageDisplay->GetParent();
+			m_window->Move(m_window->X(), std::max<sint32>(0, m_window->Y() - grow / 2));
+			m_window->Resize(m_window->Width(), m_window->Height() + grow);
+			background->Resize(background->Width(), background->Height() + grow);
+			m_messageDisplay->Resize(m_messageDisplay->Width(), m_messageDisplay->Height() + grow);
+			m_leftButton->Offset(0, grow);
+			m_rightButton->Offset(0, grow);
+			m_dontShowButton->Offset(0, grow);
+			m_textField->Offset(0, grow);
+		}
 	}
 
 	if(cancelText) {

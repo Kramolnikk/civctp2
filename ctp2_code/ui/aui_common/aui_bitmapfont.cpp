@@ -50,6 +50,7 @@
 #include "c3.h"
 #include "Utf8.h"
 #include "Graphemes.h"
+#include <memory>
 #include "HexFont.h"
 #include "aui_bitmapfont.h"
 #include "CivPaths.h"
@@ -648,6 +649,35 @@ aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 c)
 
 
 
+AUI_ERRCODE aui_BitmapFont::GetLineBreaks(const MBCHAR *text, sint32 width,
+                                              std::vector<size_t> &ends)
+{
+	ends.clear();
+	RECT wrap = {0, 0, width, 0};
+	const MBCHAR *stop = text + Utf8::Prefix(text, k_AUI_BITMAPFONT_MAXSTRLEN);
+	std::unique_ptr<Utf8::Graphemes> clusters;
+	const MBCHAR *next = text;
+	while (next < stop)
+	{
+		const MBCHAR *begin = next;
+		POINT pen = {0, 0};
+		AUI_ERRCODE result = GetLineInfo(&wrap, &pen, NULL, NULL, &next, stop, true);
+		if (!AUI_SUCCESS(result)) return result;
+
+		// Prefer a word boundary. If the word itself is too long, keep a
+		// complete grapheme even when it is wider than the whole control.
+		if (next < stop && (next == begin || next[-1] != '\n'))
+		{
+			if (!clusters) clusters.reset(new Utf8::Graphemes(text));
+			size_t cut = clusters->Floor(next - text);
+			if (text + cut <= begin) cut = clusters->Right(begin - text);
+			next = std::min(stop, text + cut);
+		}
+		ends.push_back(next - text);
+	}
+	return AUI_ERRCODE_OK;
+}
+
 AUI_ERRCODE aui_BitmapFont::DrawString(
 	aui_Surface *surface,
 	RECT *bound,
@@ -686,198 +716,58 @@ AUI_ERRCODE aui_BitmapFont::DrawString(
 
 	if ( !Rectangle_Intersect( bound, clip ) ) return AUI_ERRCODE_OK;
 
-	const MBCHAR *  ptr     = string;
-	const MBCHAR *  start   = ptr;
-	size_t          len     =
-		Utf8::Prefix(string, k_AUI_BITMAPFONT_MAXSTRLEN);
-	const MBCHAR *  stop    = ptr + len;
+	const size_t len = Utf8::Prefix(string, k_AUI_BITMAPFONT_MAXSTRLEN);
+	const MBCHAR *stop = string + len;
+	const MBCHAR *selStartPtr = string + std::min(len, std::min(selStart, selEnd));
+	const MBCHAR *selEndPtr = string + std::min(len, std::max(selStart, selEnd));
+	const bool wrapped = (flags & k_AUI_BITMAPFONT_DRAWFLAG_WORDWRAP) != 0;
+	const bool centered = (flags & k_AUI_BITMAPFONT_DRAWFLAG_VERTCENTER) != 0;
 
-	const MBCHAR *  selStartPtr = start + (selStart <= selEnd ? selStart : selEnd);
-	const MBCHAR *    selEndPtr = start + (selStart <= selEnd ? selEnd   : selStart);
-
-	POINT penPos = { bound->left, bound->top + m_baseLine };
-
-	sint32 numLines = 1;
-
-	if ( flags & k_AUI_BITMAPFONT_DRAWFLAG_WORDWRAP )
+	std::vector<size_t> ends;
+	sint32 lines = 1;
+	if (wrapped)
 	{
-
-		// copy string to wrapped
-		static MBCHAR wrapped[ k_AUI_BITMAPFONT_MAXSTRLEN + 1 ];
-		memcpy(wrapped, string, len);
-		wrapped[len] = 0;
-		selStartPtr = wrapped + std::min(len, std::min(selStart, selEnd));
-		selEndPtr = wrapped + std::min(len, std::max(selStart, selEnd));
-
-		MBCHAR *staticPtr = wrapped;
-		MBCHAR *staticStop = staticPtr + len;
-
-		// cut and wrap into lines and count them.
-		while ( staticPtr != staticStop )
-		{
-			penPos.x = bound->left;
-
-			errcode = GetLineInfo(
-				bound,
-				&penPos,
-				NULL,
-				NULL,
-				(const MBCHAR **)&staticPtr,
-				(const MBCHAR *)staticStop );
-			Assert( AUI_SUCCESS(errcode) );
-			if ( !AUI_SUCCESS(errcode) ) return errcode;
-
-			if ( staticPtr != staticStop )
-			{
-				*(staticPtr - 1) = '\n';
-				numLines++;
-			}
-
-			penPos.y += m_lineSkip;
-		}
-
-		stop = ( ptr = start = wrapped ) + len;
+		errcode = GetLineBreaks(string, bound->right - bound->left, ends);
+		if (!AUI_SUCCESS(errcode)) return errcode;
+		lines = static_cast<sint32>(ends.size());
+	}
+	else if (centered)
+	{
+		lines += static_cast<sint32>(std::count(string, stop, '\n'));
 	}
 
-	if ( flags & k_AUI_BITMAPFONT_DRAWFLAG_VERTCENTER )
+	POINT pen = {bound->left, bound->top + m_baseLine};
+	if (centered)
+		pen.y = m_baseLine + (bound->bottom + bound->top - lines * m_lineSkip) / 2;
+
+	const bool alignRight = (flags & k_AUI_BITMAPFONT_DRAWFLAG_JUSTRIGHT) != 0;
+	const bool alignCenter = (flags & k_AUI_BITMAPFONT_DRAWFLAG_JUSTCENTER) != 0;
+	const MBCHAR *ptr = string;
+	size_t row = 0;
+	while (ptr < stop)
 	{
+		// Do not inject a newline into the last byte of a multibyte letter.
+		// Both measurement and painting keep the original selection offsets.
+		const MBCHAR *end = wrapped ? string + ends[row++] : stop;
+		const MBCHAR *visible = end;
+		if (wrapped && end < stop && end > ptr && (end[-1] == ' ' || end[-1] == '\t'))
+			--visible;
 
-		if ( !(flags & k_AUI_BITMAPFONT_DRAWFLAG_WORDWRAP) )
+		pen.x = bound->left;
+		if (alignRight || alignCenter)
 		{
-			while ( ptr != stop )
-				if ( *ptr++ == '\n' )
-					numLines++;
-
-			ptr = start;
+			const MBCHAR *measure = ptr;
+			pen.x = 0;
+			errcode = GetLineInfo(NULL, &pen, NULL, NULL, &measure, visible);
+			if (!AUI_SUCCESS(errcode)) return errcode;
+			pen.x = alignRight ? bound->right - pen.x : (bound->right + bound->left - pen.x) / 2;
 		}
-
-		penPos.y = m_baseLine +
-			( bound->bottom + bound->top - numLines * m_lineSkip ) / 2;
-	}
-	else
-		penPos.y = bound->top + m_baseLine;
-
-	uint32 horizFlags = flags & (k_AUI_BITMAPFONT_DRAWFLAG_JUSTLEFT | k_AUI_BITMAPFONT_DRAWFLAG_JUSTRIGHT | k_AUI_BITMAPFONT_DRAWFLAG_JUSTCENTER);
-
-
-	if ( !horizFlags || (horizFlags & k_AUI_BITMAPFONT_DRAWFLAG_JUSTLEFT) )
-	{
-		while ( ptr != stop )
-		{
-			penPos.x = bound->left;
-
-			errcode = RenderLine
-			(
-			    surface,
-			    bound,
-			    clip,
-			    &penPos,
-			    &ptr,
-			    stop,
-			    color,
-			    underline,
-			    selStartPtr,
-			    selEndPtr,
-			    highLightColorFG,
-			    highLightColorBG
-			);
-
-			Assert( AUI_SUCCESS(errcode) );
-			if ( !AUI_SUCCESS(errcode) ) return errcode;
-
-			penPos.y += m_lineSkip;
-			if(penPos.y > bound->bottom)
-				break;
-		}
-	}
-	else if ( horizFlags & k_AUI_BITMAPFONT_DRAWFLAG_JUSTRIGHT )
-	{
-		while ( ptr != stop )
-		{
-			penPos.x = 0;
-
-			start = ptr;
-
-			errcode = GetLineInfo(
-				NULL,
-				&penPos,
-				NULL,
-				NULL,
-				&ptr,
-				stop );
-			Assert( AUI_SUCCESS(errcode) );
-			if ( !AUI_SUCCESS(errcode) ) return errcode;
-
-			penPos.x = bound->right - penPos.x;
-			ptr = start;
-
-			errcode = RenderLine
-			(
-			    surface,
-			    bound,
-			    clip,
-			    &penPos,
-			    &ptr,
-			    stop,
-			    color,
-			    underline,
-			    selStartPtr,
-			    selEndPtr,
-			    highLightColorFG,
-			    highLightColorBG
-			);
-
-			Assert( AUI_SUCCESS(errcode) );
-			if ( !AUI_SUCCESS(errcode) ) return errcode;
-
-			penPos.y += m_lineSkip;
-			if(penPos.y > bound->bottom)
-				break;
-		}
-	}
-	else if ( horizFlags & k_AUI_BITMAPFONT_DRAWFLAG_JUSTCENTER )
-	{
-		while ( ptr != stop )
-		{
-			penPos.x = 0;
-
-			const MBCHAR *start = ptr;
-
-			errcode = GetLineInfo(
-				NULL,
-				&penPos,
-				NULL,
-				NULL,
-				&ptr,
-				stop );
-			Assert( AUI_SUCCESS(errcode) );
-			if ( !AUI_SUCCESS(errcode) ) return errcode;
-
-			penPos.x = ( bound->right + bound->left - penPos.x ) / 2;
-			ptr = start;
-
-			errcode = RenderLine(
-				surface,
-				bound,
-				clip,
-				&penPos,
-				&ptr,
-				stop,
-				color,
-				underline,
-				selStartPtr,
-				selEndPtr,
-				highLightColorFG,
-				highLightColorBG
-			);
-
-			Assert( AUI_SUCCESS(errcode) );
-			if ( !AUI_SUCCESS(errcode) ) return errcode;
-
-			penPos.y += m_lineSkip;
-			if(penPos.y > bound->bottom)
-				break;
-		}
+		errcode = RenderLine(surface, bound, clip, &pen, &ptr, visible, color, underline,
+		                     selStartPtr, selEndPtr, highLightColorFG, highLightColorBG);
+		if (!AUI_SUCCESS(errcode)) return errcode;
+		if (wrapped) ptr = end;
+		pen.y += m_lineSkip;
+		if (pen.y > bound->bottom) break;
 	}
 
 	return AUI_ERRCODE_OK;

@@ -72,6 +72,7 @@ class aui_BitmapFont;
 // Project dependencies
 //----------------------------------------------------------------------------
 
+#include <vector>
 #include "aui_base.h"       // aui_Base
 #include "aui_surface.h"    // aui_Surface
 #include "ctp2_inttypes.h"  // uint8, uint16, sint32
@@ -189,6 +190,9 @@ public:
 		bool midWordBreaks = false,
 		bool modWordBreaksOnly = false );
 
+
+	// End offsets in the original UTF-8 bytes, including any separator.
+	AUI_ERRCODE GetLineBreaks(const MBCHAR *text, sint32 width, std::vector<size_t> &ends);
 
 	AUI_ERRCODE GetLineInfo(
 		RECT *wrap,
