@@ -1954,12 +1954,7 @@ size_t GreatLibrary::Get_Database_Size(int the_database)
 //----------------------------------------------------------------------------
 void GreatLibrary::Search_Great_Library()
 {
-	const int   MAX_SEARCH_KEY              = 100;
-	char        search_key[MAX_SEARCH_KEY];
-	m_search_word->GetFieldText(search_key, MAX_SEARCH_KEY);
-
-	String_Search::Set_Case_Sensitive(false);
-	String_Search::Set_Search_Key(search_key);
+	const String_Search query(m_search_word->GetFieldText());
 
 	Great_Library_Item  current;
 	m_search_results.clear();
@@ -1968,27 +1963,11 @@ void GreatLibrary::Search_Great_Library()
 	{
 		for (sint32 j = 0; j < static_cast<sint32>(Get_Database_Size(i)); j++)
 		{
-			bool match = false;
-
-			char const * gameplay_text = m_window->GetGameplayText(i, j);
-			if (gameplay_text)
-				match |= String_Search::Search(gameplay_text);
-
-			char const * historical_text = m_window->GetHistoricalText(i, j);
-			if (historical_text)
-				match |= String_Search::Search(historical_text);
-
-			char const * title_text = GetObjectName(i, j);
-			if (title_text)
-				match |= String_Search::Search(title_text);
-
-			char const * requirements_text = m_window->GetRequirementsText(i, j);
-			if (requirements_text)
-				match |= String_Search::Search(requirements_text);
-
-			char const * variables_text = m_window->GetVariablesText(i, j);
-			if (variables_text)
-				match |= String_Search::Search(variables_text);
+			const bool match = query.Search(GetObjectName(i, j))
+			                || query.Search(m_window->GetGameplayText(i, j))
+			                || query.Search(m_window->GetHistoricalText(i, j))
+			                || query.Search(m_window->GetRequirementsText(i, j))
+			                || query.Search(m_window->GetVariablesText(i, j));
 
 			if (match)
 			{

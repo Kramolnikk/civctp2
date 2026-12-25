@@ -872,6 +872,9 @@
     <ClCompile Include="..\gs\fileio\SavePath.cpp">
       <Filter>gs\fileio</Filter>
     </ClCompile>
+    <ClCompile Include="..\libs\utf8proc\utf8proc.c">
+      <Filter>gs\fileio</Filter>
+    </ClCompile>
     <ClCompile Include="..\gs\fileio\Utf8.cpp">
       <Filter>gs\fileio</Filter>
     </ClCompile>

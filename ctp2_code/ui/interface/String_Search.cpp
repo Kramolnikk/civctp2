@@ -1,128 +1,35 @@
-#include "c3.h"
 #include "String_Search.h"
 
-#include <algorithm>
-#ifdef TEST_STRING_SEARCH
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#endif
+#define UTF8PROC_STATIC
+#include "../../libs/utf8proc/utf8proc.h"
+#include <cstdlib>
+#include <memory>
 
-char *  String_Search::s_key            = NULL;
-int     String_Search::s_key_length     = 0;
-bool    String_Search::s_case_sensitive = false;
-int     String_Search::s_skip_table[NUM_CHAR_VALUES];
-
-void String_Search::Set_Search_Key
-(
-	char * new_key
-)
+namespace
 {
-	if (!new_key)
-		return;
-
-	s_key           = new_key;
-	s_key_length    = static_cast<int>(strlen(s_key));
-	std::fill(s_skip_table, s_skip_table + NUM_CHAR_VALUES, s_key_length);
-
-	for (int j = 0; j < s_key_length; j++)
+	// Use default Unicode case folding and canonical composition. Preserve
+	// accents, and leave the original text (including its spelling) alone.
+	bool Fold(const char *text, std::string &result)
 	{
-		char key_char =
-		    (s_case_sensitive) ? s_key[j] : static_cast<char>(tolower(s_key[j]));
-
-		s_skip_table[key_char] = s_key_length - j - 1;
+		const auto options = static_cast<utf8proc_option_t>(
+			UTF8PROC_NULLTERM | UTF8PROC_STABLE | UTF8PROC_CASEFOLD | UTF8PROC_COMPOSE);
+		utf8proc_uint8_t *bytes = nullptr;
+		const auto count = utf8proc_map(reinterpret_cast<const utf8proc_uint8_t *>(text),
+		                                 0, &bytes, options);
+		if (count < 0) return false;
+		std::unique_ptr<void, decltype(&std::free)> owner(bytes, &std::free);
+		result.assign(reinterpret_cast<const char *>(bytes), static_cast<size_t>(count));
+		return true;
 	}
 }
 
-bool String_Search::Search
-(
-	char const *    my_string,
-	char *          new_key
-)
+String_Search::String_Search(const std::string &key)
+	: m_valid(key.find('\0') == std::string::npos && Fold(key.c_str(), m_key))
 {
-	if (new_key)
-		Set_Search_Key(new_key);
-
-	if (!s_key)
-		return false;
-
-	int     my_string_length    = static_cast<int>(strlen(my_string));
-	int     i                   = s_key_length-1;
-	char    key_char;
-	char    string_char;
-
-	for (int j = s_key_length - 1; j >= 0; i--, j--)
-	{
-		if (s_case_sensitive)
-		{
-			key_char    = s_key[j];
-			string_char = my_string[i];
-		}
-		else
-		{
-			key_char    = static_cast<char>(tolower(s_key[j]));
-			string_char = static_cast<char>(tolower(my_string[i]));
-		}
-
-		while (string_char != key_char)
-		{
-			int t = s_skip_table[string_char];
-
-			i += (s_key_length-j > t) ? s_key_length-j : t;
-
-			if (i >= my_string_length)
-				return false;
-
-			j   = s_key_length - 1;
-
-			if (s_case_sensitive)
-			{
-				key_char    = s_key[j];
-				string_char = my_string[i];
-			}
-			else
-			{
-				key_char    = static_cast<char>(tolower(s_key[j]));
-				string_char = static_cast<char>(tolower(my_string[i]));
-			}
-		}
-	}
-
-	return true;
 }
 
-void String_Search::Set_Case_Sensitive
-(
-	bool case_sensitive
-)
+bool String_Search::Search(const char *text) const
 {
-	s_case_sensitive = case_sensitive;
+	std::string value;
+	return m_valid && text && Fold(text, value) && value.find(m_key) != std::string::npos;
 }
-
-#ifdef TEST_STRING_SEARCH
-int main()
-{
-	char my_string[1024];
-	char key[256];
-
-	key[0] = 0;
-
-	printf("Enter main string\n");
-	gets(my_string);
-
-	while (strcmp(key, "STOP"))
-	{
-
-		printf("Enter the search key. 'STOP' to end.\n");
-		gets(key);
-
-		String_Search::Set_Search_Key(key);
-
-		if (String_Search::Search(my_string))
-			printf("YES\n");
-		else
-			printf("NO\n");
-
-	}
-}
-#endif
