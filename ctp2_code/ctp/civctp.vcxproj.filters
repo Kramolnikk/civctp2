@@ -875,6 +875,9 @@
     <ClCompile Include="..\libs\utf8proc\utf8proc.c">
       <Filter>gs\fileio</Filter>
     </ClCompile>
+    <ClCompile Include="..\gs\fileio\Graphemes.cpp">
+      <Filter>gs\fileio</Filter>
+    </ClCompile>
     <ClCompile Include="..\gs\fileio\Utf8.cpp">
       <Filter>gs\fileio</Filter>
     </ClCompile>
@@ -3161,6 +3164,9 @@
       <Filter>gs\world</Filter>
     </ClInclude>
     <ClInclude Include="..\gs\fileio\SavePath.h">
+      <Filter>gs\fileio</Filter>
+    </ClInclude>
+    <ClInclude Include="..\gs\fileio\Graphemes.h">
       <Filter>gs\fileio</Filter>
     </ClInclude>
     <ClInclude Include="..\gs\fileio\Utf8.h">

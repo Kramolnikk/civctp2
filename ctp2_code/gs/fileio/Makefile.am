@@ -20,8 +20,10 @@ libgsfileio_la_SOURCES = \
 	CivPaths.cpp \
 	SavePath.cpp \
 	../../libs/utf8proc/utf8proc.c \
+	Graphemes.cpp \
 	Utf8.cpp \
 	SavePath.h \
+	Graphemes.h \
 	Utf8.h \
 	civscenarios.cpp \
 	GameFile.cpp \

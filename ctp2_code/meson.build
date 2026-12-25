@@ -308,6 +308,7 @@ main_sources = [
 	'libs/utf8proc/utf8proc.c',
 	'gs/fileio/SavePath.cpp',
 	'gs/fileio/Utf8.cpp',
+	'gs/fileio/Graphemes.cpp',
 	'gs/fileio/CivPaths.cpp',
 	'gs/fileio/civscenarios.cpp',
 	'gs/fileio/GameFile.cpp',

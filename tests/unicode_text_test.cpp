@@ -1,7 +1,9 @@
 // From the repository root, build utf8proc.c with a C compiler, then link
-// its object with this file and ui/interface/String_Search.cpp in C++11.
+// its object with this file, ui/interface/String_Search.cpp,
+// gs/fileio/Utf8.cpp and gs/fileio/Graphemes.cpp in C++11.
 // Use -DUTF8PROC_STATIC for C, and /utf-8 for MSVC.
 #include "../ctp2_code/ui/interface/String_Search.h"
+#include "../ctp2_code/gs/fileio/Graphemes.h"
 #include <cassert>
 #include <cstdio>
 
@@ -23,4 +25,26 @@ int main()
 	assert(!String_Search("a").Search("a\xd9"));
 	assert(!String_Search(std::string(200, 'a')).Search(std::string(199, 'a').c_str()));
 	std::puts("Unicode search passed");
+
+	const Utf8::Graphemes empty("");
+	assert(empty.Left(0) == 0 && empty.Right(0) == 0 && empty.Floor(10) == 0);
+	const Utf8::Graphemes text(u8"Ae\u0301B 👩‍🚀🇵🇱🇨🇿");
+	assert(text.Right(1) == 4 && text.Left(4) == 1);
+	assert(text.Floor(2) == 1 && text.Ceil(3) == 4);
+	assert(text.Left(6, true) == 0 && text.Right(0, true) == 5);
+	assert(text.Left(17) == 6 && text.Right(6) == 17);
+	assert(text.Right(17) == 25 && text.Right(25) == 33);
+	assert(text.Right(33) == 33 && text.Left(0) == 0);
+	const Utf8::Graphemes wide(L"Ae\u0301B \U0001f469\u200d\U0001f680");
+	assert(wide.Right(1) == 3 && wide.Left(3) == 1);
+	assert(wide.Right(5) == (sizeof(wchar_t) == 2 ? 10 : 8));
+	assert(Utf8::Graphemes(u8"Йо́ж Ł").Right(0, true) == 8);
+	assert(Utf8::Graphemes(u8"𐐒𐐩").Right(0, true) == 8);
+	const char letters[] = u8"e\u0301a\u0306\u0300 Ж";
+	const char *cursor = letters, *end = letters + sizeof(letters) - 1;
+	assert(Utf8::NextGlyph(cursor, end) == 0xe9 && cursor == letters + 3);
+	assert(Utf8::NextGlyph(cursor, end) == 0x1eb1 && cursor == letters + 8);
+	assert(Utf8::NextGlyph(cursor, end) == 32);
+	assert(Utf8::NextGlyph(cursor, end) == 0x416 && cursor == end);
+	std::puts("Grapheme boundaries and display composition passed");
 }

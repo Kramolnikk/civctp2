@@ -1,5 +1,6 @@
 #include "c3.h"
 #include "Utf8.h"
+#include "Graphemes.h"
 #include "textutils.h"
 #include "aui_textfield.h"
 
@@ -19,8 +20,6 @@
 #if defined(__AUI_USE_SDL__)
 #include "aui_sdlsurface.h"
 #include <algorithm>
-#include <locale>
-#include <stdexcept>
 #endif
 
 #if defined(__AUI_USE_DIRECTX__)
@@ -316,9 +315,8 @@ BOOL aui_TextField::SetFieldText(const MBCHAR *text, size_t caretPos)
 #else
 	if (!text || !Utf8::Valid(text, strlen(text))) return FALSE;
 	const size_t length = Utf8::Copy(m_Text, m_maxFieldLen, text);
-	size_t pos = std::min(caretPos, length);
-	while (pos && Utf8::Continuation(m_Text[pos])) --pos;
-	m_selStart = m_selEnd = pos;
+	// Inserting a joiner or a mark can merge adjacent clusters.
+	m_selStart = m_selEnd = Utf8::Graphemes(m_Text).Ceil(std::min(caretPos, length));
 	m_viewStart = 0;
 
 	if ( GetKeyboardFocus() == this ) g_winFocus = this;
@@ -549,6 +547,7 @@ void aui_TextField::UpdateView()
 	// offset. Advance by complete characters until the caret fits.
 	if (m_viewStart > m_selEnd) m_viewStart = m_selEnd;
 	const char *end = m_Text + m_selEnd;
+	const Utf8::Graphemes stops(m_Text);
 	while (m_viewStart < m_selEnd)
 	{
 		const char *start = m_Text + m_viewStart;
@@ -557,8 +556,7 @@ void aui_TextField::UpdateView()
 		POINT pen = { 0, 0 };
 		m_Font->GetLineInfo(&rect, &pen, NULL, NULL, &visible, end, true, true);
 		if (visible == end) break;
-		Utf8::Next(start, end);
-		m_viewStart = start - m_Text;
+		m_viewStart = stops.Right(m_viewStart);
 	}
 	m_blink = TRUE;
 }
@@ -603,7 +601,7 @@ void aui_TextField::MouseLDragInside(aui_MouseEvent * mouseData)
 
 	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
 
-	m_selEnd = start - m_Text;
+	m_selEnd = Utf8::Graphemes(m_Text).Floor(start - m_Text);
 
 	UpdateView();
 }
@@ -623,7 +621,7 @@ void aui_TextField::MouseLDragOutside(aui_MouseEvent * mouseData)
 
 	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
 
-	m_selEnd = start - m_Text;
+	m_selEnd = Utf8::Graphemes(m_Text).Floor(start - m_Text);
 
 	UpdateView();
 }
@@ -643,7 +641,7 @@ void aui_TextField::MouseLGrabInside(aui_MouseEvent * mouseData)
 
 	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
 
-	m_selEnd = start - m_Text;
+	m_selEnd = Utf8::Graphemes(m_Text).Floor(start - m_Text);
 
 	if(!mouseData->IsSetLeftShift()
 	&& !mouseData->IsSetRightShift())
@@ -654,63 +652,12 @@ void aui_TextField::MouseLGrabInside(aui_MouseEvent * mouseData)
 	UpdateView();
 }
 
-static const std::locale &WordLocale()
-{
-	// Classify decoded letters even if the process started in the ASCII C locale.
-	static const std::locale locale = [] {
-#ifdef __linux__
-		try
-		{
-			return std::locale("C.UTF-8");
-		}
-		catch (const std::runtime_error &)
-		{
-			// A minimal system may only provide its native locale.
-		}
-#endif
-		try
-		{
-			return std::locale("");
-		}
-		catch (const std::runtime_error &)
-		{
-			return std::locale::classic();
-		}
-	}();
-	return locale;
-}
-
-static bool IsWordCharacter(uint32 codePoint)
-{
-	return std::isalnum(static_cast<wchar_t>(codePoint), WordLocale());
-}
-
 size_t aui_TextField::FindBoundary(size_t offset, TextStep step) const
 {
 	const bool left = step == TextStep::Left || step == TextStep::WordLeft;
 	const bool word = step == TextStep::WordLeft || step == TextStep::WordRight;
-	const char *limit = left ? m_Text : m_Text + strlen(m_Text);
-	const char *cursor = m_Text + offset;
-	bool inWord = false;
-
-	while (cursor != limit)
-	{
-		const char *next = cursor;
-		const uint32 character = left ? Utf8::Previous(next, limit)
-		                              : Utf8::Next(next, limit);
-		if (word)
-		{
-			// Skip separators before a word, then stop at its far edge.
-			if (IsWordCharacter(character))
-				inWord = true;
-			else if (inWord)
-				break;
-		}
-
-		cursor = next;
-		if (!word) break;
-	}
-	return cursor - m_Text;
+	const Utf8::Graphemes stops(m_Text);
+	return left ? stops.Left(offset, word) : stops.Right(offset, word);
 }
 
 void aui_TextField::MouseLDoubleClickInside(aui_MouseEvent * mouseData)
@@ -728,17 +675,13 @@ void aui_TextField::MouseLDoubleClickInside(aui_MouseEvent * mouseData)
 
 	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
 
-	if (start == stop)
-		Utf8::Previous(start, m_Text);
-
-	const char *next = start;
-	const uint32 character = Utf8::Next(next, stop);
-	m_selStart = start - m_Text;
-	m_selEnd = next - m_Text;
-	if (IsWordCharacter(character))
+	const Utf8::Graphemes stops(m_Text);
+	m_selStart = start == stop ? stops.Left(start - m_Text) : stops.Floor(start - m_Text);
+	m_selEnd = stops.Right(m_selStart);
+	if (stops.IsWord(m_selStart))
 	{
-		m_selStart = FindBoundary(m_selEnd, TextStep::WordLeft);
-		m_selEnd = FindBoundary(start - m_Text, TextStep::WordRight);
+		m_selEnd = stops.Right(m_selStart, true);
+		m_selStart = stops.Left(m_selEnd, true);
 	}
 
 	if (m_selStart < m_viewStart)
@@ -772,12 +715,9 @@ void aui_TextField::SetSelection(size_t start, size_t end)
 	SendMessage( m_hwnd, EM_SETSEL, (WPARAM)start, (LPARAM)end);
 	UpdateWindow( m_hwnd );
 #else
-	size_t textLength = GetTextLength();
-
-	m_selStart = std::min(start, textLength);
-	m_selEnd   = std::min(end,   textLength);
-	while (m_selStart && Utf8::Continuation(m_Text[m_selStart])) --m_selStart;
-	while (m_selEnd && Utf8::Continuation(m_Text[m_selEnd])) --m_selEnd;
+	const Utf8::Graphemes stops(m_Text);
+	m_selStart = stops.Floor(start);
+	m_selEnd = stops.Floor(end);
 	UpdateView();
 #endif
 }
@@ -856,6 +796,41 @@ LRESULT CALLBACK aui_TextField::TextFieldWindowProc(HWND hwnd, UINT message, WPA
 {
 	aui_TextField *field = reinterpret_cast<aui_TextField *>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
 	WNDPROC original = field->m_windowProc;
+
+	// Keep native undo, repeat, mouse selection and shortcuts. Select the
+	// whole cluster for the EDIT control's normal deletion operation.
+	const bool backspace = message == WM_CHAR && wParam == VK_BACK;
+	const bool forward = message == WM_KEYDOWN && wParam == VK_DELETE;
+	if ((backspace || forward) && !(GetKeyState(VK_CONTROL) & 0x8000))
+	{
+		size_t start, end;
+		field->GetSelection(&start, &end);
+		const Utf8::Graphemes stops(field->WideText());
+		if (start == end && stops.Floor(start) == start)
+		{
+			if (backspace) start = stops.Left(start);
+			else end = stops.Right(end);
+		}
+		if (start != end || stops.Floor(start) != start)
+			field->SetSelection(stops.Floor(start), stops.Ceil(end));
+	}
+
+	if (message == WM_KEYDOWN && (wParam == VK_LEFT || wParam == VK_RIGHT))
+	{
+		size_t before, last;
+		field->GetSelection(&before, &last);
+		const LRESULT ret = CallWindowProcW(original, hwnd, message, wParam, lParam);
+		size_t start, end;
+		field->GetSelection(&start, &end);
+		const Utf8::Graphemes stops(field->WideText());
+		const bool movingStart = start != before && end == last;
+		const size_t caret = movingStart ? start : end;
+		const size_t snap = wParam == VK_LEFT ? stops.Floor(caret) : stops.Ceil(caret);
+		if (snap != caret)
+			field->SetSelection(start == end ? snap : (movingStart ? end : start), snap);
+		return ret;
+	}
+
 	switch (message)
 	{
 	case WM_CHAR:

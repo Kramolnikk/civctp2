@@ -49,6 +49,7 @@
 
 #include "c3.h"
 #include "Utf8.h"
+#include "Graphemes.h"
 #include "aui_bitmapfont.h"
 #include "CivPaths.h"
 
@@ -873,7 +874,7 @@ AUI_ERRCODE aui_BitmapFont::RenderLine(
 		sint32 prevPenPos = penPos->x;
 
 		const MBCHAR *next = ptr;
-		const uint32 codePoint = Utf8::Next(next, stop);
+		const uint32 codePoint = Utf8::NextGlyph(next, stop);
 		switch (codePoint)
 		{
 		case '\n':
