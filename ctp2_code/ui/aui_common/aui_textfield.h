@@ -94,6 +94,9 @@ protected:
 		BOOL passwordReady = FALSE);
 
 public:
+	// Use the full value for dynamic model strings. The buffer overload
+	// copies a complete UTF-8 prefix into a fixed-capacity destination.
+	std::string GetFieldText();
 	size_t	GetFieldText(MBCHAR *text, size_t maxCount);
 	BOOL	SetFieldText(const MBCHAR *text, size_t caretPos = -1);
 

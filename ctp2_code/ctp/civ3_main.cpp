@@ -2323,6 +2323,10 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 			SDLKCONVSHIFTANDCTRL(SDLK_DOWN, SDLK_DOWN + 256, SDLK_DOWN + 512, SDLK_DOWN + 768, SDLK_DOWN + 1024);
 			SDLKCONVSHIFTANDCTRL(SDLK_LEFT, SDLK_LEFT + 256, SDLK_LEFT + 512, SDLK_LEFT + 768, SDLK_LEFT + 1024);
 			SDLKCONVSHIFTANDCTRL(SDLK_RIGHT, SDLK_RIGHT + 256, SDLK_RIGHT + 512, SDLK_RIGHT + 768, SDLK_RIGHT + 1024);
+			case SDLK_HOME:
+			case SDLK_END:
+				if (SDL_IsTextInputActive()) wp = key + ((mod & KMOD_SHIFT) ? 512 : 256);
+				break;
 			SDLKCONV(SDLK_DELETE, SDLK_DELETE);
 			SDLKCONV(SDLK_KP_PERIOD, SDLK_DELETE);
 			// Windows behaviour: with NumLock on the keypad sends digits, which

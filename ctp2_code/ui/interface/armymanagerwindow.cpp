@@ -33,6 +33,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "armymanagerwindow.h"
 
 #include "aui_uniqueid.h"
@@ -223,12 +224,11 @@ void ArmyManagerWindow::Toggle()
 void ArmyManagerWindow::RenameArmy()
 {
 	if(m_army.IsValid()) {
-		MBCHAR buf[32];
 		ctp2_TextField *tf = (ctp2_TextField *)aui_Ldl::GetObject(s_armyWindowBlock, "ArmyName");
 		if(tf) {
-			tf->GetFieldText(buf, 31);
-			if(buf[0] != 0 && strcmp(m_army->GetName(), buf) != 0) {
-				m_army->SetName(buf);
+			const std::string name = tf->GetFieldText();
+			if (!name.empty() && name != m_army->GetName()) {
+				m_army->SetName(name.c_str());
 			}
 		}
 	}
@@ -439,8 +439,8 @@ void ArmyManagerWindow::UpdateArmyItem(ctp2_ListItem * item)
 
 	ctp2_Static * name = (ctp2_Static *)box->GetChildByIndex(0);
 	MBCHAR truncatedString[100];
-	strncpy(truncatedString, node->m_army.IsValid() ? node->m_army->GetName() : "---", 99);
-	truncatedString[99] = 0;
+	Utf8::Copy(truncatedString, sizeof(truncatedString),
+	           node->m_army.IsValid() ? node->m_army->GetName() : "---");
 	if (!name->GetTextFont()) {
 		name->TextReloadFont();
 	}

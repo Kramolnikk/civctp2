@@ -147,6 +147,7 @@ AUI_ERRCODE ns_ChatBox::CreateComponents( void )
 	Assert( AUI_NEWOK(m_inputField,errcode) );
 	if ( !AUI_NEWOK(m_inputField,errcode) ) return errcode;
 
+	m_inputField->SetMaxFieldLen(241);
 	AddChild( m_inputField );
 
 	aui_Action *action = new InputFieldAction;
@@ -220,7 +221,7 @@ void ns_ChatBox::InputFieldAction::Execute(
 	ns_ChatBox *chatbox = (ns_ChatBox *)control->GetParent();
 
 	static MBCHAR text[ 241 ];
-	chatbox->GetInputField()->GetFieldText( text, 240 );
+	chatbox->GetInputField()->GetFieldText( text, sizeof(text) );
 
 	if(strlen(text) <= 0)
 		return;

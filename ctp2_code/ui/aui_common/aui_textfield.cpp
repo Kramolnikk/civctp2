@@ -284,21 +284,22 @@ std::wstring aui_TextField::WideText() const
 }
 #endif
 
-size_t aui_TextField::GetFieldText(MBCHAR *text, size_t maxCount)
+std::string aui_TextField::GetFieldText()
 {
-	if (!text || !maxCount) return 0;
 #ifdef __AUI_USE_DIRECTX__
 	const std::wstring value = WideText();
 	std::string bytes;
-	if (!Utf8::FromWide(value.data(), value.size(), bytes))
-	{
-		*text = '\0';
-		return 0;
-	}
-	return Utf8::Copy(text, maxCount, bytes.c_str());
+	Utf8::FromWide(value.data(), value.size(), bytes);
+	return bytes;
 #else
-	return Utf8::Copy(text, maxCount, m_Text);
+	return m_Text;
 #endif
+}
+
+size_t aui_TextField::GetFieldText(MBCHAR *text, size_t maxCount)
+{
+	if (!text || !maxCount) return 0;
+	return Utf8::Copy(text, maxCount, GetFieldText().c_str());
 }
 
 BOOL aui_TextField::SetFieldText(const MBCHAR *text, size_t caretPos)
@@ -1037,6 +1038,16 @@ bool aui_TextField::HandleKey(uint32 wParam)
 			case SDLK_UP    + 1024:
 			case SDLK_DOWN  + 1024:
 				break; // Multiline editing is not implemented.
+			case SDLK_HOME + 256:
+			case SDLK_HOME + 512:
+			case SDLK_END + 256:
+			case SDLK_END + 512:
+				m_selEnd = (wParam == SDLK_HOME + 256 || wParam == SDLK_HOME + 512)
+				           ? 0 : GetTextLength();
+				if (wParam == SDLK_HOME + 256 || wParam == SDLK_END + 256)
+					m_selStart = m_selEnd;
+				UpdateView();
+				break;
 			case SDLK_LEFT  + 256:
 				m_selEnd = m_selStart == m_selEnd ? FindBoundary(m_selEnd, TextStep::Left)
 				                                  : std::min(m_selStart, m_selEnd);
