@@ -586,22 +586,39 @@ void aui_TextField::PostChildrenCallback( aui_MouseEvent *mouseData )
 }
 
 #if defined(__AUI_USE_SDL__)
+size_t aui_TextField::MouseOffset(const aui_MouseEvent &mouse, bool nearest)
+{
+	// HandleMouseEvent has already subtracted every parent origin.
+	// Use a width measured from the first visible character, just as Draw does.
+	const sint32 x = mouse.position.x - m_x;
+	const Utf8::Graphemes stops(m_Text);
+	if (x < 0) return stops.Left(m_viewStart);
+
+	RECT bounds = { 0, 0, x, m_height };
+	POINT pen = { 0, 0 };
+	const char *visible = m_Text + m_viewStart;
+	const char *hit = visible;
+	const char *end = m_Text + GetTextLength();
+	m_Font->GetLineInfo(&bounds, &pen, NULL, NULL, &hit, end, true, true);
+	const size_t left = stops.Floor(hit - m_Text);
+	if (!nearest || hit == end) return left;
+
+	// For a click/drag choose the nearest caret. A double click instead
+	// selects the word under the pointer, even on its last glyph.
+	const size_t right = stops.Right(left);
+	const std::string prefix(visible, m_Text + left - visible);
+	const std::string through(visible, m_Text + right - visible);
+	const sint32 first = m_Font->GetStringWidth(prefix.c_str());
+	const sint32 last = m_Font->GetStringWidth(through.c_str());
+	return x - first < last - x ? left : right;
+}
+
 void aui_TextField::MouseLDragInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
 	aui_Win::MouseLDragInside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
 
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	m_selEnd = Utf8::Graphemes(m_Text).Floor(start - m_Text);
+	m_selEnd = MouseOffset(*mouseData, true);
 
 	UpdateView();
 }
@@ -610,18 +627,8 @@ void aui_TextField::MouseLDragOutside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
 	aui_Win::MouseLDragOutside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
 
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	m_selEnd = Utf8::Graphemes(m_Text).Floor(start - m_Text);
+	m_selEnd = MouseOffset(*mouseData, true);
 
 	UpdateView();
 }
@@ -630,18 +637,8 @@ void aui_TextField::MouseLGrabInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
 	aui_Win::MouseLGrabInside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
 
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	m_selEnd = Utf8::Graphemes(m_Text).Floor(start - m_Text);
+	m_selEnd = MouseOffset(*mouseData, true);
 
 	if(!mouseData->IsSetLeftShift()
 	&& !mouseData->IsSetRightShift())
@@ -664,19 +661,10 @@ void aui_TextField::MouseLDoubleClickInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
 	aui_Win::MouseLGrabInside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
-
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
 
 	const Utf8::Graphemes stops(m_Text);
-	m_selStart = start == stop ? stops.Left(start - m_Text) : stops.Floor(start - m_Text);
+	m_selStart = MouseOffset(*mouseData, false);
+	if (m_selStart == GetTextLength()) m_selStart = stops.Left(m_selStart);
 	m_selEnd = stops.Right(m_selStart);
 	if (stops.IsWord(m_selStart))
 	{

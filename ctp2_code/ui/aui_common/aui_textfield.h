@@ -163,6 +163,7 @@ protected:
 	size_t  m_viewStart;
 
 #if defined(__AUI_USE_SDL__)
+	size_t MouseOffset(const aui_MouseEvent &mouse, bool nearest);
 	void UpdateView();
 #endif
 
