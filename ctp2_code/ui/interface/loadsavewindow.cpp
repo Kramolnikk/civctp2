@@ -37,6 +37,7 @@
 
 #include "c3.h"
 #include "loadsavewindow.h"
+#include "TextFit.h"
 
 #include "aui.h"
 #include "aui_ldl.h"
@@ -738,13 +739,13 @@ void LoadSaveWindow::SetSaveName(const MBCHAR *name)
 void LoadSaveWindow::SetLeaderName(const MBCHAR *name)
 {
 	if (!m_playerText) return;
-	m_playerText->SetText(name);
+	ui_TruncateString(m_playerText, name);
 }
 
 void LoadSaveWindow::SetCivName(const MBCHAR *name)
 {
 	if (!m_civText) return;
-	m_civText->SetText(name);
+	ui_TruncateString(m_civText, name);
 }
 
 void LoadSaveWindow::SetNote( const MBCHAR *note)

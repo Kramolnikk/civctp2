@@ -31,6 +31,7 @@
 
 #include "c3.h"
 #include "Utf8.h"
+#include "TextFit.h"
 #include "c3_utilitydialogbox.h"
 
 #include "aui.h"
@@ -1406,7 +1407,7 @@ void DoubleListItem::Update(void)
 	c3_Static *subItem;
 
 	subItem = (c3_Static *)GetChildByIndex(0);
-	subItem->SetText(m_name);
+	ui_TruncateString(subItem, m_name);
 
 	subItem = (c3_Static *)GetChildByIndex(1);
 	subItem->SetText(m_text);

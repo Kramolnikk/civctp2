@@ -48,15 +48,9 @@ void BlockPop(MBCHAR *path)
 
 void ui_TruncateString( aui_Control *control, const MBCHAR *str )
 {
-	std::string name(str);
-	if (!control->GetTextFont())
-		control->TextReloadFont();
-
-	aui_BitmapFont *font = control->GetTextFont();
-	if (font && !name.empty())
-		font->TruncateString(&name[0], control->Width());
-
-	control->SetText(name.c_str());
+	control->TextFlags() &= ~k_AUI_BITMAPFONT_DRAWFLAG_WORDWRAP;
+	control->TextFlags() |= k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS;
+	control->SetText(str);
 }
 
 const MBCHAR *uiutils_ChooseLdl(const MBCHAR *firstChoice, const MBCHAR *fallback)

@@ -1647,7 +1647,7 @@ bool ScenarioEditor::UpdateAddList(SCEN_ADD addtype)
 			Player *p = g_player[g_selected_item->GetVisiblePlayer()];
 			if(p) {
 				ctp2_Static *tb = (ctp2_Static *)aui_Ldl::GetObject(s_scenarioAddStuffBlock, "AddStuffTitle");
-				tb->SetText(p->m_civilisation->GetLeaderName());
+				ui_TruncateString(tb, p->m_civilisation->GetLeaderName());
 			}
 			break;
 	}

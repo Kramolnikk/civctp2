@@ -31,6 +31,7 @@
 
 #include "c3.h"
 #include "Utf8.h"
+#include "TextFormat.h"
 #include "aui_textbase.h"
 
 #include "aui_ui.h"
@@ -279,12 +280,23 @@ AUI_ERRCODE aui_TextBase::SetText(
 	Assert( text != NULL );
 	if ( !text ) return AUI_ERRCODE_INVALIDPARAM;
 
-	memset( m_text, '\0', m_maxLength + 1 );
-
-	if ( maxlen > m_maxLength ) maxlen = m_maxLength;
-	Utf8::Copy(m_text, maxlen + 1, text);
-
-	m_curLength = static_cast<uint32>(strlen( m_text ));
+	// A fitted label needs the original after a resize. The ordinary
+	// buffer contract and explicit input limits are otherwise unchanged.
+	const bool fit = (m_textflags & k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS) != 0;
+	const uint32 limit = fit || maxlen < m_maxLength ? maxlen : m_maxLength;
+	const size_t length = Utf8::Prefix(text, limit);
+	if (length > m_maxLength)
+	{
+		MBCHAR *replacement = new MBCHAR[length + 1];
+		memcpy(replacement, text, length);
+		delete[] m_text;
+		m_text = replacement;
+		m_maxLength = static_cast<uint32>(length);
+	}
+	else
+		memmove(m_text, text, length);
+	memset(m_text + length, 0, m_maxLength + 1 - length);
+	m_curLength = static_cast<uint32>(length);
 
 	return AUI_ERRCODE_OK;
 }
@@ -295,23 +307,11 @@ AUI_ERRCODE	aui_TextBase::SetText2(const MBCHAR *fmt,...)
 	if ( !fmt )
 		return AUI_ERRCODE_INVALIDPARAM;
 
-	va_list          v_args;
-
-	MBCHAR			 buff[256];
-
-	buff[255]='\0';
-
-	va_start(v_args, fmt);
-#ifdef WIN32
-	_vsnprintf(buff,sizeof(buff) - 1, fmt, v_args);
-#else
-	vsnprintf(buff,sizeof(buff) - 1, fmt, v_args);
-#endif
-	va_end( v_args );
-
-	SetText(buff);
-
-	return AUI_ERRCODE_OK;
+	va_list args;
+	va_start(args, fmt);
+	const std::string text = TextFormat::VFormat(fmt, args);
+	va_end(args);
+	return SetText(text.c_str());
 }
 
 AUI_ERRCODE aui_TextBase::AppendText(MBCHAR const * text)
@@ -394,9 +394,22 @@ AUI_ERRCODE aui_TextBase::DrawThisText(
 	RECT *destRect )
 {
 
-	if ( !m_text ) return AUI_ERRCODE_OK;
+	if (!m_text || !*m_text) return AUI_ERRCODE_OK;
 
 	if ( m_textreload ) TextReloadFont();
+
+	// A one-line control must not draw through its neighbour. Fit a copy
+	// at draw time so resizing and changing the font use the original.
+	const MBCHAR *label = m_text;
+	std::string fitted;
+	const sint32 width = destRect->right - destRect->left;
+	if ((m_textflags & k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS) &&
+	    m_textfont->GetStringWidth(m_text) > width)
+	{
+		fitted = m_text;
+		m_textfont->TruncateString(&fitted[0], width);
+		label = fitted.c_str();
+	}
 
 	if ( m_textshadow )
 	{
@@ -406,7 +419,7 @@ AUI_ERRCODE aui_TextBase::DrawThisText(
 			destSurf,
 			&shadowRect,
 			NULL,
-			m_text,
+			label,
 			m_textflags,
 			m_textshadowcolor,
 			m_textunderline );
@@ -418,7 +431,7 @@ AUI_ERRCODE aui_TextBase::DrawThisText(
 		destSurf,
 		destRect,
 		NULL,
-		m_text,
+		label,
 		m_textflags,
 		m_textcolor,
 		m_textunderline );
