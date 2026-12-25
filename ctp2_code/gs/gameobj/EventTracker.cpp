@@ -149,7 +149,7 @@ bool EventTracker::ReadWonderBuilderNames(CivArchive &archive)
 		if (next == end || next - name >= k_MAX_NAME_LEN)
 			return false;
 		if (!Utf8::Valid(reinterpret_cast<const char *>(name), next - name))
-			c3errors_FatalDialog("Load", "Invalid UTF-8 in wonder history.");
+			archive.StopLoading("Invalid UTF-8 in wonder history.");
 		names.emplace_back(reinterpret_cast<const char *>(name), next - name);
 		name = next + 1;
 	}

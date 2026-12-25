@@ -415,13 +415,14 @@ void StringDB::SerializeReference(CivArchive &archive, StringId &index) const
 	char key[k_MAX_NAME_LEN];
 	if (length >= sizeof(key))
 	{
-		c3errors_FatalDialog("Load", "Invalid string key length %u.", unsigned(length));
+		archive.Reject("Invalid string key length %u.", unsigned(length));
+		archive.CheckLoad();
 		return;
 	}
 	if (length) archive.Load((uint8 *)key, length);
 	key[length] = 0;
 	if (!ResolveReference(key, length, index))
-		c3errors_FatalDialog("Load", "This language or mod lacks the saved string key '%s'.", key);
+		archive.Reject("This language or mod lacks the saved string key '%s'.", key);
 }
 
 bool StringDB::GetStringID(MBCHAR const * str_id, StringId & index) const

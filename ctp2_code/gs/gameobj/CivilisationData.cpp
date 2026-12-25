@@ -160,10 +160,14 @@ void CivilisationData::Serialize(CivArchive &archive)
 	} else {
 		GameObj::Serialize(archive);
 		archive.LoadChunk((uint8 *)&m_owner, ((uint8 *)&m_leader_name)+sizeof(m_leader_name));
-		if (m_civ < 0 || m_civ >= g_theCivilisationDB->NumRecords() ||
-		    !memchr(m_leader_name, 0, sizeof(m_leader_name)) ||
+		if (m_civ < 0 || m_civ >= g_theCivilisationDB->NumRecords())
+			archive.StopLoading("Unknown civilisation in the saved game.");
+		if (!memchr(m_leader_name, 0, sizeof(m_leader_name)) ||
 		    !Utf8::Valid(m_leader_name, strlen(m_leader_name)))
-			c3errors_FatalDialog("Save", "Invalid civilisation or leader name");
+		{
+			archive.Reject("Invalid UTF-8 leader name.");
+			m_leader_name[0] = 0;
+		}
 
 		archive >> hasChild;
 		if(hasChild) {

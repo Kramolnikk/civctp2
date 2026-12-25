@@ -365,7 +365,10 @@ void MessageData::Serialize(CivArchive &archive)
 		archive.LoadChunk((uint8 *)&m_owner, ((uint8 *)&m_caption)+sizeof(m_caption));
 
 		if (!memchr(m_caption, 0, sizeof(m_caption)) || !Utf8::Valid(m_caption, strlen(m_caption)))
-			c3errors_FatalDialog("Load", "Invalid UTF-8 message caption.");
+		{
+			archive.Reject("Invalid UTF-8 message caption.");
+			m_caption[0] = 0;
+		}
 
 		m_text = ArchiveText::Load(archive, k_MAX_TEXT_LEN, "message", ArchiveText::ZeroIfAbsent);
 		m_title = ArchiveText::Load(archive, k_MAX_TEXT_LEN, "title", ArchiveText::ZeroIfAbsent);

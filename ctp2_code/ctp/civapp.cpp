@@ -1728,8 +1728,19 @@ sint32 CivApp::InitializeGame(CivArchive *archive)
 	g_fog_toggle = FALSE;
 	g_god = FALSE;
 
-	if (!gameinit_Initialize(-1, -1, archive)) {
+	bool initialized = false;
+	try
+	{
+		initialized = gameinit_Initialize(-1, -1, archive) != FALSE;
+	}
+	catch (const CivArchive::LoadError &)
+	{
+		// The caller still owns the archive and its first error message.
+	}
+	if (!initialized)
+	{
 		g_gevManager->Resume();
+		ProgressWindow::EndProgress(g_theProgressWindow);
 		return FALSE;
 	}
 
@@ -2332,7 +2343,7 @@ void CivApp::CleanupGame(bool keepScenInfo)
 	gameinit_CleanupMessages();
 	uint32 target_milliseconds = 100000;
 	uint32 used_milliseconds;
-	ProcessUI(target_milliseconds, used_milliseconds);
+	if (m_gameLoaded) ProcessUI(target_milliseconds, used_milliseconds);
 
 	g_network.Cleanup();
 
@@ -2346,7 +2357,7 @@ void CivApp::CleanupGame(bool keepScenInfo)
 
 	CleanupGameUI();
 
-	ProcessUI(target_milliseconds, used_milliseconds);
+	if (m_gameLoaded) ProcessUI(target_milliseconds, used_milliseconds);
 
 	gameinit_Cleanup();
 
@@ -2712,6 +2723,17 @@ sint32 CivApp::EndGame(void)
 	return initialplayscreen_displayMyWindow();
 }
 
+void CivApp::CancelGameLoad()
+{
+	// The map was not installed. Do not process UI actions against a
+	// partially read world, or resume a scenario with incomplete state.
+	g_isScenario = FALSE;
+	g_startInfoType = STARTINFOTYPE_NONE;
+	CleanupGame(false);
+	StartMessageSystem();
+	EndGame();
+}
+
 sint32 CivApp::LoadSavedGame(const SavePath &name)
 {
 	// Check identity before changing the current game. A localized title,
@@ -2730,9 +2752,11 @@ sint32 CivApp::LoadSavedGame(const SavePath &name)
 	Scenario *entry = NULL;
 	if (info.scenarioName && !g_civScenarios->FindScenario(info.scenarioName, &pack, &entry))
 	{
-		c3errors_ErrorDialog("Load save game", "%s%s",
-		                     g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"),
-		                     info.scenarioName);
+		const std::string message = std::string(g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"))
+		                          + info.scenarioName;
+		c3errors_Notify(g_theStringDB->GetNameStr("LOAD_ERROR"), message.c_str());
+		if (!m_gameLoaded && !g_network.IsActive() && !g_network.IsNetworkLaunch())
+			initialplayscreen_displayMyWindow();
 		return 0;
 	}
 	if (!info.isScenario && !info.scenarioName && info.startInfoType != STARTINFOTYPE_NONE)
@@ -2792,6 +2816,7 @@ sint32 CivApp::LoadSavedGame(const SavePath &name)
 	if (!GameFile::RestoreGame(info, archive, version))
 	{
 		ProgressWindow::EndProgress(g_theProgressWindow);
+		CancelGameLoad();
 		return 0;
 	}
 
@@ -2844,7 +2869,11 @@ sint32 CivApp::LoadScenarioGame(const SavePath &file)
 		StartMessageSystem();
 	}
 
-	if (!GameFile::RestoreGame(info, archive, version)) return 0;
+	if (!GameFile::RestoreGame(info, archive, version))
+	{
+		CancelGameLoad();
+		return 0;
+	}
 
 	if (g_tiledMap)
 		g_tiledMap->InvalidateMap();

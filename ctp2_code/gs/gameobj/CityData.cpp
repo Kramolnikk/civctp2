@@ -597,7 +597,7 @@ CityData::CityData(PLAYER_INDEX owner, Unit hc, const MapPoint &center_point)
 
 CityData::~CityData()
 {
-	if (!m_home_city.IsValid() || m_home_city.CD() == this)
+	if (g_theTradePool && (!m_home_city.IsValid() || m_home_city.CD() == this))
 	{
 		//DPRINTF(k_DBG_GAMESTATE, ("Killing City %lx\n", uint32(m_home_city)));
 

@@ -1,6 +1,7 @@
 #ifndef CTP2_ARCHIVE_TEXT_H
 #define CTP2_ARCHIVE_TEXT_H
 
+#include <memory>
 #include "civarchive.h"
 #include "c3errors.h"
 #include "Utf8.h"
@@ -45,19 +46,19 @@ namespace ArchiveText
 
 		if (count < 1 || static_cast<size_t>(count) > capacity)
 		{
-			c3errors_FatalDialog("Load", "Invalid byte count %d for %s.", count, field);
+			archive.Reject("Invalid byte count %d for %s.", count, field);
+			archive.CheckLoad();
 			return NULL;
 		}
 
-		char *text = new char[count];
-		archive.Load(reinterpret_cast<uint8 *>(text), count);
-		if (text[count - 1] || !Utf8::Valid(text, count - 1))
+		std::unique_ptr<char[]> text(new char[count]);
+		archive.Load(reinterpret_cast<uint8 *>(text.get()), count);
+		if (text[count - 1] || !Utf8::Valid(text.get(), count - 1))
 		{
-			delete [] text;
-			c3errors_FatalDialog("Load", "Invalid UTF-8 or terminator in %s.", field);
-			return NULL;
+			archive.Reject("Invalid UTF-8 or terminator in %s.", field);
+			text[0] = 0;
 		}
-		return text;
+		return text.release();
 	}
 }
 

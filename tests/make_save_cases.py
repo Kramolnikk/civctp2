@@ -28,7 +28,7 @@ def split_save(data):
     raise ValueError("no complete game stream")
 
 
-def cases(data):
+def cases(data, city=None):
     header, body, packed = split_save(data)
 
     def wrap(raw):
@@ -44,13 +44,29 @@ def cases(data):
     yield "extra_in", data[:-len(packed) - 4] + struct.pack("<I", len(packed) + 5) + packed + b"extra"
     yield "count", header + struct.pack("<II", len(body) + 4, len(packed)) + packed
 
+    # These are complete zlib streams. The failure happens while restoring
+    # actual game objects, after the previous world may have been released.
+    if body[72:80] == b"KATO89-U":
+        yield "rmagic", wrap(body[:72] + b"\0" + body[73:])
+        yield "rend", wrap(body[:80])
+    if city:
+        label = city.encode("utf-8") + b"\0"
+        record = struct.pack("<I", len(label)) + label
+        if body.count(record) != 1:
+            raise ValueError("use a unique, custom city name in this game")
+        start = body.index(record)
+        yield "rcity", wrap(body[:start + 4] + b"\xf5" + body[start + 5:])
+        yield "rcount", wrap(body[:start] + bytes(4) + body[start + 4:])
+        yield "rmid", wrap(body[:start + 4 + min(2, len(label) - 1)])
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("save", type=Path)
     parser.add_argument("output", type=Path, help="directory that does not exist yet")
+    parser.add_argument("--city", help="also interrupt a unique player-named city record")
     args = parser.parse_args()
-    fixtures = list(cases(args.save.read_bytes()))
+    fixtures = list(cases(args.save.read_bytes(), args.city))
     args.output.mkdir()
     for name, copy in fixtures:
         with (args.output / (name + ".ctp")).open("xb") as target:

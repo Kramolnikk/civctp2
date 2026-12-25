@@ -37,6 +37,8 @@
 #include "c3types.h"
 
 #include "c3errors.h"
+#include "TextFormat.h"
+#include <new>
 
 #include "civarchive.h"
 
@@ -114,29 +116,13 @@ void CivArchive::SetSize(size_t ulSize)
 void CivArchive::DoubleExpand(size_t ulAmount)
 {
 
-	Assert(0 < m_ulAllocated);
+	if (ulAmount > SIZE_MAX - m_ulLength) throw std::bad_alloc();
+	const size_t required = m_ulLength + ulAmount;
 	size_t ulSize = m_ulAllocated;
-
-#if defined(_DEBUG) || defined(USE_LOGGING)
-	sint32 finite_loop=0;
-#endif
-
-	sint32 count = 0;
-
-	do
+	while (ulSize < required)
 	{
-		ulSize *= 2;
-		count++;
-		Assert(++finite_loop < 100000);
+		ulSize = !ulSize || ulSize > SIZE_MAX / 2 ? required : 2 * ulSize;
 	}
-	while ((ulSize <= (m_ulAllocated + ulAmount)) && (count < 31));
-
-	Assert(count < 31);
-	if (31 <= count)
-	{
-		exit(0);
-	}
-	Assert(0<ulSize);
 
 	uint8* pbData = new uint8[ulSize];
 	memcpy(pbData, m_pbBaseMemory, m_ulLength);
@@ -155,12 +141,34 @@ TypeCheck(TYPE_CHECK_ARRAY);
 	Assert(m_bIsStoring);
 	if (ulLen == 0) return; // Empty arrays may have a null data pointer.
 
-	if ((m_ulLength + ulLen) >= m_ulAllocated)
+	if (ulLen > m_ulAllocated - m_ulLength)
 		DoubleExpand(ulLen);
 
 	memcpy(m_pbInsert, pbData, ulLen);
 	m_pbInsert += ulLen;
 	m_ulLength += ulLen;
+}
+
+void CivArchive::Reject(const char *format, ...)
+{
+	if (!m_loadError.empty()) return;
+	va_list args;
+	va_start(args, format);
+	m_loadError = TextFormat::VFormat(format, args);
+	va_end(args);
+	if (!m_restoringGame)
+		c3errors_FatalDialog("Archive", "%s", m_loadError.c_str());
+}
+
+void CivArchive::CheckLoad() const
+{
+	if (!m_loadError.empty()) throw LoadError();
+}
+
+void CivArchive::StopLoading(const char *reason)
+{
+	Reject("%s", reason);
+	CheckLoad();
 }
 
 void CivArchive::Load(uint8 *pbData, size_t ulLen)
@@ -173,7 +181,7 @@ void CivArchive::Load(uint8 *pbData, size_t ulLen)
 	const size_t offset = m_pbInsert - m_pbBaseMemory;
 	if (offset > m_ulLength || ulLen > m_ulLength - offset)
 	{
-		c3errors_FatalDialog("Archive", "Unexpected end of saved data.");
+		StopLoading("Unexpected end of saved data.");
 		return;
 	}
 	if (ulLen == 0) return;
@@ -247,12 +255,7 @@ void CivArchive::TestMagic(uint32 id)
 			if (GetUINT32() == id)
 				return;
 
-	{
-		BOOL ARCHIVE_MAGIC_DUD=0;
-		Assert(ARCHIVE_MAGIC_DUD);
-	}
-
-	exit(0);
+	StopLoading("The saved data does not match the expected record type.");
 }
 
 void CivArchive::PutDoubleString(const double &val)

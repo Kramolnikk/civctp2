@@ -614,9 +614,42 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 
 bool GameFile::RestoreGame(SaveInfo &info, CivArchive &archive, sint32 version)
 {
+	// World and script initialization consult the saved settings. Keep the
+	// caller's profile until the restore has succeeded, including text that
+	// would otherwise be written to the profile on a later normal exit.
+	SaveInfo previous;
+	GetExtendedInfoFromProfile(&previous);
+	previous.gameSetup = g_gamesetup;
+	const MUSICSTYLE music = g_soundManager->GetMusicStyle();
+	const PLAYER_INDEX player = g_theProfileDB->GetPlayerIndex();
+	const sint32 players = g_theProfileDB->GetNPlayers();
+
 	g_saveFileVersion = version;
 	SetProfileFromExtendedInfo(&info);
+	archive.m_restoringGame = true;
 	g_civApp->InitializeGame(&archive);
+	if (!g_civApp->IsGameLoaded())
+	{
+		g_theProfileDB->SetGameName(previous.gameName);
+		g_theProfileDB->SetLeaderName(previous.leaderName);
+		g_theProfileDB->SetCivName(previous.civName);
+		g_theProfileDB->SetSaveNote(previous.note);
+		g_theProfileDB->SetTutorialAdvice(previous.options.tutorialadvice);
+		g_theProfileDB->SetPlayerIndex(player);
+		g_theProfileDB->SetNPlayers(players);
+		g_gamesetup = previous.gameSetup;
+		g_isGridOn = previous.options.grid;
+		g_showUnitLabels = previous.showLabels;
+		g_startingPlayer = previous.startingPlayer;
+		g_soundManager->SetAutoRepeat(previous.options.autoRepeat);
+		g_soundManager->SetMusicStyle(music);
+		if (previous.options.musicOn)
+			g_soundManager->EnableMusic();
+		else
+			g_soundManager->DisableMusic();
+		if (!archive.m_loadError.empty())
+			c3errors_Notify(g_theStringDB->GetNameStr("LOAD_ERROR"), archive.m_loadError.c_str());
+	}
 	// In-memory loads and future saves always use the running build's layout.
 	g_saveFileVersion = gamefile_CurrentVersion();
 	return g_civApp->IsGameLoaded();

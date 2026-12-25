@@ -136,6 +136,7 @@ public:
 private:
 	void		CleanupAppUI(void);
 	void		CleanupGame(bool keepScenInfo);
+	void		CancelGameLoad();
 	void		CleanupGameUI(void);
 	void 		InitializeAppUI(void);
 	sint32  	InitializeGameUI(void);

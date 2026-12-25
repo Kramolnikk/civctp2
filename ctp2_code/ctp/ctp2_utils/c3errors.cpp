@@ -123,6 +123,11 @@ void c3errors_ErrorDialogFromDB(const char *module, const char *err, ...)
 	ShowErrorMessage(dbTitle, text, MB_OK | MB_ICONEXCLAMATION);
 }
 
+void c3errors_Notify(const char *title, const char *text)
+{
+	ShowErrorMessage(title, text, MB_OK | MB_ICONEXCLAMATION);
+}
+
 void c3errors_ErrorDialog(const char *module, const char *fmt, ...)
 {
 	va_list args;

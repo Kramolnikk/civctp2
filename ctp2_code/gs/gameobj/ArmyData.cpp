@@ -574,7 +574,10 @@ void ArmyData::Serialize(CivArchive &archive)
 		sint32 label;
 		archive >> label;
 		if (label >= ArmyLabel::Capacity)
-			c3errors_FatalDialog("Save", "Invalid army name length %d", label);
+		{
+			archive.Reject("Invalid army name length %d.", label);
+			archive.CheckLoad();
+		}
 		std::string name;
 		if (label > 0)
 		{
@@ -582,7 +585,7 @@ void ArmyData::Serialize(CivArchive &archive)
 			archive.Load(reinterpret_cast<uint8 *>(&name[0]), label);
 		}
 		if (!m_name.Assign(label, name))
-			c3errors_FatalDialog("Save", "Invalid UTF-8 army label");
+			archive.Reject("Invalid UTF-8 army label.");
 
 		archive >> hasChild;
 		if(hasChild)
