@@ -958,6 +958,7 @@ void CityData::Serialize(CivArchive &archive)
 	m_sellingResources.Serialize(archive);
 	m_happy->Serialize(archive);
 
+	g_theStringDB->SerializeReference(archive, m_nameSource);
 	sint32 len; // Must be sint32, otherwise it breaks the savegame format
 	if(archive.IsStoring())
 	{
@@ -1143,9 +1144,9 @@ void CityData::Initialize(sint32 settlerType)
 	if(name != k_CITY_NAME_UNDEFINED)
 	{
 		MBCHAR s[k_MAX_NAME_LEN];
-		civData->GetCityName(name, s);
+		const StringId source = civData->GetCityName(name, s);
 		civData->UseCityName(name);
-		SetName(s);
+		SetName(s, source);
 	}
 	else
 	{
@@ -1519,7 +1520,7 @@ void CityData::Copy(CityData *copy)
 
 	m_happy->Copy(copy->m_happy);
 
-	SetNameLocal(copy->m_name);
+	SetNameLocal(copy->m_name, copy->m_nameSource);
 	memcpy(m_distanceToGood, copy->m_distanceToGood, sizeof(sint32) * g_theResourceDB->NumRecords());
 	m_defensiveBonus = copy->m_defensiveBonus;
 
@@ -7093,7 +7094,16 @@ void CityData::ResetCityOwner(sint32 owner)
 	}
 }
 
-void CityData::SetNameLocal(const MBCHAR *name)
+bool CityData::MatchesName(StringId key, const MBCHAR *label) const
+{
+	// An automatic name still denotes its original resource after a
+	// language switch. Other aliases and player names retain the script's
+	// existing text comparison; never infer a key from the spelling.
+	return (m_nameSource != STRING_INDEX_INVALID && m_nameSource == key) ||
+	       (m_name && label && !stricmp(m_name, label));
+}
+
+void CityData::SetNameLocal(const MBCHAR *name, StringId source)
 {
 	if (!name) return;
 	const size_t length = strlen(name);
@@ -7108,11 +7118,12 @@ void CityData::SetNameLocal(const MBCHAR *name)
 	memcpy(copy, name, length + 1);
 	delete[] m_name;
 	m_name = copy;
+	m_nameSource = source;
 }
 
-void CityData::SetName(const MBCHAR *name)
+void CityData::SetName(const MBCHAR *name, StringId source)
 {
-	SetNameLocal(name);
+	SetNameLocal(name, source);
 	if(g_network.IsHost())
 	{
 		g_network.SendCityName(this);

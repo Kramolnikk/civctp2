@@ -37,6 +37,7 @@
 #include "c3.h"
 #include "MapFile.h"
 #include "MapText.h"
+#include "StrDB.h"
 #include "CivilisationRecord.h"
 
 #include "AdvanceRecord.h"              // g_theAdvanceDB
@@ -79,7 +80,7 @@ namespace
 {
 // A single outer chunk separates UTF-8 editor maps from the old
 // untagged stream. Old readers can skip its entire payload.
-const char mapFormat[] = "U8M1";
+const char mapFormat[] = "U8M2";
 
 bool ReadEnvelope(FILE *file, uint32 &size)
 {
@@ -325,6 +326,8 @@ bool MapFile::SaveCities(FILE *outfile)
 				archive << static_cast<uint64>(city.GetImprovements());
 				archive << static_cast<uint64>(city.CD()->GetBuiltWonders());
 				archive << static_cast<uint8>(city.GetOwner());
+				StringId source = city.CD()->NameSource();
+				g_theStringDB->SerializeReference(archive, source);
 				archive << length;
 				archive.Store((uint8 *)name, length);
 				cityCount++;
@@ -685,6 +688,9 @@ bool MapFile::LoadMap(FILE *infile)
 		{
 			case k_NEW_CITIES_HEADER:
 				if (hasCities || !MapText::Cities(input, k_MAX_PLAYERS, k_MAX_NAME_LEN, cities)) return false;
+				for (MapText::City &city : cities)
+					if (!g_theStringDB->ResolveReference(city.source.data(), city.source.size(), city.localSource))
+						return false;
 				hasCities = true;
 				break;
 			case k_CIVS_HEADER:
@@ -918,7 +924,7 @@ void MapFile::LoadCities(const std::vector<MapText::City> &cities)
 		city.CD()->ChangePopulation(entry.population - city.CD()->PopCount());
 		city.CD()->SetImprovements(entry.improvements);
 		city.CD()->SetWonders(entry.wonders);
-		city.CD()->SetName(entry.name.c_str());
+		city.CD()->SetName(entry.name.c_str(), entry.localSource);
 		owner->m_builtWonders |= entry.wonders;
 	}
 }

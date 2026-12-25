@@ -126,9 +126,9 @@ extern PointerList<Player> *        g_deadPlayer;
 // Separate the text contract from the binary layout revision. A different
 // layout number would change the starting-position and city deserializers.
 #if USE_FORMAT_67
-#define k_GAME_MAGIC_VALUE		"CTPU367"
+#define k_GAME_MAGIC_VALUE		"CTPU467"
 #else
-#define k_GAME_MAGIC_VALUE		"CTPU366"
+#define k_GAME_MAGIC_VALUE		"CTPU466"
 #endif
 
 struct MagicValue
@@ -145,9 +145,9 @@ struct MagicValue
 #endif
 static const MagicValue s_magicValue[k_NUM_MAGIC_VALUES] =
 {
-	{ "CTPU366", 66 }
+	{ "CTPU466", 66 }
 #if USE_FORMAT_67
-	, { "CTPU367", 67 }
+	, { "CTPU467", 67 }
 #endif
 };
 

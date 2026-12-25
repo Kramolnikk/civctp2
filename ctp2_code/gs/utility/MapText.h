@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// The editor's U8M1 container keeps the existing little-endian numeric
+// The editor's U8M2 container keeps the existing little-endian numeric
 // records. Parse the text-bearing chunks before applying any terrain.
 namespace MapText
 {
@@ -68,7 +68,8 @@ namespace MapText
 		int32_t population;
 		uint64_t improvements, wonders;
 		uint8_t owner;
-		std::string name;
+		std::string name, source;
+		int32_t localSource = -1;
 	};
 
 	inline bool Cities(Reader input, size_t players, size_t capacity, std::vector<City> &result)
@@ -79,11 +80,13 @@ namespace MapText
 		for (int32_t i = 0; i < count; ++i)
 		{
 			City city;
+			uint16_t keyBytes;
 			uint32_t bytes;
 			char zero;
 			if (!input.Get(city.x) || !input.Get(city.y) || !input.Get(city.population) ||
 			    !input.Get(city.improvements) || !input.Get(city.wonders) ||
 			    !input.Get(city.owner) || city.owner >= players ||
+			    !input.Get(keyBytes) || !input.Name(keyBytes, capacity, city.source) ||
 			    !input.Get(bytes) || !bytes || !input.Name(bytes - 1, capacity, city.name) ||
 			    !input.Get(zero) || zero) return false;
 			result.push_back(city);

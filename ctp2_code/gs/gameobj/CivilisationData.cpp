@@ -246,7 +246,7 @@ sint32 CivilisationData::GetAnyCityName(void) const
 
 
 
-void CivilisationData::GetCityName(const sint32 name, MBCHAR *s) const
+StringId CivilisationData::GetCityName(const sint32 name, MBCHAR *s) const
 {
 	StringId	strId;
 
@@ -260,6 +260,7 @@ void CivilisationData::GetCityName(const sint32 name, MBCHAR *s) const
 		c3errors_FatalDialog("City", "City name %s exceeds %d UTF-8 bytes.",
 		                     g_theStringDB->GetIdStr(strId), k_MAX_NAME_LEN - 1);
 	memcpy(s, result.c_str(), result.size() + 1);
+	return m_cityname_count[name] == 0 ? strId : STRING_INDEX_INVALID;
 }
 
 

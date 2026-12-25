@@ -105,7 +105,7 @@ public:
 	sint32 GetAnyCityName(void) const;
 	sint32 GetCapitalName(void) const;
 
-	void GetCityName(const sint32 name, MBCHAR *s) const;
+	StringId GetCityName(const sint32 name, MBCHAR *s) const;
 	void UseCityName(const sint32 name);
 	void ReleaseCityName(const sint32 name);
 	sint32 GetUseCount(const sint32 name) const;

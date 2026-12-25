@@ -37,12 +37,15 @@ int main()
 	Put<uint64_t>(cities, 11);
 	Put<uint64_t>(cities, 23);
 	Put<uint8_t>(cities, 1);
+	Put<uint16_t>(cities, 12);
+	cities += "GREEK_CITY_1";
 	Put<uint32_t>(cities, 512);
 	const std::string name = std::string(505, 'a') + u8"Ł😺";
 	cities += name;
 	cities += '\0';
 	std::vector<MapText::City> out;
 	assert(MapText::Cities(Read(cities), 2, 512, out) && out[0].name == name);
+	assert(out[0].source == "GREEK_CITY_1");
 	assert(out[0].owner == 1 && out[0].population == 2 && out[0].wonders == 23);
 	for (size_t size = 0; size < cities.size(); ++size)
 		assert(!MapText::Cities(MapText::Reader(cities.data(), size), 2, 512, out));
