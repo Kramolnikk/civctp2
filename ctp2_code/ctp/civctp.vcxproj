@@ -4019,6 +4019,9 @@
       <CompileAs>CompileAsC</CompileAs>
       <PreprocessorDefinitions>UTF8PROC_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\gs\fileio\DisplayText.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="..\gs\fileio\Graphemes.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -19849,6 +19852,7 @@
     <ClInclude Include="..\ui\interface\MessagePreview.h" />
     <ClInclude Include="..\ui\netshell\LobbyText.h" />
     <ClInclude Include="..\gs\fileio\SavePath.h" />
+    <ClInclude Include="..\gs\fileio\DisplayText.h" />
     <ClInclude Include="..\gs\fileio\Graphemes.h" />
     <ClInclude Include="..\gs\fileio\Utf8.h" />
     <ClInclude Include="..\gs\fileio\CivPaths.h" />

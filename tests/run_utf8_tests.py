@@ -35,7 +35,7 @@ def main():
         "library_text": [],
         "hex_font": [],
         "unicode_text": [CODE / "ui/interface/String_Search.cpp",
-                         FILEIO / "Graphemes.cpp", FILEIO / "Utf8.cpp"],
+                         FILEIO / "DisplayText.cpp", FILEIO / "Graphemes.cpp", FILEIO / "Utf8.cpp"],
     }
     tables = sorted(path.relative_to(ROOT) for directory in ("ctp2_data", "Scenarios")
                     for path in (ROOT / directory).rglob("Great_Library.txt"))

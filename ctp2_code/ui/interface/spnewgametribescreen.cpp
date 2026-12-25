@@ -86,6 +86,7 @@
 #include "profileDB.h"              // g_theProfileDB
 #include "SelItem.h"
 #include "spnewgamewindow.h"
+#include "DisplayText.h"
 #include "StrDB.h"                  // g_theStringDB
 #include "textradio.h"
 #include <map>                      // std::map
@@ -656,5 +657,5 @@ sint32 spnewgametribescreen_CompareItems(ctp2_ListItem *item1, ctp2_ListItem *it
 	ctp2_Static *text1 = (ctp2_Static *)item1->GetChildByIndex(0)->GetChildByIndex(0);
 	ctp2_Static *text2 = (ctp2_Static *)item2->GetChildByIndex(0)->GetChildByIndex(0);
 
-	return _stricoll(text1->GetText(), text2->GetText());
+	return DisplayText::Compare(text1->GetText(), text2->GetText());
 }

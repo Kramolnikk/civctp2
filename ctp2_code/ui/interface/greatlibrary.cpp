@@ -92,6 +92,7 @@
 #include "screenutils.h"
 #include "SelItem.h"
 #include "SlicObject.h"
+#include "DisplayText.h"
 #include "StrDB.h"              // g_theStringDB
 #include "String_Search.h"
 #include "TerrainImprovementRecord.h"
@@ -1934,6 +1935,7 @@ public:
 	{
 		m_age      = age;
 		m_name     = name;
+		m_sortKey  = DisplayText::SortKey(name);
 		m_index    = index;
 		m_isHidden = isHidden;
 	}
@@ -1959,13 +1961,14 @@ public:
 		if (m_age != other.m_age) {
 			return (m_age < other.m_age);
 		} else {
-			return _stricoll(m_name, other.m_name) < 0;
+			return m_sortKey < other.m_sortKey;
 		}
 	}
 
 private:
 	sint32         m_age;
 	const MBCHAR * m_name;
+	std::string    m_sortKey;
 	sint32         m_index;
 	bool           m_isHidden;
 };
@@ -2011,8 +2014,7 @@ void GreatLibrary::AddTopics(CTPDatabase<T> * database)
 	}
 
 	if (m_sortByAgeButton->GetToggleState()) {
-		// Sort ageSortRecords using std::sort
-		std::sort(ageSortRecords.begin(), ageSortRecords.end());
+		std::stable_sort(ageSortRecords.begin(), ageSortRecords.end());
 	}
 
 	sint32 currentAge = -1;

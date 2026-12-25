@@ -20,6 +20,7 @@ libgsfileio_la_SOURCES = \
 	CivPaths.cpp \
 	SavePath.cpp \
 	../../libs/utf8proc/utf8proc.c \
+	DisplayText.cpp \
 	Graphemes.cpp \
 	Utf8.cpp \
 	ArchiveRecord.h \
@@ -32,6 +33,7 @@ libgsfileio_la_SOURCES = \
 	TextResource.h \
 	SavePath.h \
 	QueueFile.h \
+	DisplayText.h \
 	Graphemes.h \
 	Utf8.h \
 	civscenarios.cpp \

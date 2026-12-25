@@ -113,8 +113,6 @@ public:
 	const MBCHAR *GetLocalizedPath() const { return m_localizedPath; }
 	void SetLocalizedPath(const MBCHAR *path);
 
-	void SetLocaleFromLanguage();
-
 private:
 
 	bool CompareLocals(const MBCHAR *locale1, const wchar_t* locale2) const;

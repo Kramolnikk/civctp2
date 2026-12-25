@@ -1,10 +1,11 @@
 // From the repository root, build utf8proc.c with a C compiler, then link
 // its object with this file, ui/interface/String_Search.cpp,
-// gs/fileio/Utf8.cpp and gs/fileio/Graphemes.cpp in C++11.
+// gs/fileio/{Utf8,DisplayText,Graphemes}.cpp in C++11.
 // Use -DUTF8PROC_STATIC for C, and /utf-8 for MSVC.
 #include "../ctp2_code/ui/interface/String_Search.h"
 #include "../ctp2_code/ui/aui_common/TextFit.h"
 #include "../ctp2_code/gs/fileio/Graphemes.h"
+#include "../ctp2_code/gs/fileio/DisplayText.h"
 #include "../ctp2_code/ui/netshell/LobbyText.h"
 #include <cassert>
 #include <cstring>
@@ -28,6 +29,31 @@ int main()
 	assert(!String_Search("a").Search("a\xd9"));
 	assert(!String_Search(std::string(200, 'a')).Search(std::string(199, 'a').c_str()));
 	std::puts("Unicode search passed");
+
+	// Same labels that sorted as Zulus, Romans, Russians on CP1251.
+	const char *const names[] = {
+		u8"Зулусы", u8"Римляне", u8"Русские", u8"Бразильцы",
+		u8"Англичане", u8"Австралийцы", u8"американцы", u8"РУССКИЕ"
+	};
+	const int expected[] = {5, 6, 4, 3, 0, 1, 2, 7};
+	int order[8], rank[8], calls = 0;
+	auto label = [&](int i) { ++calls; return names[i]; };
+	DisplayText::BuildIndex(0, order, rank, label);
+	DisplayText::BuildIndex(8, order, rank, label);
+	assert(calls == 8);
+	for (int i = 0; i < 8; ++i)
+	{
+		assert(order[i] == expected[i]);
+		assert(rank[order[i]] == i);
+		if (i) assert(DisplayText::Compare(names[order[i-1]], names[order[i]]) <= 0);
+	}
+	assert(DisplayText::Compare(u8"Straße", "STRASSE") == 0);
+	assert(DisplayText::Compare(u8"e\u0301COLE", u8"École") == 0);
+	assert(DisplayText::Compare("ecole", u8"école") != 0);
+	assert(DisplayText::Compare(u8"日", u8"月") < 0);
+	assert(DisplayText::Compare(nullptr, "") == 0);
+	assert(DisplayText::Compare("\xff", u8"風") > 0);
+	std::puts("UTF-8 display order and inverse index passed");
 
 	// Unit-width graphemes allow exact checks without a platform font.
 	std::string storage;
