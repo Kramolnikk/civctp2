@@ -892,13 +892,13 @@ void loadsavescreen_executePress(aui_Control *control, uint32 action, uint32 dat
 		if (!info) return;
 		if (!GameFile::CanSaveAt(info->pathName))
 		{
-			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+			MessageBoxDialog::Information("SAVE_NAME_UNAVAILABLE", nullptr);
 			return;
 		}
 		if (info->pathName.Exists())
 		{
 			MessageBoxDialog::Query(g_theStringDB->GetNameStr("SAVE_OVERWRITE"),
-			                        "ConfirmSaveOverwrite", FinishLoadSave, info);
+			                        nullptr, FinishLoadSave, info);
 			return;
 		}
 	}
@@ -917,6 +917,20 @@ void loadsavescreen_backPress(aui_Control *control, uint32 action, uint32 data, 
 	loadsavescreen_removeMyWindow(action) ;
 
 	loadsavescreen_PostCleanupAction();
+}
+
+namespace
+{
+	// The confirmation still owns the dialog layout during its callback.
+	// Display any failure after its queued dismissal has released the layout.
+	class DeleteFailureAction : public aui_Action
+	{
+	public:
+		void Execute(aui_Control *, uint32, uint32) override
+		{
+			MessageBoxDialog::Information("SAVE_DELETE_FAILED", nullptr);
+		}
+	};
 }
 
 void loadsavescreen_delete( void )
@@ -980,7 +994,7 @@ void loadsavescreen_delete( void )
 		}
 		else
 		{
-			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+			g_c3ui->AddAction(new DeleteFailureAction);
 		}
 	}
 	else
@@ -998,7 +1012,7 @@ void loadsavescreen_delete( void )
 		}
 		if (!safe)
 		{
-			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+			g_c3ui->AddAction(new DeleteFailureAction);
 			return;
 		}
 		for (PointerList<SaveInfo>::Walker it(gameInfo->files); it.IsValid(); it.Next())
@@ -1010,7 +1024,7 @@ void loadsavescreen_delete( void )
 			}
 		}
 		if (!safe || !gameInfo->path.RemoveEmptyDirectory())
-			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+			g_c3ui->AddAction(new DeleteFailureAction);
 		g_loadsaveWindow->FillListTwo(NULL);
 		g_loadsaveWindow->SetType(g_loadsaveWindow->GetType());
 #endif // WIN32
@@ -1024,7 +1038,7 @@ void loadsavescreen_deletePress(aui_Control *control, uint32 action, uint32 data
 	if (g_loadsaveWindow->GetGameInfo())
     {
 		MessageBoxDialog::Query(g_theStringDB->GetNameStr("DELETE_SAVE_CONFIRM"),
-                                "ConfirmLoadSaveDelete",
+                                nullptr,
                                 loadsavescreen_deleteDialog
                                );
 	}

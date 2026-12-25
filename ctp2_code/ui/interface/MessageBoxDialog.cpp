@@ -32,7 +32,7 @@ void MessageBoxDialog::Information(const MBCHAR *message,
 		g_theCriticalMessagesPrefs=new CriticalMessagesPrefs;
 	}
 
-	if(g_theCriticalMessagesPrefs->IsEnabled(id))
+	if(!id || g_theCriticalMessagesPrefs->IsEnabled(id))
 	{
 		s_messageBoxDialog = new MessageBoxDialog(message, id, (void*)callback, userData, okText, NULL);
 		s_messageBoxDialog->m_leftButton->Hide();
@@ -59,7 +59,7 @@ void MessageBoxDialog::Query(const MBCHAR *message,
 	{
 		g_theCriticalMessagesPrefs=new CriticalMessagesPrefs;
 	}
-	if(g_theCriticalMessagesPrefs->IsEnabled(id))
+	if(!id || g_theCriticalMessagesPrefs->IsEnabled(id))
 	{
 		s_messageBoxDialog = new MessageBoxDialog(message, id, (void*)callback, userData, okText, cancelText);
 	}

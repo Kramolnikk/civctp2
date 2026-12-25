@@ -925,7 +925,7 @@ SaveInfo *LoadSaveWindow::PrepareSave(const MBCHAR *usePath, const MBCHAR *useNa
 	if (!SavePath::ValidName(info->gameName) || !SavePath::ValidName(info->fileName) ||
 	    SavePath::ReservedForGame(info->fileName))
 	{
-		MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+		MessageBoxDialog::Information("SAVE_NAME_UNAVAILABLE", nullptr);
 		return NULL;
 	}
 	const bool keepFolder = !usePath && m_gameInfo && !strcmp(info->gameName, m_gameInfo->name);
@@ -934,7 +934,7 @@ SaveInfo *LoadSaveWindow::PrepareSave(const MBCHAR *usePath, const MBCHAR *useNa
 	const SavePath folder = keepFolder ? m_gameInfo->path : SavePath(root).Child(info->gameName);
 	if (!folder.EnsureDirectory())
 	{
-		MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+		MessageBoxDialog::Information("SAVE_NAME_UNAVAILABLE", nullptr);
 		return NULL;
 	}
 	info->pathName = keepFile ? folder.ChildWithNameOf(m_saveInfo->pathName) : folder.Child(info->fileName);

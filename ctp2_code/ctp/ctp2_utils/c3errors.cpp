@@ -45,7 +45,7 @@
 
 extern aui_UI *g_ui;
 
-static std::string FormatFatalMessage(const char *format, va_list args)
+static std::string FormatErrorText(const char *format, va_list args)
 {
 	va_list measure;
 	va_copy(measure, args);
@@ -60,10 +60,33 @@ static std::string FormatFatalMessage(const char *format, va_list args)
 	return message;
 }
 
+#if defined(WIN32)
+static std::wstring DisplayText(const std::string &text)
+{
+	// Diagnostics may themselves describe malformed input. Allow visible
+	// replacement characters here, without repairing any game data.
+	const int size = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, NULL, 0);
+	if (!size) return L"Invalid error text";
+	std::wstring wide(size, L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, &wide[0], size);
+	wide.pop_back();
+	return wide;
+}
+#endif
+
+static sint32 ShowErrorMessage(const std::string &title, const std::string &text, sint32 flags)
+{
+#ifdef WIN32
+	return MessageBoxW(NULL, DisplayText(text).c_str(), DisplayText(title).c_str(), flags);
+#else
+	return MessageBox(NULL, text.c_str(), title.c_str(), flags);
+#endif
+}
+
 static void ShowFatalDialog(const char *title, const std::string &message)
 {
 	DPRINTF(k_DBG_FIX, ("Fatal error: %s, %s\n", title, message.c_str()));
-	MessageBox(NULL, message.c_str(), title, MB_OK | MB_ICONEXCLAMATION);
+	ShowErrorMessage(title, message, MB_OK | MB_ICONEXCLAMATION);
 	Report("Fatal error.  Aborting.\n");
 	exit(-1);
 }
@@ -72,7 +95,7 @@ void c3errors_FatalDialog(const char *module, const char *fmt, ...)
 {
 	va_list args;
 	va_start(args, fmt);
-	std::string message = FormatFatalMessage(fmt, args);
+	std::string message = FormatErrorText(fmt, args);
 	va_end(args);
 
 	std::string title = std::string(module ? module : "CTP 2") + " Error";
@@ -91,7 +114,7 @@ void c3errors_FatalDialogFromDB(const char *module, const char *err, ...)
 
 	va_list args;
 	va_start(args, err);
-	std::string message = FormatFatalMessage(dbError, args);
+	std::string message = FormatErrorText(dbError, args);
 	va_end(args);
 
 	ShowFatalDialog(dbTitle, message);
@@ -107,59 +130,23 @@ void c3errors_ErrorDialogFromDB(const char *module, const char *err, ...)
 	if (!g_theStringDB->GetText(err, &dbError))
 		c3errors_FatalDialog("string db", "%s missing from string db", err) ;
 
-	va_list		list;
-	MBCHAR	    str[_MAX_PATH];
-	va_start(list, err);
-	vsprintf(str, dbError, list);
-	va_end(list);
-
-	MessageBox(NULL, str, dbTitle, MB_OK | MB_ICONEXCLAMATION) ;
+	va_list args;
+	va_start(args, err);
+	const std::string text = FormatErrorText(dbError, args);
+	va_end(args);
+	ShowErrorMessage(dbTitle, text, MB_OK | MB_ICONEXCLAMATION);
 }
 
-void c3errors_ErrorDialog(const char* module, const char* fmt, ...)
+void c3errors_ErrorDialog(const char *module, const char *fmt, ...)
 {
-	LPTSTR			szTitle;
-	LPCTSTR			szTitleText = "%s Error";
+	va_list args;
+	va_start(args, fmt);
+	const std::string text = FormatErrorText(fmt, args);
+	va_end(args);
 
-	LPCTSTR  szTmp = (module) ? (LPCTSTR) module : (LPCTSTR) "CTP 2";
-
-#if defined(WIN32)
-	if ((szTitle = (LPTSTR)LocalAlloc(LMEM_FIXED, (lstrlen(szTmp) +
-			lstrlen(szTitleText) + lstrlen(fmt) + 33000)*sizeof(TCHAR))) == NULL)
-		return;
-
-	wsprintf(szTitle, szTitleText, szTmp);
-#else
-	if ((szTitle = (LPTSTR)malloc((lstrlen(szTmp) + lstrlen(szTitleText) +
-	                               lstrlen(fmt) + 33000
-	                              )*sizeof(TCHAR)
-	                             )
-	   ) == NULL)
-		return;
-
-	sprintf(szTitle, szTitleText, szTmp);
-#endif
-
-	LPTSTR  szFmtTmp    = szTitle + (lstrlen(szTitle)+2)*sizeof(TCHAR);
-
-	va_list list;
-	va_start(list, fmt);
-	vsprintf(szFmtTmp, fmt, list);
-	char Tmp[2000];
-	sprintf(Tmp, "%s\n\nContinue?", szFmtTmp);
-	va_end(list);
-
-	DPRINTF(k_DBG_FIX, ("Error: %s, %s\n", szTitle, szFmtTmp));
-
-	// TODO: Make it work with LPTSTR szFmtTmp if it is worth the efforts at all.
-//	MessageBox(NULL, szFmtTmp, szTitle, MB_OK | MB_ICONEXCLAMATION);
-	sint32 result = MessageBox(NULL, Tmp, szTitle, MB_YESNO | MB_ICONEXCLAMATION);
-
-#if defined(WIN32)
-	LocalFree(szTitle);
-#else
-	free(szTitle);
-#endif
+	const std::string title = std::string(module ? module : "CTP 2") + " Error";
+	DPRINTF(k_DBG_FIX, ("Error: %s, %s\n", title.c_str(), text.c_str()));
+	const sint32 result = ShowErrorMessage(title, text + "\n\nContinue?", MB_YESNO | MB_ICONEXCLAMATION);
 
 #ifndef _DEBUG
 	extern bool g_autoAltTab;
