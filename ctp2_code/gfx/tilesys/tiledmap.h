@@ -44,6 +44,7 @@
 #ifndef TILEDMAP_H__
 #define TILEDMAP_H__
 
+#include <string>
 #include <vector>
 
 //----------------------------------------------------------------------------
@@ -667,6 +668,14 @@ protected:
 
 private:
 	std::vector<const UnitActor *> m_unitShields;
+
+	struct ArmyCaption
+	{
+		sint32 x, y;
+		std::string text;
+	};
+	std::vector<ArmyCaption> m_armyCaptions;
+	std::string MapLabel(const MBCHAR *name) const;
 
 	void DrawUnfinishedPath(aui_Surface & surface, const Army & army);
 	void DrawUnfinishedTurnCount(aui_Surface & surface, const Army & army);

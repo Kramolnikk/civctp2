@@ -2835,35 +2835,23 @@ void TiledMap::PaintUnitActor(UnitActor *actor, bool fog)
 			}
 		}
 
-		//EMOD to allow option for army names
 		if (g_theProfileDB->GetShowArmyNames())
 		{
-			Unit	u = actor->GetUnitID();
-
-			// Shouldn't this be the visible player?
-			if(u.IsValid()
-			&& u.GetArmy().m_id != 0
-			&& g_player[u.GetOwner()]->IsHuman()
-			){
-				Army		a = u.GetArmy();
-
-				const MBCHAR		*s = a.GetData()->GetName();
-
-				sint32		tx = (sint32)(actor->GetX()+GetZoomTilePixelWidth()/2),
-							ty = (sint32)(actor->GetY()+GetZoomTileHeadroom());
-
-/*				sint32		r,g,b;
-				uint8		col = a.GetData()->GetDebugStringColor();
-
-				ColorMagnitudeToRGB(col, &r, &g, &b);
-
-				COLORREF	fgColor = RGB(r, g, b),
-							bgColor = RGB(0,0,0);*/
-
-				DrawSomeText(true, s, tx, ty+40, g_colorSet->GetColorRef(COLOR_BLACK), g_colorSet->GetColorRef(COLOR_WHITE));
+			Unit unit = actor->GetUnitID();
+			if (unit.IsValid() && unit.GetArmy().IsValid())
+			{
+				// On a client PLAYER_TYPE_HUMAN can mean the host. A custom
+				// network label belongs to the player occupying this seat.
+				const sint32 owner = unit.GetOwner();
+				if (g_network.IsActive() ? owner == g_network.GetPlayerIndex()
+				                         : g_player[owner] && g_player[owner]->IsHuman())
+				{
+					const sint32 x = actor->GetX() + GetZoomTilePixelWidth() / 2;
+					const sint32 y = actor->GetY() + GetZoomTileHeadroom() + 40;
+					m_armyCaptions.push_back({x, y, MapLabel(unit.GetArmy()->GetName())});
+				}
 			}
 		}
-		//end emod
 
 		if (g_show_ai_dbg || (g_isScenario && g_showUnitLabels) )
 		{
@@ -3440,6 +3428,13 @@ sint32 TiledMap::RepaintSprites(aui_Surface *surf, const RECT & paintRect, bool 
 		g_spriteEditWindow->DrawSprite();
 
 	g_tiledMap->DrawTerrainOverlay(surf);
+
+	// A second unit on the same tile may paint over the first caption.
+	// Keep snapshots of the labels, not pointers into the actor list.
+	for (const ArmyCaption &label : m_armyCaptions)
+		DrawSomeText(true, label.text.c_str(), label.x, label.y,
+		             g_colorSet->GetColorRef(COLOR_BLACK), g_colorSet->GetColorRef(COLOR_WHITE));
+	m_armyCaptions.clear();
 
 	// Keep the unit status badges above world sprites and their shadows.
 	for (const UnitActor *actor : m_unitShields)

@@ -3997,13 +3997,20 @@ COLORREF TiledMap::GetCityNameColorRef(bool fog, bool isRioting, bool drawQueueE
 	return GetColorRef(COLOR_WHITE);
 }
 
+std::string TiledMap::MapLabel(const MBCHAR *name) const
+{
+	// Leave room for the rest of the map and adjacent status icons.
+	std::string label(name);
+	const sint32 limit = (g_backgroundViewport.right - g_backgroundViewport.left) / 3;
+	if (!label.empty() && limit > 0 && m_font->TruncateString(&label[0], limit))
+		label.resize(strlen(label.c_str()));
+	return label;
+}
+
 RECT TiledMap::DrawCityName(aui_Surface & surf, const MBCHAR * const name, const POINT & position, COLORREF colorRef,
 		uint8 alpha)
 {
-	// Leave room for the rest of the map and the adjacent status icons.
-	std::string label(name);
-	const sint32 limit = (g_backgroundViewport.right - g_backgroundViewport.left) / 3;
-	if (!label.empty() && limit > 0) m_font->TruncateString(&label[0], limit);
+	const std::string label = MapLabel(name);
 	RECT cityNameRect = {
 			position.x,
 			position.y,
