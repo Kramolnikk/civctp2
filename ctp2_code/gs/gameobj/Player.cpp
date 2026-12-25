@@ -5511,14 +5511,14 @@ const MBCHAR *Player::GetLeaderName(void)
 	}
 }
 
-void Player::GetPluralCivName(MBCHAR *s)
+const MBCHAR *Player::GetPluralCivName() const
 {
-	m_civilisation->GetPluralCivName(s) ;
+	return m_civilisation->GetPluralCivName();
 }
 
-void Player::GetSingularCivName(MBCHAR *s)
+const MBCHAR *Player::GetSingularCivName() const
 {
-	m_civilisation->GetSingularCivName(s) ;
+	return m_civilisation->GetSingularCivName();
 }
 
 void Player::DumpAllies(void)

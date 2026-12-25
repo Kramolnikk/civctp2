@@ -285,9 +285,7 @@ AUI_ERRCODE DiplomacyDetails::Display(Unit *cfdshk)
 
 					if (ctp2_Static * nation = (ctp2_Static *) item->GetChildByIndex(k_INT_NATION_COL))
 					{
-						MBCHAR buf[k_MAX_NAME_LEN];
-						civ->GetCountryName(buf);
-						nation->SetText(buf);
+						nation->SetText(civ->GetCountryName());
 						nation->SetActionFuncAndCookie(SelectItem, (void *)item);
 					}
 

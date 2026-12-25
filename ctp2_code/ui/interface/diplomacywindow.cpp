@@ -471,21 +471,14 @@ void DiplomacyWindow::UpdateProposalList(ctp2_ListBox *propList, bool toPlayer)
 						ctp2_Static *textStatic = (ctp2_Static *)box->GetChildByIndex(1);
 						Assert(textStatic);
 						if(textStatic) {
-							MBCHAR finalText[k_MAX_NAME_LEN];
-							if(toPlayer) {
-								strcpy(finalText, g_theStringDB->GetNameStr("str_ldl_From"));
-								strcat(finalText, " ");
-								g_player[sender]->m_civilisation->GetCountryName(finalText + strlen(finalText));
-								strcat(finalText, ": ");
-							} else {
-								strcpy(finalText, g_theStringDB->GetNameStr("str_ldl_To"));
-								strcat(finalText, " ");
-								g_player[receiver]->m_civilisation->GetCountryName(finalText + strlen(finalText));
-								strcat(finalText, ": ");
-							}
+							std::string prefix = g_theStringDB->GetNameStr(toPlayer ? "str_ldl_From" : "str_ldl_To");
+							prefix += " ";
+							prefix += g_player[toPlayer ? sender : receiver]->m_civilisation->GetCountryName();
+							prefix += ": ";
 
-							GetProposalSummary(propData, sender, receiver, finalText + strlen(finalText), false, response);
-							textStatic->SetText(finalText);
+							MBCHAR summary[3 * k_MAX_INTERP_LEN + 5] = {};
+							GetProposalSummary(propData, sender, receiver, summary, false, response);
+							textStatic->SetText((prefix + summary).c_str());
 						}
 
 						ctp2_Static *attitude = (ctp2_Static *)box->GetChildByIndex(0);

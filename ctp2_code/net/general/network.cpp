@@ -3980,13 +3980,7 @@ void Network::SetRobotName(sint32 player)
 		return;
 
 	Civilisation *civ = g_player[player]->m_civilisation;
-	StringId strId;
-	if(civ->GetGender() == GENDER_MALE) {
-		strId = g_theCivilisationDB->Get(civ->GetCivilisation())->GetLeaderNameMale();
-	} else {
-		strId = g_theCivilisationDB->Get(civ->GetCivilisation())->GetLeaderNameFemale();
-	}
-	civ->AccessData()->SetLeaderName(g_theStringDB->GetNameStr(strId));
+	civ->AccessData()->ResetStrings();
 
 	QueuePacketToAll(new NetSetLeaderName(player));
 	if(g_networkPlayersScreen) {

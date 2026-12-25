@@ -126,9 +126,9 @@ extern PointerList<Player> *        g_deadPlayer;
 // Separate the text contract from the binary layout revision. A different
 // layout number would change the starting-position and city deserializers.
 #if USE_FORMAT_67
-#define k_GAME_MAGIC_VALUE		"CTPU267"
+#define k_GAME_MAGIC_VALUE		"CTPU367"
 #else
-#define k_GAME_MAGIC_VALUE		"CTPU266"
+#define k_GAME_MAGIC_VALUE		"CTPU366"
 #endif
 
 struct MagicValue
@@ -145,9 +145,9 @@ struct MagicValue
 #endif
 static const MagicValue s_magicValue[k_NUM_MAGIC_VALUES] =
 {
-	{ "CTPU266", 66 }
+	{ "CTPU366", 66 }
 #if USE_FORMAT_67
-	, { "CTPU267", 67 }
+	, { "CTPU367", 67 }
 #endif
 };
 
@@ -1616,7 +1616,13 @@ void GameFile::GetExtendedInfoFromProfile(SaveInfo *info)
 
 	strcpy(info->gameName, g_theProfileDB->GetGameName());
 	strcpy(info->leaderName, g_theProfileDB->GetLeaderName());
-	strcpy(info->civName, g_theProfileDB->GetCivName());
+	const PLAYER_INDEX index = g_theProfileDB->GetPlayerIndex();
+	if (index >= 0 && index < k_MAX_PLAYERS && g_player && g_player[index] &&
+	    g_player[index]->m_civilisation && g_theCivilisationPool &&
+	    g_theCivilisationPool->IsValid(*g_player[index]->m_civilisation))
+		g_player[index]->GetPluralCivName(info->civName);
+	else
+		Utf8::Copy(info->civName, sizeof(info->civName), g_theProfileDB->GetCivName());
 	strcpy(info->note, g_theProfileDB->GetSaveNote());
 
 	info->gameSetup = g_gamesetup;
