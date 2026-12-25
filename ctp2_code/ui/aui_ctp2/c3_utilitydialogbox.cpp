@@ -30,6 +30,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "c3_utilitydialogbox.h"
 
 #include "aui.h"
@@ -1298,7 +1299,6 @@ sint32 c3_UtilityPlayerListPopup::UpdateData( void )
 	MBCHAR ldlBlock[k_AUI_LDL_MAXBLOCK + 1];
 	strcpy(ldlBlock, "DoubleListItem");
 
-	MBCHAR strbuf[256];
 	AUI_ERRCODE		retval;
 
 	m_list->Clear();
@@ -1307,10 +1307,9 @@ sint32 c3_UtilityPlayerListPopup::UpdateData( void )
 	{
 		if (g_player[i])
         {
-			strcpy(strbuf, g_player[i]->GetLeaderName());
             m_list->AddItem(new DoubleListItem
                                 (&retval,
-                                 strbuf,
+                                 g_player[i]->GetLeaderName(),
                                  i,
                                  g_network.GetStatusString(i),
                                  ldlBlock
@@ -1380,11 +1379,11 @@ AUI_ERRCODE DoubleListItem::InitCommonLdl(const MBCHAR *name, sint32 value, cons
 	MBCHAR			block[ k_AUI_LDL_MAXBLOCK + 1 ];
 	AUI_ERRCODE		retval;
 
-	strcpy(m_name, name);
+	Utf8::Copy(m_name, sizeof(m_name), name);
 	m_value = value;
 
 	if ( text ) {
-		strcpy( m_text, text );
+		Utf8::Copy(m_text, sizeof(m_text), text);
 	}
 	else {
 		strcpy( m_text, "" );
@@ -1435,12 +1434,8 @@ sint32 DoubleListItem::Compare(c3_ListItem *item2, uint32 column)
 		    c3_Static * i1 = (c3_Static *)this->GetChildByIndex(column);
 		    c3_Static * i2 = (c3_Static *)item2->GetChildByIndex(column);
 
-	        MBCHAR			strbuf1[256];
-		    strcpy(strbuf1,i1->GetText());
-	        MBCHAR			strbuf2[256];
-		    strcpy(strbuf2,i2->GetText());
-
-		    return (strbuf1[0] - strbuf2[0]);
+		    return static_cast<unsigned char>(i1->GetText()[0])
+		         - static_cast<unsigned char>(i2->GetText()[0]);
         }
 	}
 }

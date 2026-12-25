@@ -20,6 +20,8 @@ public:
 	static bool ValidName(const std::string &name);
 	bool Empty() const { return m_path.empty(); }
 	SavePath Child(const char *gameName) const;
+	// Bind an abbreviated automatic slot folder to the complete leader.
+	SavePath PlayerFolder(const char *leader, bool create) const;
 	SavePath ChildWithNameOf(const SavePath &file) const;
 	std::string DisplayName() const;
 	std::string SystemPath() const;

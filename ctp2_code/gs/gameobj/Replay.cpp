@@ -161,9 +161,8 @@ namespace
 		if (!g_theProfileDB || !g_civPaths) return false;
 		MBCHAR path[_MAX_PATH];
 		if (!g_civPaths->GetSavePath(C3SAVEDIR_GAME, path)) return false;
-		const std::string name = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
-		const SavePath folder = SavePath(path).Child(name.c_str());
-		if (folder.Empty() || (create && !folder.EnsureDirectory())) return false;
+		const SavePath folder = SavePath(path).PlayerFolder(g_theProfileDB->GetLeaderName(), create);
+		if (folder.Empty()) return false;
 		fullpath = folder.Child(SavePath::SlotName(SavePath::Slot::Replay).c_str());
 		return !fullpath.Empty();
 	}

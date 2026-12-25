@@ -2878,7 +2878,6 @@ void CivApp::AutoSave(sint32 player, bool isQuickSave)
 
 	// These are storage slots. A change of interface language must not
 	// change which quicksave we load or which autosaves we rotate.
-	const std::string leaderName = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
 
 	// A guest's checkpoint must not rotate the host's autosave.
 	const int guest = !isQuickSave && g_network.IsActive() && player != g_network.GetPlayerIndex()
@@ -2890,8 +2889,8 @@ void CivApp::AutoSave(sint32 player, bool isQuickSave)
 	MBCHAR			path[_MAX_PATH];
 	if (!g_civPaths->GetSavePath(dir, path)) return;
 
-	const SavePath folder = SavePath(path).Child(leaderName.c_str());
-	if (!folder.EnsureDirectory())
+	const SavePath folder = SavePath(path).PlayerFolder(g_theProfileDB->GetLeaderName(), true);
+	if (folder.Empty())
 	{
 		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
 		return;
@@ -2940,12 +2939,13 @@ void CivApp::PostLoadQuickSaveAction(sint32 player)
 		return;
 	}
 
-	const std::string leaderName = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
 	const C3SAVEDIR dir = C3SAVEDIR_GAME;
 	MBCHAR			path[_MAX_PATH];
 	if (!g_civPaths->GetSavePath(dir, path)) return;
 
-	const SavePath file = SavePath(path).Child(leaderName.c_str()).Child(SavePath::SlotName(SavePath::Slot::Quick).c_str());
+	const SavePath folder = SavePath(path).PlayerFolder(g_theProfileDB->GetLeaderName(), false);
+	if (folder.Empty()) return;
+	const SavePath file = folder.Child(SavePath::SlotName(SavePath::Slot::Quick).c_str());
 	if (FILE *f = file.Open())
 	{
 		fclose(f);

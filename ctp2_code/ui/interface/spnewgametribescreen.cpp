@@ -336,7 +336,7 @@ sint32 spnewgametribescreen_removeMyWindow(uint32 action, MBCHAR *lname)
 	sint32 index   = item->GetUserDataSint32();
 
 	if ( lname )
-		s_leaderNameTextField->GetFieldText( lname, 100 );
+		s_leaderNameTextField->GetFieldText(lname, k_MAX_NAME_LEN);
 
 	spnewgametribescreen_setTribeIndex( index, lname );
 
@@ -391,6 +391,7 @@ AUI_ERRCODE spnewgametribescreen_Initialize( aui_Control::ControlActionCallback 
 
 	sprintf( controlBlock, "%s.%s", windowBlock, "leadernametextfield" );
 	s_leaderNameTextField = new C3TextField(&errcode, aui_UniqueId(), controlBlock );
+	s_leaderNameTextField->SetMaxFieldLen(k_MAX_NAME_LEN);
 
 	sprintf( controlBlock, "%s.%s", windowBlock, "malefemaleswitchgroup" );
 	s_maleFemaleSwitchGroup = new aui_SwitchGroup( &errcode, aui_UniqueId(), controlBlock );
@@ -473,7 +474,7 @@ AUI_ERRCODE spnewgametribescreen_Cleanup()
 
 void spnewgametribescreen_getLeaderName(MBCHAR *lname)
 {
-	s_leaderNameTextField->GetFieldText(lname, 100);
+	s_leaderNameTextField->GetFieldText(lname, k_MAX_NAME_LEN);
 }
 
 GENDER spnewgametribescreen_getGender(void)
@@ -494,8 +495,7 @@ void spnewgametribescreen_cancelPress(aui_Control *control, uint32 action, uint3
 
 void spnewgametribescreen_backPress(aui_Control *control, uint32 action, uint32 data, Cookie cookie)
 {
-	const sint32 size = 100;
-	MBCHAR lname[ size + 1 ];
+	MBCHAR lname[k_MAX_NAME_LEN];
 	spnewgametribescreen_getLeaderName( lname );
 
 	spnewgametribescreen_removeMyWindow(action, lname);

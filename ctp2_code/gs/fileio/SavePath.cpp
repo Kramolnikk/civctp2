@@ -125,7 +125,58 @@ std::string SavePath::SuggestedName(const char *text)
 			name += *text;
 		device = false;
 	}
+	if (name.size() > 255)
+	{
+		// A portable component cannot hold every valid UTF-8 player name.
+		// FNV-1a is just a directory hint. PlayerFolder compares the full
+		// name before using an abbreviated directory for automatic writes.
+		uint64_t id = 14695981039346656037ULL;
+		for (unsigned char byte : name)
+			id = (id ^ byte) * 1099511628211ULL;
+		name.resize(Utf8::Prefix(name.c_str(), 120));
+		name += "%L"; // cannot occur in the escaped input
+		for (int shift = 60; shift >= 0; shift -= 4)
+			name += digits[(id >> shift) & 15];
+	}
 	return name;
+}
+
+SavePath SavePath::PlayerFolder(const char *leader, bool create) const
+{
+	const std::string name = SuggestedName(leader);
+	const SavePath folder = Child(name.c_str());
+	if (folder.Empty() || (!create && !folder.Exists()) || !folder.EnsureDirectory())
+		return SavePath();
+	if (name.find("%L") == std::string::npos) return folder;
+
+	const SavePath marker = folder.Child("CTP2-Player.txt");
+	if (marker.Empty()) return SavePath();
+	const size_t bytes = std::strlen(leader);
+	if (marker.Exists())
+	{
+		if (!marker.IsRegularFile()) return SavePath();
+		FILE *file = marker.Open();
+		if (!file) return SavePath();
+		std::string owner(bytes, '\0');
+		const bool match = std::fread(&owner[0], 1, bytes, file) == bytes &&
+		                   std::fgetc(file) == EOF && !std::ferror(file) && owner == leader;
+		std::fclose(file);
+		return match ? folder : SavePath();
+	}
+
+	if (!create) return SavePath();
+	for (const SavePath &child : folder.List(Kind::FILES))
+		if (ReservedForGame(child.DisplayName())) return SavePath();
+#ifdef _WIN32
+	FILE *file = _wfopen(marker.ForIO().c_str(), L"wbx");
+#else
+	FILE *file = std::fopen(marker.m_path.c_str(), "wbx");
+#endif
+	if (!file) return SavePath();
+	const bool written = std::fwrite(leader, 1, bytes, file) == bytes;
+	if (std::fclose(file) == 0 && written) return folder;
+	marker.Remove();
+	return SavePath();
 }
 
 SavePath SavePath::Child(const char *gameName) const
@@ -233,6 +284,7 @@ bool SavePath::ReservedForGame(const std::string &name)
 	const std::string key = SlotKey(name);
 	if (key.compare(0, 6, ".ctp2-") == 0 && key.size() >= 14 &&
 	    key.compare(key.size() - 8, 8, ".writing") == 0) return true;
+	if (key == "ctp2-player.txt") return true;
 	return MatchesSlot(name, Slot::Quick) || MatchesSlot(name, Slot::Auto)
 	    || MatchesSlot(name, Slot::Previous) || MatchesSlot(name, Slot::Replay);
 }

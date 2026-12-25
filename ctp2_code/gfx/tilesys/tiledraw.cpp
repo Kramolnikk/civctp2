@@ -67,6 +67,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFormat.h"
 #include "tiledmap.h"               // tiledraw.h does not exist
 
 #include <inttypes.h>
@@ -4876,25 +4877,24 @@ void TiledMap::DrawChatText()
 			g_screenManager->UnlockSurface();
 
 			RECT timeRect = { x, 100, x, 100 + height};
-			char timebuf[256];
 			if(g_network.IsActive()) {
 				if(g_network.IsSpeedStyle() && g_selected_item->GetCurPlayer() == g_selected_item->GetVisiblePlayer()) {
 					time_t const timeleft = g_network.GetTurnEndsAt() - time(0);
-					sprintf(timebuf, "%s: %" PRId64, g_theStringDB->GetNameStr("NETWORK_TIME_LEFT"), timeleft);
-					timeRect.right = timeRect.left + m_font->GetStringWidth(timebuf);
-					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf, 0, GetColorRef(COLOR_BLACK), 0);
+					const std::string timebuf = TextFormat::Format("%s: %" PRId64, g_theStringDB->GetNameStr("NETWORK_TIME_LEFT"), timeleft);
+					timeRect.right = timeRect.left + m_font->GetStringWidth(timebuf.c_str());
+					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf.c_str(), 0, GetColorRef(COLOR_BLACK), 0);
 					OffsetRect(&timeRect, -1, -1);
-					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf, 0, GetColorRef(COLOR_WHITE), 0);
+					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf.c_str(), 0, GetColorRef(COLOR_WHITE), 0);
 					timeRect.right++;
 					timeRect.bottom++;
 					AddDirtyRectToMix(timeRect);
 				} else {
-					sprintf(timebuf, "%s: %s", g_theStringDB->GetNameStr("NETWORK_CURRENT_PLAYER"), g_player[g_selected_item->GetCurPlayer()] && g_player[g_selected_item->GetCurPlayer()]->m_civilisation->m_id != 0 ? g_player[g_selected_item->GetCurPlayer()]->m_civilisation->GetLeaderName() : "---");
-					timeRect.right = timeRect.left + m_font->GetStringWidth(timebuf);
-					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf, 0, GetColorRef(COLOR_BLACK), 0);
+					const std::string timebuf = TextFormat::Format("%s: %s", g_theStringDB->GetNameStr("NETWORK_CURRENT_PLAYER"), g_player[g_selected_item->GetCurPlayer()] && g_player[g_selected_item->GetCurPlayer()]->m_civilisation->m_id != 0 ? g_player[g_selected_item->GetCurPlayer()]->m_civilisation->GetLeaderName() : "---");
+					timeRect.right = timeRect.left + m_font->GetStringWidth(timebuf.c_str());
+					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf.c_str(), 0, GetColorRef(COLOR_BLACK), 0);
 					OffsetRect(&timeRect, -1, -1);
 					COLOR      color = g_colorSet->ComputePlayerColor(g_selected_item->GetCurPlayer());
-					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf, 0, GetColorRef(color), 0);
+					m_font->DrawString(tempSurf, &timeRect, &timeRect, timebuf.c_str(), 0, GetColorRef(color), 0);
 					timeRect.right++;
 					timeRect.bottom++;
 					AddDirtyRectToMix(timeRect);

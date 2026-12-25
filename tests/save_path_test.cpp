@@ -17,6 +17,22 @@ int main()
 	assert(!SavePath::ReservedForGame("CTP2-Auto-Paris.sav"));
 	assert(SavePath::SuggestedName("NUL") != SavePath::SuggestedName("%4EUL"));
 
+	// Same very long prefix, different owners. The suffix selects a folder,
+	// but even a valid folder with someone else's marker must be rejected.
+	const std::string left = std::string(500, 'x') + u8"Ł";
+	const std::string right = std::string(500, 'x') + u8"Ж";
+	const SavePath first = root.PlayerFolder(left.c_str(), true);
+	const SavePath second = root.PlayerFolder(right.c_str(), true);
+	assert(!first.Empty() && !second.Empty() && !(first == second));
+	assert(root.PlayerFolder(left.c_str(), false) == first);
+	const SavePath marker = first.Child("CTP2-Player.txt");
+	assert(SavePath::ReservedForGame(marker.DisplayName()));
+	assert(second.Child("CTP2-Player.txt").Replace(marker));
+	assert(root.PlayerFolder(left.c_str(), true).Empty());
+	assert(root.PlayerFolder(left.c_str(), false).Empty());
+	assert(second.PlayerFolder("../bad", false).Empty());
+	assert(marker.Remove() && first.RemoveEmptyDirectory() && second.RemoveEmptyDirectory());
+
 	const std::string folderName = std::string(200, 'a') + u8" Київ";
 	const std::string name = std::string(249, 'z') + u8"Ł😺";
 	assert(name.size() == 255);

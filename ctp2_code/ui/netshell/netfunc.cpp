@@ -38,6 +38,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "netfunc.h"
 #include "c3files.h"
 #include <algorithm>
@@ -914,8 +915,7 @@ const char *NETFunc::AIPlayer::GetName(void) {
 }
 
 void NETFunc::AIPlayer::SetName(const char *n) {
-	strncpy(m_name, n, dp_PNAMELEN - 1);
-	m_name[dp_PNAMELEN - 1] = 0;
+	Utf8::Copy(m_name, sizeof(m_name), n);
 }
 
 uint8 NETFunc::AIPlayer::GetGroup(void) {
@@ -1198,8 +1198,7 @@ char *NETFunc::PlayerStat::GetName(void) {
 }
 
 void NETFunc::PlayerStat::SetName(char *n) {
-	strncpy(m_name, n, dp_PNAMELEN - 1);
-	m_name[dp_PNAMELEN - 1] = 0;
+	Utf8::Copy(m_name, sizeof(m_name), n);
 }
 
 uint8 NETFunc::PlayerStat::GetGroup(void) {
@@ -1351,8 +1350,7 @@ NETFunc::PlayerSetup::~PlayerSetup() {
 }
 
 void NETFunc::PlayerSetup::SetName(char *n) {
-	strncpy(m_player.name, n, dp_PNAMELEN);
-	m_player.name[dp_PNAMELEN - 1] = 0;
+	Utf8::Copy(m_player.name, sizeof(m_player.name), n);
 }
 
 void NETFunc::PlayerSetup::SetBlob(char *b) {
@@ -1701,7 +1699,7 @@ void NETFunc::Game::SetHostile(bool h) {
 
 
 NETFunc::Lobby::Lobby(void): Session(), m_bad(false) {
-	strncpy(m_session.sessionName, s_LobbyName, dp_SNAMELEN);
+	Utf8::Copy(m_session.sessionName, sizeof(m_session.sessionName), s_LobbyName);
 	m_session.flags |= dp_SESSION_FLAGS_ISLOBBY;
 }
 
@@ -1885,7 +1883,7 @@ void NETFunc::GameSetup::SetGroups(char groups) {
 }
 
 void NETFunc::GameSetup::SetName(char *n) {
-	strncpy(m_session.sessionName, n, dp_SNAMELEN);
+	Utf8::Copy(m_session.sessionName, sizeof(m_session.sessionName), n);
 }
 
 void NETFunc::GameSetup::SetPassword(char *p) {
@@ -2756,8 +2754,8 @@ NETFunc::STATUS NETFunc::Connect(dp_t *d, PlayerStats *stats, bool h) {
 
 	s_theHost = h;
 
-	strncpy(s_player.m_player.name, s_playername, dp_PNAMELEN);
-	strncpy(m_session.m_session.sessionName, s_sessionname, dp_SNAMELEN);
+	Utf8::Copy(s_player.m_player.name, sizeof(s_player.m_player.name), s_playername);
+	Utf8::Copy(m_session.m_session.sessionName, sizeof(m_session.m_session.sessionName), s_sessionname);
 
 	if(stats) {
 		m_playerStats = new PlayerStats();
@@ -3362,7 +3360,7 @@ NETFunc::SessionCallBack(dp_session_t *s, long *pTimeout, long flags, void *cont
 		((NETFunc *)context)->m_session.SetKey();
 		((NETFunc *)context)->m_session.m_flags = 0;
 
-		strncpy(s_sessionname, s->sessionName, dp_SNAMELEN);
+		Utf8::Copy(s_sessionname, sizeof(s_sessionname), s->sessionName);
 		EnumSessions(false);
 		if(((NETFunc *)context)->m_session.m_session.flags & dp_SESSION_FLAGS_ISLOBBY)
 			EnumSessions(true);
@@ -3390,12 +3388,12 @@ NETFunc::PlayerCallBack(dpid_t id, dp_char_t *n, long flags, void *context) {
 
 	if(n) {
 
-		strcpy(((NETFunc *)context)->s_player.m_player.name, n);
+		Utf8::Copy(s_player.m_player.name, sizeof(s_player.m_player.name), n);
 		((NETFunc *)context)->s_player.m_player.id = id;
 		((NETFunc *)context)->s_player.SetKey();
 		((NETFunc *)context)->s_status = OK;
 
-		strncpy(s_playername, n, dp_PNAMELEN);
+		Utf8::Copy(s_playername, sizeof(s_playername), n);
 
 		if(((NETFunc *)context)->m_session.IsLobby())
 			PushMessage(new Message(Message::ENTERLOBBY, ((NETFunc *)context)->m_session.GetKey(), sizeof(KeyStruct)));

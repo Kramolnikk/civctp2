@@ -1555,11 +1555,7 @@ BOOL AllinoneWindow::AssignTribe(
 				StringId sid = isFemale ?
 					g_theCivilisationDB->Get(civ)->GetLeaderNameFemale():
 					g_theCivilisationDB->Get(civ)->GetLeaderNameMale();
-				MBCHAR leader[ dp_PNAMELEN + 1 ];
-				strncpy( leader, g_theStringDB->GetNameStr( sid ), dp_PNAMELEN);
-
-				leader[dp_PNAMELEN] = 0;
-				aiplayer->SetName( leader );
+				aiplayer->SetName(g_theStringDB->GetNameStr(sid));
 			}
 
 			aiplayer->SetTribe( index );
