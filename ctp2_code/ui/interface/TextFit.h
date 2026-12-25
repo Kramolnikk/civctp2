@@ -1,7 +1,7 @@
 #ifndef CTP2_TEXT_FIT_H
 #define CTP2_TEXT_FIT_H
 
-#include "ctp2_inttypes.h"
+#include "c3types.h"
 
 class aui_Control;
 

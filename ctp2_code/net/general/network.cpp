@@ -995,6 +995,7 @@ Network::GetHandler(uint8* buf,
 		case k_PACKET_REMOVE_ARMY_ID:   handler = new NetRemoveArmy; break;
 		case k_PACKET_CRC_ID:           handler = new NetCRC; break;
 		case k_PACKET_ARMY_ID:          handler = new NetArmy; break;
+		case k_PACKET_ARMY_NAME_ID:     handler = new NetArmyName; break;
 		case k_PACKET_WONDER_TRACKER_ID: handler= new NetWonderTracker; break;
 		case k_PACKET_ACHIEVEMENT_TRACKER_ID: handler= new NetAchievementTracker; break;
 		case k_PACKET_VISION_ID:        handler = new NetVision; break;
@@ -1441,6 +1442,9 @@ void Network::SetReady(uint16 id)
 			Army army = g_player[p]->m_all_armies->Access(n);
 			chunkPackets.AddTail(
 						new NetArmy(g_theArmyPool->AccessArmy(army)));
+			// Restore private labels only to the player taking this seat.
+			if (p == index)
+				chunkPackets.AddTail(new NetArmyName(army));
 
 			chunkPackets.AddTail(new NetInfo(NET_INFO_CODE_ADD_ARMY,
 												  p,
@@ -1662,6 +1666,12 @@ Network::Enqueue(UnitData* unit, CityData* city, BOOL isInitial)
 		QueuePacketToAll(new NetCityBuildQueue(city));
 		Unblock(city->GetOwner());
 	}
+}
+
+void Network::SendArmyName(const Army &army)
+{
+	if (IsClient() && army.IsValid() && IsLocalPlayer(army.GetOwner()))
+		QueuePacket(m_hostId, new NetArmyName(army));
 }
 
 void Network::SendCityName(CityData *city)

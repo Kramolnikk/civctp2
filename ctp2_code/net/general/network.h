@@ -251,6 +251,7 @@ public:
 	void AddNewUnit(sint32 owner, Unit u);
 	void Enqueue(UnitData*, CityData*, BOOL isInitial = FALSE);
 	void SendCityName(CityData *city);
+	void SendArmyName(const Army &army);
 	void MoveUnit(UnitData *data, const MapPoint &p);
 	void Enqueue(Cell*, sint32 x, sint32 y);
 

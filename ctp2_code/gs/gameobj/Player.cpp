@@ -1211,9 +1211,7 @@ Army Player::GetNewArmy(CAUSE_NEW_ARMY cause)
 	g_gevManager->Resume();
 
 	m_totalArmiesCreated++;
-	static MBCHAR buf[40];
-	sprintf(buf, "%s%d", g_theStringDB->GetNameStr("ARMY_NAME_PREFIX"), m_totalArmiesCreated);
-	army->SetName(buf);
+	army->NameLabel().Assign(-m_totalArmiesCreated, "");
 
 	AddArmy(army, cause, FALSE, Unit());
 	return army;

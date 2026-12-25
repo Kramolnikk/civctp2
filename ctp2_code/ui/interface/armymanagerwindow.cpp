@@ -227,9 +227,8 @@ void ArmyManagerWindow::RenameArmy()
 		ctp2_TextField *tf = (ctp2_TextField *)aui_Ldl::GetObject(s_armyWindowBlock, "ArmyName");
 		if(tf) {
 			const std::string name = tf->GetFieldText();
-			if (!name.empty() && name != m_army->GetName()) {
-				m_army->SetName(name.c_str());
-			}
+			if (!name.empty() && name != m_army->GetName() && m_army->SetName(name.c_str()))
+				g_network.SendArmyName(m_army);
 		}
 	}
 }
@@ -415,6 +414,7 @@ void ArmyManagerWindow::UpdateArmyName()
 	if(tf) {
 		if(m_army.IsValid()) {
 			tf->Enable(TRUE);
+			tf->SetMaxFieldLen(ArmyLabel::Capacity);
 			tf->SetFieldText(m_army->GetName());
 		} else {
 			tf->Enable(FALSE);
