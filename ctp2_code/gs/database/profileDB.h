@@ -123,6 +123,7 @@ enum WORLD_SHAPE
 #include "c3types.h"            // MBCHAR, sint..., uint...
 #include "civarchive.h"         // CivArchive
 #include "Civilisation.h"       // GENDER
+#include "Utf8.h"
 #include "Globals.h"            // MAPSIZE
 #include "gstypes.h"            // PLAYER_INDEX
 #include "MapPoint.h"           // MapPoint
@@ -139,13 +140,14 @@ class ProfileVar
 {
 public:
     ProfileVar(const char *name, PROF_VAR_TYPE type, sint32 *numValue,
-               char *stringValue, bool visible)
+               char *stringValue, bool visible, size_t capacity = 0)
     :
         m_name          (name),
         m_type          (type),
         m_numValue      (numValue),
         m_stringValue   (stringValue),
-        m_visible       (visible)
+        m_visible       (visible),
+        m_capacity      (capacity)
     { ; }
 
     const char *m_name;
@@ -153,6 +155,7 @@ public:
     sint32 *m_numValue;
     char *m_stringValue;
     bool m_visible;
+    size_t m_capacity;
 };
 
 class ProfileDB
@@ -446,11 +449,19 @@ private:
     BOOL m_loadedFromTutorial;
     BOOL m_dontSave;
 
-	// Like strcpy, but skips copying when dst == src because
-	// strcpy does not support it.
-	static char* safe_strcpy(char * dst, const char * src) {
-		if (dst == src) return dst + strlen(dst);
-		return strcpy(dst, src);
+	template<size_t N>
+	void StringVar(const char *name, char (&field)[N])
+	{
+		m_vars->AddTail(new ProfileVar(name, PV_STRING, NULL, field, false, N));
+	}
+
+	template<size_t N>
+	static void safe_strcpy(char (&dst)[N], const char *src)
+	{
+		if (!src || dst == src) return;
+		const size_t length = strlen(src);
+		if (length < N && Utf8::Valid(src, length) && !strpbrk(src, "\r\n"))
+			memmove(dst, src, length + 1);
 	}
 
 public:

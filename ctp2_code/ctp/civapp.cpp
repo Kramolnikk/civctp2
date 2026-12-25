@@ -1358,33 +1358,10 @@ sint32 CivApp::InitializeApp(HINSTANCE hInstance, int iCmdShow)
 	CivScenarios::Initialize();
 
 	{
-		// Maintain consistency between the CivIndex and CivName entries.
-		// When inconsistent, the CivIndex is leading.
-
-		sint32 const userCivIndex = g_theProfileDB->GetCivIndex();
-
-		if (static_cast<int>(userCivIndex) < g_theCivilisationDB->NumRecords())
-		{
-			MBCHAR const * const    dbCivName =
-			    g_theStringDB->GetNameStr
-			        (g_theCivilisationDB->Get(userCivIndex)->GetPluralCivName());
-
-			if (0 == strcmp(dbCivName, g_theProfileDB->GetCivName()))
-			{
-				// No action: keep the leader name of the user.
-			}
-			else
-			{
-				// Restore civilisation default country and leader names.
-				g_theProfileDB->DefaultSettings();
-			}
-		}
-		else
-		{
-			// Possible after using a mod with less civilisations
+		const sint32 index = g_theProfileDB->GetCivIndex();
+		if (index < 0 || index >= g_theCivilisationDB->NumRecords())
 			g_theProfileDB->SetCivIndex(1);
-			g_theProfileDB->DefaultSettings();
-		}
+		g_theProfileDB->DefaultSettings();
 	}
 
 	g_theProgressWindow->StartCountingTo( 590 );
