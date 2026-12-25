@@ -22,7 +22,7 @@ German text stores ß as `0xDF`. The Windows edit control used the system code p
 
 - [SDL fields](AE-246.md) preserve “Łódź” when typing, copying and pasting. [Selecting a word](AE-255.md) includes all of “Große” and [works without a preferred language list](AE-254.md).
 - [Chat](AE-249.md) keeps the sender’s name separate from the message. Windows uses the system code page for player messages. Linux uses the active language pack. Network packets still carry no encoding identifier. Players using different code pages can see different letters for the same byte.
-- [Saved games](AE-250.md) use native wide paths on Windows and UTF-8 for new names on Linux. Loading and deleting use the original directory entry even if a character cannot be shown in the current language. The save format is unchanged.
+- [Saved games](AE-250.md) use native wide paths on Windows and UTF-8 for new names on Linux. Loading, overwriting and deleting use the original directory entry even if a character cannot be shown in the current language. The save format is unchanged.
 - [Diplomatic reports](AE-252.md) name both parties to a deal. [Trade alerts](AE-253.md) identify the city at its route limit. [Empty build queues](AE-257.md) read “Pusto” in Polish and “Prázdno” in Czech.
 - [Scenario and pack titles and descriptions](IDEA-073.md) are included for five packs and six scenarios in English, German, French, Italian, Spanish, Polish and Czech. Each entry uses the selected language when both lines are available. Otherwise the game shows the original title and description. Saved games keep the original scenario names.
 
