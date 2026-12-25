@@ -4,6 +4,7 @@
 // Use -DUTF8PROC_STATIC for C, and /utf-8 for MSVC.
 #include "../ctp2_code/ui/interface/String_Search.h"
 #include "../ctp2_code/gs/fileio/Graphemes.h"
+#include "../ctp2_code/ui/netshell/LobbyText.h"
 #include <cassert>
 #include <cstdio>
 
@@ -46,5 +47,16 @@ int main()
 	assert(Utf8::NextGlyph(cursor, end) == 0x1eb1 && cursor == letters + 8);
 	assert(Utf8::NextGlyph(cursor, end) == 32);
 	assert(Utf8::NextGlyph(cursor, end) == 0x416 && cursor == end);
+	const char player[] = u8"Київ Łódź Δ 風";
+	assert(sizeof(player) == 24);
+	assert(LobbyText::Room("Spiel von %s", player, 31) == u8"Spiel von Київ Łódź Δ");
+	assert(LobbyText::Room("%s's Game", player, 31) == std::string(player) + "'s Game");
+	assert(LobbyText::Room("%s's Game", player, 31, 2) == u8"Київ Łódź Δ's Game 2");
+	assert(LobbyText::Room("%s!", u8"Ae\u0301B", 4) == "A!");
+	assert(LobbyText::Room("%s!", u8"Ł👩‍🚀B", 9) == u8"Ł!");
+	assert(LobbyText::Room("no slot", player, 31) == player);
+	const std::string line = std::string(236, 'a') + u8"😺";
+	assert(LobbyText::Line(player, " (private)", line.c_str()) ==
+	       std::string("<") + player + " (private):> " + line + "\n");
 	std::puts("Grapheme boundaries and display composition passed");
 }

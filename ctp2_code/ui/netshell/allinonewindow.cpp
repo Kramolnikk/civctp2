@@ -300,6 +300,7 @@ AUI_ERRCODE AllinoneWindow::CreateControls( void )
 	Assert( AUI_NEWOK(control,errcode) );
 	if ( !AUI_NEWOK(control,errcode) ) return errcode;
 	m_controls[ CONTROL_GAMENAMETEXTFIELD ] = control;
+	static_cast<C3TextField *>(control)->SetMaxFieldLen(dp_SNAMELEN);
 
 	control = new aui_Static(
 		&errcode,

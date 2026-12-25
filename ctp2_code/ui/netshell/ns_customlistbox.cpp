@@ -202,7 +202,7 @@ ns_TransportListBox::ns_TransportListBox (
 	}
 
 	sint32 lasttime = 0;
-	FILE *f = c3files_fopen(C3DIR_APPBASE, "nstrnsprt.cfg", "rb" );
+	FILE *f = c3files_fopen(C3DIR_APPBASE, "nstrnsprt-utf8.cfg", "rb" );
 	if ( f )
 	{
 		sint32 test = 0;
@@ -224,7 +224,7 @@ ns_TransportListBox::~ns_TransportListBox()
 	sint32 lasttime = GetSelectedItemIndex();
 	if ( 0 <= lasttime && lasttime < NumItems() )
 	{
-		FILE *f = c3files_fopen(C3DIR_APPBASE, "nstrnsprt.cfg", "wb" );
+		FILE *f = c3files_fopen(C3DIR_APPBASE, "nstrnsprt-utf8.cfg", "wb" );
 		if ( f )
 		{
 

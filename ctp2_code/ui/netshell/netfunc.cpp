@@ -1998,49 +1998,47 @@ NETFunc::STATUS NETFunc::GameSetup::Update(bool b) {
 
 
 
-NETFunc::STATUS	NETFunc::Chat::Send(Player *p, char *m) {
-	size_t size = strlen(m) + 1;
-	char buffer[dpio_MAXLEN_UNRELIABLE];
-	*(TYPE *)buffer = PUBLIC;
-	memcpy(buffer + sizeof(TYPE), m , size);
-	size += sizeof(TYPE);
-	dpid_t id = dp_ID_BROADCAST;
-	if(p) {
-		id = p->GetId();
-		*(TYPE *)buffer = PRIVATE;
-	}
-	if(GetStatus() != OK)
-		return BUSSY;
-	else {
-		Receive(&s_player, *(TYPE *)buffer, m);
-		Message message = Message(Message::CHAT, buffer, size);
-		return NETFunc::Send(m_netf->GetDP(), &message, id);
-	}
+NETFunc::STATUS NETFunc::Chat::Send(Player *player, char *text)
+{
+	return SendLine(player ? PRIVATE : PUBLIC, player ? player->GetId() : dp_ID_BROADCAST, text);
 }
 
-NETFunc::STATUS	NETFunc::Chat::SendGroup(char *m) {
-	size_t size = strlen(m) + 1;
-	char buffer[dpio_MAXLEN_UNRELIABLE];
-	*(TYPE *)buffer = GROUP;
-	memcpy(buffer + sizeof(TYPE), m , size);
-	size += sizeof(TYPE);
-	if(GetStatus() != OK)
-		return BUSSY;
-	else {
-		Receive(&s_player, *(TYPE *)buffer, m);
-		Message message = Message(Message::CHAT, buffer, size);
-		return NETFunc::Send(m_netf->GetDP(), &message, dp_ID_BROADCAST);
-	}
+NETFunc::STATUS NETFunc::Chat::SendGroup(char *text)
+{
+	return SendLine(GROUP, dp_ID_BROADCAST, text);
 }
 
-bool NETFunc::Chat::Handle(Message *m) {
-	if(m->GetCode() == Message::CHAT) {
-		Player *p = FindPlayer(m->GetSender());
-		if(!IsMuted(p) && ((*(TYPE *)m->GetBody() == GROUP && p->GetGroup() == s_player.GetGroup()) || *(TYPE *)m->GetBody() != GROUP))
-			Receive(p, *(TYPE *)m->GetBody(), (char *)m->GetBody() + sizeof(TYPE));
+NETFunc::STATUS NETFunc::Chat::SendLine(TYPE channel, dpid_t id, char *text)
+{
+	if (GetStatus() != OK) return BUSSY;
+	const size_t length = strlen(text);
+	if (!length || length > TextBytes || !Utf8::Valid(text, length)) return ERR;
+	char payload[sizeof(TYPE) + TextBytes + 1];
+	payload[0] = channel;
+	memcpy(payload + sizeof(TYPE), text, length + 1);
+	Message message(Message::CHAT, payload, sizeof(TYPE) + length + 1);
+	Receive(&s_player, channel, text);
+	return NETFunc::Send(s_dp, &message, id);
+}
+
+bool NETFunc::Chat::Handle(Message *m)
+{
+	if (m->GetCode() != Message::CHAT) return false;
+	const size_t size = m->GetBodySize();
+	if (size < sizeof(TYPE) + 1) return true;
+	char *body = static_cast<char *>(m->GetBody());
+	const TYPE channel = body[0];
+	char *text = body + sizeof(TYPE);
+	const size_t bytes = size - sizeof(TYPE) - 1;
+	if (channel != PUBLIC && channel != PRIVATE && channel != GROUP && channel != SYSTEM)
 		return true;
-	}
-	return false;
+	if ((channel != SYSTEM && bytes > TextBytes) || text[bytes] || !Utf8::Valid(text, bytes))
+		return true;
+
+	Player *p = FindPlayer(m->GetSender());
+	if (!IsMuted(p) && (channel != GROUP || (p && p->GetGroup() == s_player.GetGroup())))
+		Receive(p, channel, text);
+	return true;
 }
 
 NETFunc::Lobby *NETFunc::Lobbies::FindBest(void) {
@@ -2264,7 +2262,7 @@ NETFunc::NETFunc(void) {
 	s_lobby = Lobby();
 	memset(&m_appParam, 0, sizeof(dp_appParam_t));
 
-	FILE *f = c3files_fopen(C3DIR_APPBASE, "netf.def", "rb");
+	FILE *f = c3files_fopen(C3DIR_APPBASE, "netf-utf8.def", "rb");
 	if(f) {
 		fread(&s_servername, sizeof(s_servername), 1, f);
 		fread(&s_playername, sizeof(s_playername), 1, f);
@@ -2323,7 +2321,7 @@ NETFunc::STATUS NETFunc::Connect(const char *file) {
 
 NETFunc::~NETFunc(void) {
 
-	FILE *f = c3files_fopen(C3DIR_APPBASE, "netf.def", "wb");
+	FILE *f = c3files_fopen(C3DIR_APPBASE, "netf-utf8.def", "wb");
 	if(f) {
 		fwrite(&s_servername, sizeof(s_servername), 1, f);
 		fwrite(&s_playername, sizeof(s_playername), 1, f);
@@ -3500,13 +3498,12 @@ NETFunc::Message *NETFunc::GetMessage(void) {
 	return m;
 }
 
-void NETFunc::PushChatMessage(char *m) {
-	size_t size = strlen(m) + 1;
-	char buffer[dpio_MAXLEN_UNRELIABLE];
-	*(Chat::TYPE *)buffer = Chat::SYSTEM;
-	memcpy(buffer + sizeof(Chat::TYPE), m , size);
-	size += sizeof(Chat::TYPE);
-	PushMessage(new Message(Message::CHAT, buffer, size));
+void NETFunc::PushChatMessage(char *m)
+{
+	// Local translated notices do not travel over anet.
+	std::string payload(1, Chat::SYSTEM);
+	payload += m;
+	PushMessage(new Message(Message::CHAT, &payload[0], payload.size() + 1));
 }
 
 void NETFunc::PushMessage(Message *m) {
