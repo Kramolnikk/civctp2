@@ -50,6 +50,9 @@ class MapFile;
 
 #include "c3types.h"        // MBCHAR, uintN, sintN
 #include "civarchive.h"	    // CivArchive
+#include "SavePath.h"
+#include "MapText.h"
+#include "dbtypes.h"
 #include "StrDB.h"          // g_theStringDB
 
 template <class T> class CTPDatabase;
@@ -65,7 +68,7 @@ public:
 	~MapFile();
 
 	bool Load(const MBCHAR * filename);
-	bool Save(const MBCHAR * filename);
+	bool Save(const MBCHAR *filename, const SavePath::Stamp *confirmed = nullptr);
 
 private:
     /// Common part for all information blocks: type and size
@@ -89,15 +92,14 @@ private:
 	bool LoadTerrainEnv(uint8 *buf, sint32 size);
 	bool LoadUnits(uint8 *buf, sint32 size);
 	bool LoadUnitTypes(uint8 *buf, sint32 size);
-	bool LoadCities(uint8 *buf, sint32 size);
-	bool LoadOldCities(uint8 *buf, sint32 size);
+	void LoadCities(const std::vector<MapText::City> &cities);
 	bool LoadImprovements(uint8 *buf, sint32 size);
 	bool LoadImprovementTypes(uint8 *buf, sint32 size);
 	bool LoadVision(uint8 *buf, sint32 size);
 	bool LoadAdvanceNames(uint8 *buf, sint32 size);
 	bool LoadAdvances(uint8 *buf, sint32 size);
 	bool LoadHuts(uint8 *buf, sint32 size);
-	bool LoadCivilizations(uint8 *buf, sint32 size);
+	void LoadCivilizations(const std::vector<MapText::Civilisation> &civs);
 
 	bool SaveMap(FILE * outfile);
 	bool SaveTerrain(FILE *);
@@ -118,19 +120,14 @@ private:
 
 		for (sint32 i = 0; i < theDB->NumRecords(); i++)
         {
-			const char *idStr;
-			if(theDB->Get(i)->GetName() < 0) {
-				idStr = theDB->Get(i)->GetNameText();
-			} else {
-				idStr = g_theStringDB->GetIdStr(theDB->Get(i)->GetName());
-			}
-			Assert(idStr);
-			if(idStr) {
-				uint16 len = static_cast<uint16>(strlen(idStr));
-				Assert(len > 0);
-				archive << len;
-				archive.Store((uint8*)idStr, len);
-			}
+			// A translated label cannot identify an object in another language.
+			const StringId id = theDB->Get(i)->GetName();
+			const char *key = id < 0 ? theDB->Get(i)->GetNameText() : g_theStringDB->GetIdStr(id);
+			if (!key || !*key || strlen(key) >= k_MAX_NAME_LEN || !Utf8::Valid(key, strlen(key)))
+				return false;
+			const uint16 len = static_cast<uint16>(strlen(key));
+			archive << len;
+			archive.Store((uint8 *)key, len);
 		}
 
 		m_chunk.m_id = chunkId;

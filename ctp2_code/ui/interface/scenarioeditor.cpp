@@ -2355,7 +2355,7 @@ void ScenarioEditor::LoadMap(aui_Control *control, uint32 action, uint32 data, C
 	}
 
 	MBCHAR path[_MAX_PATH];
-	g_civPaths->GetSavePath(C3SAVEDIR_MAP, path);
+	if (!g_civPaths->GetSavePath(C3SAVEDIR_MAP, path)) return;
 	s_scenarioEditor->m_fileDialog->Open(FILE_DIALOG_LOAD, FileAction, (void *)k_SCEN_FILE_LOAD_MAP, path);
 
 	WhackScreen();
@@ -2372,7 +2372,7 @@ void ScenarioEditor::SaveMap(aui_Control *control, uint32 action, uint32 data, C
 		s_scenarioEditor->m_fileDialog = new FileDialog();
 	}
 	MBCHAR path[_MAX_PATH];
-	g_civPaths->GetSavePath(C3SAVEDIR_MAP, path);
+	if (!g_civPaths->GetSavePath(C3SAVEDIR_MAP, path)) return;
 	s_scenarioEditor->m_fileDialog->Open(FILE_DIALOG_SAVE, FileAction, (void *)k_SCEN_FILE_SAVE_MAP, path);
 }
 
@@ -2693,7 +2693,7 @@ void ScenarioEditor::SaveClip(aui_Control *control, uint32 action, uint32 data, 
 	}
 
 	MBCHAR path[_MAX_PATH];
-	g_civPaths->GetSavePath(C3SAVEDIR_CLIPS, path);
+	if (!g_civPaths->GetSavePath(C3SAVEDIR_CLIPS, path)) return;
 	s_scenarioEditor->m_fileDialog->Open(FILE_DIALOG_SAVE, FileAction, (void *)k_SCEN_FILE_SAVE_CLIP, path);
 }
 
@@ -2708,7 +2708,7 @@ void ScenarioEditor::LoadClip(aui_Control *control, uint32 action, uint32 data, 
 	}
 
 	MBCHAR path[_MAX_PATH];
-	g_civPaths->GetSavePath(C3SAVEDIR_CLIPS, path);
+	if (!g_civPaths->GetSavePath(C3SAVEDIR_CLIPS, path)) return;
 	s_scenarioEditor->m_fileDialog->Open(FILE_DIALOG_LOAD, FileAction, (void *)k_SCEN_FILE_LOAD_CLIP, path);
 }
 
@@ -2735,16 +2735,15 @@ void ScenarioEditor::FileAction(FileDialog *dialog, uint32 action, const MBCHAR 
 
 				Player *p = g_player[g_selected_item->GetVisiblePlayer()];
 
-				MBCHAR leaderName[k_MAX_NAME_LEN];
-				strcpy(leaderName, p->GetLeaderName());
+				const std::string leaderName = p->m_civilisation->GetData()->LeaderOverride();
 
 				plgroup->SetSelectedItem(p->m_civilisation->GetCivilisation());
 
 
-				p->m_civilisation->AccessData()->SetLeaderName(leaderName);
+				p->m_civilisation->AccessData()->SetLeaderName(leaderName.c_str());
 
 				if(g_selected_item->GetVisiblePlayer() == g_theProfileDB->GetPlayerIndex()) {
-					g_theProfileDB->SetLeaderName(leaderName);
+					g_theProfileDB->SetLeaderName(p->m_civilisation->GetLeaderName());
 				}
 
 				ctp2_TextField *tf = (ctp2_TextField *)aui_Ldl::GetObject(s_scenarioEditorBlock, "CivExtraControls.LeaderField");
@@ -2758,7 +2757,7 @@ void ScenarioEditor::FileAction(FileDialog *dialog, uint32 action, const MBCHAR 
 		case k_SCEN_FILE_SAVE_MAP:
 		{
 			MapFile mf;
-			mf.Save(filePath);
+			mf.Save(filePath, &dialog->Selection());
 			break;
 		}
 		case k_SCEN_FILE_LOAD_CLIP:
@@ -2776,7 +2775,7 @@ void ScenarioEditor::FileAction(FileDialog *dialog, uint32 action, const MBCHAR 
 			if(!s_scenarioEditor->m_copyBuffer) {
 				return;
 			}
-			s_scenarioEditor->m_copyBuffer->Save(filePath);
+			s_scenarioEditor->m_copyBuffer->Save(filePath, dialog->Selection());
 			break;
 		}
 		default:

@@ -36,6 +36,8 @@
 
 #include "c3.h"
 #include "MapFile.h"
+#include "MapText.h"
+#include "CivilisationRecord.h"
 
 #include "AdvanceRecord.h"              // g_theAdvanceDB
 #include <algorithm>
@@ -62,7 +64,6 @@
 
 #define k_TERRAIN_HEADER 'TERR'
 #define k_TERRAIN_ENV_HEADER 'TENV'
-#define k_CITIES_HEADER 'CITY'
 #define k_NEW_CITIES_HEADER 'NCTY'
 #define k_UNIT_TYPES_HEADER 'UTYP'
 #define k_UNITS_HEADER 'UNIT'
@@ -76,57 +77,19 @@
 
 namespace
 {
-size_t const    k_MAPFILE_NAME_LEN  = 32;
-size_t const    k_CIVS_BLOCK_LENGTH =
-    k_MAX_PLAYERS * (sizeof(uint32) + k_MAPFILE_NAME_LEN);
+// A single outer chunk separates UTF-8 editor maps from the old
+// untagged stream. Old readers can skip its entire payload.
+const char mapFormat[] = "U8M1";
 
-class MapFileCityData
+bool ReadEnvelope(FILE *file, uint32 &size)
 {
-public:
-    explicit MapFileCityData(Unit city)
-    :
-        m_size              (city.PopCount()),
-        m_improvements      (city.GetImprovements()),
-        m_wonders           (city.GetData()->GetCityData()->GetBuiltWonders()),
-        m_owner             (static_cast<uint8>(city.GetOwner()))
-    {
-		strncpy(m_name, city.GetName(), k_MAPFILE_NAME_LEN);
-	}
-
-	void Serialize(CivArchive &archive)
-	{
-		uint32 len;
-
-		if (archive.IsStoring())
-		{
-			archive << m_size;
-			archive << m_improvements;
-			archive << m_wonders;
-			archive << m_owner;
-
-			len = static_cast<uint32>(strlen(m_name) + 1);
-			archive << len;
-			archive.Store((uint8*)m_name, len * sizeof(MBCHAR));
-		}
-		else
-		{
-			archive >> m_size;
-			archive >> m_improvements;
-			archive >> m_wonders;
-			archive >> m_owner;
-
-			archive >> len;
-			archive.Load((uint8*)m_name, len * sizeof(MBCHAR));
-		}
-	}
-
-private:
-	sint32  m_size;
-	uint64  m_improvements;
-	uint64  m_wonders;
-	uint8   m_owner;
-	MBCHAR  m_name[k_MAX_NAME_LEN];
-};
+	char tag[4];
+	if (!file || fread(tag, 1, 4, file) != 4 || memcmp(tag, mapFormat, 4) ||
+	    fread(&size, sizeof(size), 1, file) != 1 || size < 8 || size > 0x7ffffff7u)
+		return false;
+	return fseek(file, 0, SEEK_END) == 0 && ftell(file) == static_cast<long>(size) + 8 &&
+	       fseek(file, 8, SEEK_SET) == 0;
+}
 
 } // namespace
 
@@ -162,28 +125,62 @@ MapFile::~MapFile()
 
 bool MapFile::Load(const MBCHAR *filename)
 {
-	FILE *infile = fopen(filename, "rb");
-	if(!infile)
-		return false;
-
-	bool res = LoadMap(infile);
-
+	if (!filename || !*filename) return false;
+	const SavePath path = SavePath::FromUtf8(filename);
+	if (!path.IsRegularFile()) return false;
+	FILE *infile = path.Open();
+	if (!infile) return false;
+	const bool loaded = LoadMap(infile);
 	fclose(infile);
-
-	return res;
+	if (!loaded) MessageBoxDialog::Information("LOAD_FAILED_TO_LOAD_GAME", nullptr);
+	return loaded;
 }
 
-bool MapFile::Save(const MBCHAR *filename)
+bool MapFile::Save(const MBCHAR *filename, const SavePath::Stamp *confirmed)
 {
-	FILE *outfile = fopen(filename, "wb");
-	if(!outfile)
+	if (!filename || !*filename) return false;
+	const SavePath path = SavePath::FromUtf8(filename);
+	SavePath::Stamp target;
+	if (!path.Observe(target) || (confirmed && !path.Matches(*confirmed)) ||
+	    (target.present && !confirmed))
+	{
+		MessageBoxDialog::Information("SAVE_NAME_UNAVAILABLE", nullptr);
 		return false;
+	}
+	if (target.present)
+	{
+		FILE *existing = path.Open();
+		uint32 size;
+		const bool current = ReadEnvelope(existing, size);
+		if (existing) fclose(existing);
+		if (!current)
+		{
+			MessageBoxDialog::Information("SAVE_NAME_UNAVAILABLE", nullptr);
+			return false;
+		}
+	}
 
-	bool res = SaveMap(outfile);
-
-	fclose(outfile);
-
-	return res;
+	SavePath temporary;
+	FILE *out = path.OpenTemporary(temporary);
+	uint32 bytes = 0;
+	bool ok = out && fwrite(mapFormat, 1, 4, out) == 4 &&
+	          fwrite(&bytes, sizeof(bytes), 1, out) == 1 && SaveMap(out);
+	if (out)
+	{
+		const long end = ftell(out);
+		if (ok && end > 8 && end <= 0x7fffffffL)
+		{
+			bytes = static_cast<uint32>(end - 8);
+			ok = fseek(out, 4, SEEK_SET) == 0 && fwrite(&bytes, sizeof(bytes), 1, out) == 1;
+		}
+		else ok = false;
+		ok = !ferror(out) && ok;
+		ok = fclose(out) == 0 && ok;
+		if (ok && path.Matches(target) && temporary.Replace(path)) return true;
+		temporary.Remove();
+	}
+	MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", nullptr);
+	return false;
 }
 
 bool MapFile::SaveMap(FILE *outfile)
@@ -319,8 +316,17 @@ bool MapFile::SaveCities(FILE *outfile)
             {
 				archive << x;
 				archive << y;
-				MapFileCityData cd  = MapFileCityData(cell->GetCity());
-				cd.Serialize(archive);
+				const Unit city = cell->GetCity();
+				const char *name = city.GetName();
+				if (!name || strlen(name) >= k_MAX_NAME_LEN || !Utf8::Valid(name, strlen(name)))
+					return false;
+				const uint32 length = static_cast<uint32>(strlen(name) + 1);
+				archive << static_cast<sint32>(city.PopCount());
+				archive << static_cast<uint64>(city.GetImprovements());
+				archive << static_cast<uint64>(city.CD()->GetBuiltWonders());
+				archive << static_cast<uint8>(city.GetOwner());
+				archive << length;
+				archive.Store((uint8 *)name, length);
 				cityCount++;
 			}
 		}
@@ -632,132 +638,103 @@ bool MapFile::SaveHuts(FILE *outfile)
 
 bool MapFile::SaveCivilizations(FILE *outfile)
 {
-	m_chunk.m_size = k_CIVS_BLOCK_LENGTH;
+	CivArchive archive;
+	archive.SetStore();
+	for (sint32 i = 0; i < k_MAX_PLAYERS; ++i)
+	{
+		const Civilisation *civ = g_player[i] ? g_player[i]->m_civilisation : nullptr;
+		const uint32 index = civ ? civ->GetCivilisation() : 0;
+		const char *leader = civ ? civ->GetData()->LeaderOverride() : "";
+		const size_t length = strlen(leader);
+		if (length >= k_MAX_NAME_LEN || !Utf8::Valid(leader, length)) return false;
+		archive << index;
+		archive << static_cast<uint16>(length);
+		if (length) archive.Store((uint8 *)leader, static_cast<uint32>(length));
+	}
 	m_chunk.m_id = k_CIVS_HEADER;
-
-	uint8 *civs = new uint8[m_chunk.m_size];
-	uint8 *ptr = civs;
-
-	for (int i = 0; i < k_MAX_PLAYERS; i++)
-	{
-		uint32 * longPtr = (uint32 *)ptr;
-
-		if (g_player[i])
-		{
-			*longPtr = g_player[i]->m_civilisation->GetCivilisation();
-		}
-		else
-		{
-
-			*longPtr = 0;
-		}
-		ptr += sizeof(uint32);
-
-		size_t length;
-		if (g_player[i])
-		{
-			MBCHAR const * pName = g_player[i]->GetLeaderName();
-			length = strlen(pName);
-			for (size_t j = 0; j < length; j++)
-			{
-				*ptr++ = pName[j];
-			}
-		}
-		else
-		{
-			length = 0;
-		}
-
-
-		for(uint32 j = 0; j < (k_MAPFILE_NAME_LEN - length); j++)
-		{
-			*ptr++ = (uint8)0;
-		}
-	}
-
-
-	if (!m_chunk.Save(outfile)) {
-		MessageBoxDialog::Information("Error saving civilizations.","ErrSaveCivs");
-		delete [] civs;
-		return false;
-	}
-
-	if (fwrite(civs, 1, k_CIVS_BLOCK_LENGTH, outfile) != k_CIVS_BLOCK_LENGTH)
-	{
-		MessageBoxDialog::Information("Error saving civilizations.","ErrSaveCivs");
-		delete [] civs;
-		return false;
-	}
-
-	delete [] civs;
-	return true;
+	m_chunk.m_size = static_cast<uint32>(archive.StreamLen());
+	return m_chunk.Save(outfile) &&
+	       fwrite(archive.GetStream(), 1, m_chunk.m_size, outfile) == m_chunk.m_size;
 }
-
-
-
-
-
 
 bool MapFile::LoadMap(FILE *infile)
 {
-	while (!feof(infile))
+	uint32 bytes;
+	if (!ReadEnvelope(infile, bytes)) return false;
+	std::vector<uint8> payload(bytes);
+	if (fread(payload.data(), 1, bytes, infile) != bytes) return false;
+
+	// Import edits the current world in place. Check the directory and all
+	// names first, then apply those same bytes in the original chunk order.
+	struct Block { uint32 type; uint8 *data; sint32 size; };
+	std::vector<Block> blocks;
+	std::vector<MapText::City> cities;
+	std::vector<MapText::Civilisation> civs;
+	bool hasCities = false;
+	for (size_t pos = 0; pos < bytes; )
 	{
-		uint32 chunkId;
-		size_t r = fread(&chunkId, 1, sizeof(chunkId), infile);
-		if(r != sizeof(chunkId))
-			return feof(infile) ? true : false;
-
-		sint32 chunkSize;
-		r = fread(&chunkSize, 1, sizeof(chunkSize), infile);
-		if(r != sizeof(chunkSize))
+		if (bytes - pos < 8) return false;
+		uint32 type, length;
+		memcpy(&type, payload.data() + pos, 4);
+		memcpy(&length, payload.data() + pos + 4, 4);
+		pos += 8;
+		if (!length || length > bytes - pos) return false;
+		uint8 *buf = payload.data() + pos;
+		const MapText::Reader input(buf, length);
+		switch (type)
 		{
-			MessageBoxDialog::Information("Error loading map: can't read chunksize.","ErrLoadMapChunk");
-			return false;
-		}
-
-		uint8 * buf = new uint8[chunkSize];
-#define LoadMapStop()	{ delete [] buf; return false; }
-
-		r = fread(buf, 1, chunkSize, infile);
-		if (static_cast<sint32>(r) != chunkSize)
-		{
-
-			if (feof(infile))
-			{
-				MessageBoxDialog::Information("Error loading mapfile. Unexpected end of file found.","ErrLoadMapEOF");
-			}
-			if (ferror(infile))
-			{
-				MessageBoxDialog::Information("Error loading mapfile. File error occurred.","ErrLoadMapFileError");
-			}
-
- 			LoadMapStop();
-		}
-
-		switch(chunkId) {
-			case k_TERRAIN_HEADER:           if(!LoadTerrain(buf, chunkSize)) LoadMapStop(); break;
-			case k_TERRAIN_ENV_HEADER:       if(!LoadTerrainEnv(buf, chunkSize)) LoadMapStop(); break;
-			case k_UNITS_HEADER:             if(!LoadUnits(buf, chunkSize)) LoadMapStop(); break;
-			case k_UNIT_TYPES_HEADER:        if(!LoadUnitTypes(buf, chunkSize)) LoadMapStop(); break;
-			case k_NEW_CITIES_HEADER:        if(!LoadCities(buf, chunkSize)) LoadMapStop(); break;
-			case k_CITIES_HEADER:            if(!LoadOldCities(buf, chunkSize)) LoadMapStop(); break;
-			case k_IMPROVEMENT_TYPES_HEADER: if(!LoadImprovementTypes(buf, chunkSize)) LoadMapStop(); break;
-			case k_IMPROVEMENTS_HEADER:      if(!LoadImprovements(buf, chunkSize)) LoadMapStop(); break;
-			case k_VISION_HEADER:            if(!LoadVision(buf, chunkSize)) LoadMapStop(); break;
-			case k_ADVANCE_TYPES_HEADER:     if(!LoadAdvanceNames(buf, chunkSize)) LoadMapStop(); break;
-			case k_PLAYER_ADVANCES_HEADER:   if(!LoadAdvances(buf, chunkSize)) LoadMapStop(); break;
-
-			case k_HUTS_HEADER:				 if(!LoadHuts(buf, chunkSize)) LoadMapStop(); break;
-			case k_CIVS_HEADER:			     if(!LoadCivilizations(buf, chunkSize)) LoadMapStop(); break;
-			default:
-				Assert("Unknown chunk type" == 0);
+			case k_NEW_CITIES_HEADER:
+				if (hasCities || !MapText::Cities(input, k_MAX_PLAYERS, k_MAX_NAME_LEN, cities)) return false;
+				hasCities = true;
 				break;
+			case k_CIVS_HEADER:
+				if (!civs.empty() || !MapText::Civilisations(input, k_MAX_PLAYERS,
+				    g_theCivilisationDB->NumRecords(), k_MAX_NAME_LEN, civs)) return false;
+				break;
+			case k_UNIT_TYPES_HEADER:
+			case k_IMPROVEMENT_TYPES_HEADER:
+			case k_ADVANCE_TYPES_HEADER:
+				if (!MapText::Identifiers(input, k_MAX_NAME_LEN)) return false;
+				break;
+			case k_TERRAIN_HEADER:
+				if (!blocks.empty()) return false;
+				break;
+			case k_TERRAIN_ENV_HEADER:
+			case k_UNITS_HEADER:
+			case k_IMPROVEMENTS_HEADER:
+			case k_VISION_HEADER:
+			case k_PLAYER_ADVANCES_HEADER:
+			case k_HUTS_HEADER:
+				break;
+			default:
+				return false;
 		}
-
-		delete [] buf;
-#undef LoadMapStop
+		blocks.push_back(Block{type, buf, static_cast<sint32>(length)});
+		pos += length;
 	}
+	if (blocks.empty() || blocks.front().type != k_TERRAIN_HEADER ||
+	    blocks.back().type != k_CIVS_HEADER) return false;
 
+	for (const Block &block : blocks)
+	{
+		uint8 *buf = block.data;
+		const sint32 size = block.size;
+		switch (block.type)
+		{
+			case k_TERRAIN_HEADER: if (!LoadTerrain(buf, size)) return false; break;
+			case k_TERRAIN_ENV_HEADER: if (!LoadTerrainEnv(buf, size)) return false; break;
+			case k_UNITS_HEADER: if (!LoadUnits(buf, size)) return false; break;
+			case k_UNIT_TYPES_HEADER: if (!LoadUnitTypes(buf, size)) return false; break;
+			case k_NEW_CITIES_HEADER: LoadCities(cities); break;
+			case k_IMPROVEMENT_TYPES_HEADER: if (!LoadImprovementTypes(buf, size)) return false; break;
+			case k_IMPROVEMENTS_HEADER: if (!LoadImprovements(buf, size)) return false; break;
+			case k_VISION_HEADER: if (!LoadVision(buf, size)) return false; break;
+			case k_ADVANCE_TYPES_HEADER: if (!LoadAdvanceNames(buf, size)) return false; break;
+			case k_PLAYER_ADVANCES_HEADER: if (!LoadAdvances(buf, size)) return false; break;
+			case k_HUTS_HEADER: if (!LoadHuts(buf, size)) return false; break;
+			case k_CIVS_HEADER: LoadCivilizations(civs); break;
+		}
+	}
 	return true;
 }
 
@@ -928,111 +905,22 @@ bool MapFile::LoadUnitTypes(uint8 *buf, sint32 size)
     return true;
 }
 
-bool MapFile::LoadCities(uint8 *buf, sint32 size)
+void MapFile::LoadCities(const std::vector<MapText::City> &cities)
 {
-	sint32 pos = 0;
-	sint32 numCities;
-	PULLLONG(numCities);
-	sint32 i;
-	for(i = 0; i < numCities; i++) {
-		sint16 x, y;
-		sint32 citySize;
-		uint64 improvements;
-		uint64 wonders;
-		sint32 citytype;
-		uint8 owner;
-
-		PULLSHORT(x);
-		PULLSHORT(y);
-		PULLLONG(citySize);
-		PULLLONG64(improvements);
-		PULLLONG64(wonders);
-		PULLBYTE(owner);
-
-		sint32 len;
-		MBCHAR name[k_MAPFILE_NAME_LEN + 1];
-		PULLLONG(len);
-		for (int j = 0; j < len; j++)
-		{
-			PULLBYTE(name[j]);
-		}
-
-		if(g_theWorld->IsLand(x, y)) {
-			citytype = unitutil_GetLandCity();
-		} else {
-			citytype = unitutil_GetSeaCity();
-		}
-
-		if(!g_player[owner])
-			continue;
-
-		MapPoint pos(x,y);
-		Unit city = g_player[owner]->CreateCity(citytype, pos, CAUSE_NEW_CITY_CHEAT, NULL, -1);
-		city.CD()->ChangePopulation(citySize - city.CD()->PopCount());
-		city.CD()->SetImprovements(improvements);
-		city.CD()->SetWonders(wonders);
-
-		city.CD()->SetName(name);
-
-		g_player[owner]->m_builtWonders |= wonders;
-
+	for (const MapText::City &entry : cities)
+	{
+		Player *owner = g_player[entry.owner];
+		if (!owner) continue;
+		const sint32 type = g_theWorld->IsLand(entry.x, entry.y)
+		                  ? unitutil_GetLandCity() : unitutil_GetSeaCity();
+		MapPoint pos(entry.x, entry.y);
+		Unit city = owner->CreateCity(type, pos, CAUSE_NEW_CITY_CHEAT, NULL, -1);
+		city.CD()->ChangePopulation(entry.population - city.CD()->PopCount());
+		city.CD()->SetImprovements(entry.improvements);
+		city.CD()->SetWonders(entry.wonders);
+		city.CD()->SetName(entry.name.c_str());
+		owner->m_builtWonders |= entry.wonders;
 	}
-
-	return true;
-}
-
-bool MapFile::LoadOldCities(uint8 *buf, sint32 size)
-{
-	sint32 x, y;
-	for(x = 0; x < g_theWorld->GetXWidth(); x++) {
-		for(y = 0; y < g_theWorld->GetYHeight(); y++) {
-			Cell *cell = g_theWorld->GetCell(x, y);
-			cell->SetEnv(cell->GetEnv() & ~(k_MASK_ENV_CITY | k_MASK_ENV_CITY_RADIUS));
-		}
-	}
-
-	sint32 pos = 0;
-	sint32 numCities;
-	PULLLONG(numCities);
-	sint32 i;
-	for(i = 0; i < numCities; i++) {
-		sint16 x, y;
-		sint32 citySize;
-		uint64 improvements;
-		uint64 wonders;
-		sint32 citytype;
-		uint8 owner;
-
-		PULLSHORT(x);
-		PULLSHORT(y);
-		PULLLONG(citySize);
-		PULLLONG64(improvements);
-		PULLLONG64(wonders);
-		PULLBYTE(owner);
-
-		if(g_theWorld->IsLand(x, y)) {
-			citytype = unitutil_GetLandCity();
-		} else {
-			citytype = unitutil_GetSeaCity();
-		}
-
-		if(!g_player[owner])
-			continue;
-
-		MapPoint pos(x,y);
-		Unit city = g_player[owner]->CreateCity(citytype, pos, CAUSE_NEW_CITY_CHEAT, NULL, -1);
-		Assert(city.IsValid());
-		if(city.IsValid()) {
-			city.CD()->ChangePopulation(citySize - city.CD()->PopCount());
-			city.CD()->SetImprovements(improvements);
-			city.CD()->SetWonders(wonders);
-		}
-
-		g_player[owner]->m_builtWonders |= wonders;
-
-	}
-
-	return true;
 }
 
 bool MapFile::LoadImprovements(uint8 *buf, sint32 size)
@@ -1210,51 +1098,15 @@ bool MapFile::LoadHuts(uint8 *buf, sint32 size)
 	return true;
 }
 
-bool MapFile::LoadCivilizations(uint8 *buf, sint32 size)
+void MapFile::LoadCivilizations(const std::vector<MapText::Civilisation> &civs)
 {
-	sint32 pos = 0;
-	uint32 currNation;
-
-	if (size != k_CIVS_BLOCK_LENGTH)
+	for (sint32 i = 0; i < k_MAX_PLAYERS; ++i)
 	{
-
-		MessageBoxDialog::Information("Error loading civilizations.","ErrLoadCivs");
-		return false;
+		if (!g_player[i]) continue;
+		Civilisation *civ = g_player[i]->m_civilisation;
+		civ->ResetCiv(civs[i].record, civ->GetGender());
+		civ->AccessData()->SetLeaderName(civs[i].leader.c_str());
+		if (i == g_theProfileDB->GetPlayerIndex())
+			g_theProfileDB->SetLeaderName(civ->GetLeaderName());
 	}
-
-	for (int i = 0; i < k_MAX_PLAYERS; i++)
-	{
-
-		PULLLONG(currNation);
-		if (g_player[i])
-		{
-			g_player[i]->m_civilisation->ResetCiv(currNation, g_player[i]->m_civilisation->GetGender());
-			MBCHAR name[k_MAPFILE_NAME_LEN];
-			for (size_t j = 0; j < k_MAPFILE_NAME_LEN; j++)
-			{
-				PULLBYTE(name[j]);
-			}
-
-
-			if (name[0])
-			{
-				g_player[i]->m_civilisation->AccessData()->SetLeaderName(name);
-
-				if(i == g_theProfileDB->GetPlayerIndex()) {
-					g_theProfileDB->SetLeaderName(name);
-				}
-			}
-
-		}
-		else
-		{
-			for (size_t j = 0; j < k_MAPFILE_NAME_LEN + 4; j++)
-			{
-				uint8 foo; // Needed for format compatibilty
-				PULLBYTE(foo);
-			}
-		}
-	}
-
-	return true;
 }
