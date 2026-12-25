@@ -22,6 +22,14 @@ libgsfileio_la_SOURCES = \
 	../../libs/utf8proc/utf8proc.c \
 	Graphemes.cpp \
 	Utf8.cpp \
+	ArchiveRecord.h \
+	ArchiveText.h \
+	AssetPath.h \
+	ScenarioCalendar.h \
+	ScenarioCatalog.h \
+	ScenarioDisplay.h \
+	TextFormat.h \
+	TextResource.h \
 	SavePath.h \
 	QueueFile.h \
 	Graphemes.h \
