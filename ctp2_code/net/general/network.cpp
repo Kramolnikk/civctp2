@@ -3610,7 +3610,7 @@ void Network::SetReadyToStart(BOOL ready)
 	}
 }
 
-void Network::SendJoinedMessage(MBCHAR *name, sint32 player)
+void Network::SendJoinedMessage(const MBCHAR *name, sint32 player)
 {
 	if(g_slicEngine && player != m_playerIndex && name) {
 		SlicObject *so = new SlicObject("351NetworkPlayerJoined");
@@ -3665,7 +3665,7 @@ void Network::SendLeftMessage(const MBCHAR *name, sint32 player)
 	}
 }
 
-void Network::SendNewHostMessage(MBCHAR *name, sint32 player)
+void Network::SendNewHostMessage(const MBCHAR *name, sint32 player)
 {
 	if(g_slicEngine) {
 		SlicObject *so;

@@ -37,7 +37,7 @@
 #include "c3.h"
 #include "NetText.h"
 #include "StrDB.h"
-#include "c3errors.h"
+#include "net_crc.h"
 
 #include "network.h"
 #include "net_city.h"
@@ -280,7 +280,7 @@ void NetCityName::Packetize(uint8* buf, uint16 &size)
 
 void NetCityName::Unpacketize(uint16 id, uint8* buf, uint16 size)
 {
-	sint32 pos = 0;
+	uint16 pos = 0;
 	uint16 packid;
 	// Packet ID, city ID and two counted strings.
 	if (size < 10) return;
@@ -288,21 +288,10 @@ void NetCityName::Unpacketize(uint16 id, uint8* buf, uint16 size)
 	if (packid != k_PACKET_CITY_NAME_ID) return;
 	Unit home_city;
 	PULLLONGTYPE(home_city, Unit);
-	uint16 keyLength;
-	PULLSHORT(keyLength);
-	if (keyLength > size - pos - 2) return;
 	StringId source;
-	if (!g_theStringDB->ResolveReference(reinterpret_cast<const char *>(buf + pos), keyLength, source))
-	{
-		c3errors_ErrorDialog("Network", "The peer uses a city name key missing from this translation or mod.");
-		return;
-	}
-	pos += keyLength;
-	uint16 length;
-	PULLSHORT(length);
-	if (!NetText::ValidTail(buf, size, pos, length, k_MAX_NAME_LEN)) return;
-	const std::string name(reinterpret_cast<const char *>(buf + pos), length);
-	pos += length;
+	std::string name;
+	if (!NetCRC::ReadStringKey(buf, size, pos, source) ||
+	    !NetText::Read(buf, size, pos, k_MAX_NAME_LEN, name) || pos != size) return;
 	if(g_theUnitPool->IsValid(home_city))
 	{
 		if(!home_city->GetCityData())

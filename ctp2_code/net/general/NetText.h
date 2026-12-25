@@ -7,7 +7,23 @@
 
 namespace NetText
 {
-	// Both chat and city-name packets end in a counted UTF-8 string.
+	// PUSHSTRING writes a little-endian uint16 byte count and no NUL.
+	// Advance only on success, including for a valid empty field.
+	inline bool Read(const unsigned char *packet, uint16_t size, uint16_t &pos,
+	                 size_t capacity, std::string &text)
+	{
+		if (!packet || size - pos < 2) return false;
+		const size_t bytes = packet[pos] + 256u * packet[pos + 1];
+		const size_t start = pos + 2;
+		if (bytes >= capacity || bytes > size - start) return false;
+		const char *data = reinterpret_cast<const char *>(packet + start);
+		if (!Utf8::Valid(data, bytes)) return false;
+		text.assign(data, bytes);
+		pos = static_cast<uint16_t>(start + bytes);
+		return true;
+	}
+
+	// Other packets have a byte count in their fixed header.
 	// The NUL belongs to the receiver's storage, never to the wire.
 	inline bool ValidTail(const unsigned char *packet, size_t size, size_t offset,
 	                      size_t bytes, size_t capacity)

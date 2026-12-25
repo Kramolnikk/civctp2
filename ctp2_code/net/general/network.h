@@ -421,10 +421,10 @@ public:
 
 	BOOL TeamsEnabled() { return m_teamsEnabled; }
 
-	void SendJoinedMessage(MBCHAR *name, sint32 player);
+	void SendJoinedMessage(const MBCHAR *name, sint32 player);
 	void SendWrongPlayerJoinedMessage(MBCHAR *name, sint32 player);
 	void SendLeftMessage(const MBCHAR *name, sint32 player);
-	void SendNewHostMessage(MBCHAR *name, sint32 player);
+	void SendNewHostMessage(const MBCHAR *name, sint32 player);
 
 	void ProcessNewPlayer(uint16 id);
 

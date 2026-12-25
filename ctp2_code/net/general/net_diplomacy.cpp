@@ -25,6 +25,7 @@
 #include "c3.h"
 #include "net_diplomacy.h"
 #include "diplomacyarchive.h"
+#include "net_crc.h"
 
 #include "network.h"
 #include "net_packet.h"
@@ -60,21 +61,7 @@ namespace
 		bool valid = true;
 		DiplomacyArchive::Keys(record, [&](StringId &id)
 		{
-			if (!valid || size - pos < 2)
-			{
-				valid = false;
-				return;
-			}
-			uint16 length;
-			PULLSHORT(length);
-			if (length > size - pos)
-			{
-				valid = false;
-				return;
-			}
-			const char *key = reinterpret_cast<const char *>(buf + pos);
-			valid = g_theStringDB->ResolveReference(key, length, id);
-			pos += length;
+			if (valid) valid = NetCRC::ReadStringKey(buf, size, pos, id);
 		});
 		return valid;
 	}
@@ -362,7 +349,6 @@ void NetDipResponse::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 
 namespace
 {
-	// Header (4), records (98 each), end marker (1), optional trailer (9).
 	// A developed game can have more agreements than one send buffer can hold.
 	// Budget each part in bytes, including the header, end marker and
 	// trailer. Splitting a snapshot never reorders or applies its entries.

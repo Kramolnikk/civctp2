@@ -72,7 +72,7 @@ void NetCivilization::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 {
 	// Instance ID, owner, gender, record, optional player name and city counters.
 	if (size < 14 || !g_player || !g_theCivilisationDB || !g_theCivilisationPool) return;
-	sint32 pos = 0;
+	uint16 pos = 0;
 	uint16 packid;
 	PULLID(packid);
 	if (packid != k_PACKET_CIVILIZATION_ID) return;
@@ -81,14 +81,11 @@ void NetCivilization::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	uint8 owner, gender;
 	PULLBYTE(owner);
 	PULLBYTE(gender);
-	uint16 civ, length;
+	uint16 civ;
 	PULLSHORT(civ);
-	PULLSHORT(length);
+	std::string leader;
 	if (owner >= k_MAX_PLAYERS || !g_player[owner] || civ >= g_theCivilisationDB->NumRecords() ||
-	    length >= k_MAX_NAME_LEN || length > size - pos - 2) return;
-	const std::string leader(reinterpret_cast<const char *>(buf + pos), length);
-	if (!Utf8::Valid(leader)) return;
-	pos += length;
+	    !NetText::Read(buf, size, pos, k_MAX_NAME_LEN, leader) || size - pos < 2) return;
 	uint16 count;
 	PULLSHORT(count);
 	if (count > k_MAX_CityName || count != size - pos ||
