@@ -41,7 +41,6 @@
 
 #include "c3_button.h"
 #include "aui_stringtable.h"
-#include "TextFit.h"
 #include "ns_gplayer.h"
 #include "ns_aiplayer.h"
 
@@ -721,7 +720,7 @@ void ns_GPlayerListBox::UpdateHPlayerItem(
 	item->GetLaunchedItem()->
 		SetImage( player->IsReadyToLaunch() ? g_netshell->GetTrueBmp() : 0 );
 
-	ui_TruncateString(item->GetNameItem(), player->GetName());
+	item->GetNameItem()->SetFittedText(player->GetName());
 
 	MBCHAR ping[ 10 ];
 	sprintf( ping, "%d", player->GetLatency() );
@@ -768,7 +767,7 @@ AUI_ERRCODE ns_ListBox<NETFunc::Player, ns_Player>::StoreAppropriateData(
 		case ns_Accessor<NETFunc::Player>::STRING:
 			{
 				item->SetTextBold(netShellObject->IsMine());
-				return ui_TruncateString(item, *reinterpret_cast<MBCHAR const **>(dataPtr));
+				return item->SetFittedText(*reinterpret_cast<MBCHAR const **>(dataPtr));
 			}
 
 		case ns_Accessor<NETFunc::Player>::INT:
@@ -960,7 +959,7 @@ void ns_AIPlayerListBox::UpdateHPlayerItem(
 	item->GetLaunchedItem()->
 		SetImage( g_netshell->GetTrueBmp() );
 
-	ui_TruncateString(item->GetNameItem(), player->GetName());
+	item->GetNameItem()->SetFittedText(player->GetName());
 
 	static ns_String aiString( "strings.ai" );
 	item->GetPingItem()->

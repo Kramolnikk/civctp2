@@ -6,8 +6,6 @@
 extern void BlockPush(MBCHAR *path, const MBCHAR *addition) ;
 extern void BlockPop(MBCHAR *path) ;
 
-#include "TextFit.h"
-
 const MBCHAR *uiutils_ChooseLdl(const MBCHAR *firstChoice, const MBCHAR *fallback);
 
 

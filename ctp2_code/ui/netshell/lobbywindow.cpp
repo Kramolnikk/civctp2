@@ -31,7 +31,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "lobbywindow.h"
 
 #include "aui_ldl.h"
@@ -504,7 +503,7 @@ AUI_ERRCODE LobbyWindow::Idle( void )
 
 			aui_Control *item = m_controls[ CONTROL_CURRENTSERVERTEXTFIELD ];
 
-			ui_TruncateString(item, NETFunc::s_servername);
+			item->SetFittedText(NETFunc::s_servername);
 
 			m_controls[ CONTROL_CURRENTSERVERSTATICTEXT ]->Show();
 			m_controls[ CONTROL_CURRENTSERVERTEXTFIELD ]->Show();

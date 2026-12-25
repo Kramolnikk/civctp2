@@ -30,7 +30,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "Utf8.h"
 #include "trademanager.h"
 
@@ -459,7 +458,7 @@ void TradeManager::UpdateCreateList(const PLAYER_INDEX & player_id)
 
 						if (ctp2_Static * origin = (ctp2_Static *)item->GetChildByIndex(k_CITY_COL_INDEX))
 						{
-							ui_TruncateString(origin, city.GetName());
+							origin->SetFittedText(city.GetName());
 						}
 
 						if (ctp2_Static * icon = (ctp2_Static *)item->GetChildByIndex(k_GOODICON_COL_INDEX))
@@ -483,7 +482,7 @@ void TradeManager::UpdateCreateList(const PLAYER_INDEX & player_id)
 
 						if (ctp2_Static * dest = (ctp2_Static *)item->GetChildByIndex(k_TOCITY_COL_INDEX))
 						{
-							ui_TruncateString(dest, maxCity[i].GetName());
+							dest->SetFittedText(maxCity[i].GetName());
 						}
 
 						MBCHAR buf[20];
@@ -788,7 +787,7 @@ void TradeManager::UpdateSummaryList(ctp2_ListBox *summaryList, bool source)
 		
 			if (ctp2_Static * origin = (ctp2_Static *)item->GetChildByIndex(k_CITY_COL_SUM_INDEX))
 			{
-				ui_TruncateString(origin, route.GetSource().GetName());
+				origin->SetFittedText(route.GetSource().GetName());
 			}
 		
 			ROUTE_TYPE rtype;
@@ -825,7 +824,7 @@ void TradeManager::UpdateSummaryList(ctp2_ListBox *summaryList, bool source)
 		
 			if (ctp2_Static * dest = (ctp2_Static *)item->GetChildByIndex(k_TOCITY_COL_SUM_INDEX))
 			{
-				ui_TruncateString(dest, route.GetDestination().GetName());
+				dest->SetFittedText(route.GetDestination().GetName());
 			}
 		
 			if (ctp2_Static * piracy = (ctp2_Static *)item->GetChildByIndex(k_PIRACY_COL_SUM_INDEX))

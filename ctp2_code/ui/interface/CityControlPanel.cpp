@@ -43,7 +43,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "CityControlPanel.h"
 
 #include <strstream>
@@ -490,7 +489,7 @@ void CityControlPanel::UpdateBuildItem()
 		return;
 	}
 
-	ui_TruncateString(m_buildItemLabel, GetBuildName(head));
+	m_buildItemLabel->SetFittedText(GetBuildName(head));
 
 	const MBCHAR *buildIconName = GetBuildIcon(head);
 	if (buildIconName && strcmp(buildIconName, "NULL"))
@@ -676,7 +675,7 @@ void CityControlPanel::UpdateCityList()
 		// Set the cityname as text
 		ctp2_Static *label = static_cast<ctp2_Static*>(
 			listItem->GetChildByIndex(0));
-		ui_TruncateString(label, player->GetCityFromIndex(cityIndex).GetName());
+		label->SetFittedText(player->GetCityFromIndex(cityIndex).GetName());
 
 		// Fill userdata of the dropdown list with the city ID
 		listItem->SetUserData(player->GetCityFromIndex(cityIndex).m_id);

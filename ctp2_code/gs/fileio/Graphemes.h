@@ -16,6 +16,8 @@ namespace Utf8
 		explicit Graphemes(const char *text);
 		explicit Graphemes(const std::wstring &text);
 
+		size_t Count() const { return m_stops.size() - 1; }
+		size_t Offset(size_t index) const { return m_stops.at(index).offset; }
 		size_t Floor(size_t offset) const;
 		size_t Ceil(size_t offset) const;
 		bool IsWord(size_t offset) const;

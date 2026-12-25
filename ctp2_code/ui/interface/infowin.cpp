@@ -30,7 +30,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "infowin.h"
 
 #include "aui.h"
@@ -1513,10 +1512,10 @@ void InfoBigListItem::Update(void)
 
 	CityData *cd = m_city.GetData()->GetCityData();
 	subItem = (c3_Static *)GetChildByIndex(0);
-	ui_TruncateString(subItem, cd->GetName());
+	subItem->SetFittedText(cd->GetName());
 
 	subItem = (c3_Static *)GetChildByIndex(1);
-	ui_TruncateString(subItem, g_player[cd->GetOwner()]->GetSingularCivName());
+	subItem->SetFittedText(g_player[cd->GetOwner()]->GetSingularCivName());
 
 	subItem = (c3_Static *)GetChildByIndex(2);
 	sprintf(strbuf,"%d",cd->PopCount());
@@ -1624,14 +1623,14 @@ void InfoWonderListItem::Update(void)
 	c3_Static *subItem;
 
 	subItem = (c3_Static *)GetChildByIndex(0);
-	ui_TruncateString(subItem, g_theStringDB->GetNameStr(g_theWonderDB->Get(m_index)->m_name));
+	subItem->SetFittedText(g_theStringDB->GetNameStr(g_theWonderDB->Get(m_index)->m_name));
 
 	subItem = (c3_Static *)GetChildByIndex(1);
-	ui_TruncateString(subItem, g_player[m_player]->GetSingularCivName());
+	subItem->SetFittedText(g_player[m_player]->GetSingularCivName());
 
 	subItem = (c3_Static *)GetChildByIndex(2);
 	Unit city;
-	ui_TruncateString(subItem, g_theWonderTracker->GetCityWithWonder(m_index, city)
+	subItem->SetFittedText(g_theWonderTracker->GetCityWithWonder(m_index, city)
 	                         ? city.GetData()->GetCityData()->GetName() : "NULL");
 }
 
@@ -1721,7 +1720,7 @@ void InfoScoreListItem::Update(void)
 	Score *score = pl->m_score;
 
 	subItem = (c3_Static *)GetChildByIndex(0);
-	ui_TruncateString(subItem, score->GetScoreString((SCORE_CATEGORY)m_index));
+	subItem->SetFittedText(score->GetScoreString((SCORE_CATEGORY)m_index));
 
 	m_value = score->GetPartialScore((SCORE_CATEGORY)m_index);
 
@@ -1834,7 +1833,7 @@ void InfoPlayerListItem::Update(void)
 
 	subItem = (c3_Static *)GetChildByIndex(0);
 
-	ui_TruncateString(subItem, m_name.c_str());
+	subItem->SetFittedText(m_name.c_str());
 	subItem->SetTextColor(g_colorSet->GetColorRef((COLOR)m_index));
 }
 

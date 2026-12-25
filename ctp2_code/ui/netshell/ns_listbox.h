@@ -37,7 +37,6 @@
 #include "aui_ranger.h"
 #include "aui_uniqueid.h"
 #include "aui_ldl.h"
-#include "TextFit.h"
 #include "ns_item.h"
 #include "ns_header.h"
 #include "ns_headerswitch.h"
@@ -413,7 +412,7 @@ AUI_ERRCODE ns_ListBox<T,NetShellT>::StoreAppropriateData(
 		case ns_Accessor<T>::STRING:
 			{
 				item->SetTextBold(netShellObject->IsMine());
-				return ui_TruncateString(item, *reinterpret_cast<MBCHAR const **>(dataPtr));
+				return item->SetFittedText(*reinterpret_cast<MBCHAR const **>(dataPtr));
 			}
 
 		case ns_Accessor<T>::INT:

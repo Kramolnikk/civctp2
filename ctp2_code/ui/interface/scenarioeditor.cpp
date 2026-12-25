@@ -61,7 +61,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "c3ui.h"
 #include "scenarioeditor.h"
 #include "aui_ldl.h"
@@ -1601,7 +1600,7 @@ bool ScenarioEditor::UpdateAddList(SCEN_ADD addtype)
 			}
 			if(haveCity) {
 				ctp2_Static *tb = (ctp2_Static *)aui_Ldl::GetObject(s_scenarioAddStuffBlock, "AddStuffTitle");
-				ui_TruncateString(tb, city.CD()->GetName());
+				tb->SetFittedText(city.CD()->GetName());
 			}
 			break;
 		case SCEN_ADD_WONDERS:
@@ -1624,7 +1623,7 @@ bool ScenarioEditor::UpdateAddList(SCEN_ADD addtype)
 			}
 			if(haveCity) {
 				ctp2_Static *tb = (ctp2_Static *)aui_Ldl::GetObject(s_scenarioAddStuffBlock, "AddStuffTitle");
-				ui_TruncateString(tb, city.CD()->GetName());
+				tb->SetFittedText(city.CD()->GetName());
 			}
 			break;
 		case SCEN_ADD_ADVANCES:
@@ -1647,7 +1646,7 @@ bool ScenarioEditor::UpdateAddList(SCEN_ADD addtype)
 			Player *p = g_player[g_selected_item->GetVisiblePlayer()];
 			if(p) {
 				ctp2_Static *tb = (ctp2_Static *)aui_Ldl::GetObject(s_scenarioAddStuffBlock, "AddStuffTitle");
-				ui_TruncateString(tb, p->m_civilisation->GetLeaderName());
+				tb->SetFittedText(p->m_civilisation->GetLeaderName());
 			}
 			break;
 	}

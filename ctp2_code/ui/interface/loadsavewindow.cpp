@@ -37,7 +37,6 @@
 
 #include "c3.h"
 #include "loadsavewindow.h"
-#include "TextFit.h"
 
 #include "aui.h"
 #include "aui_ldl.h"
@@ -739,13 +738,13 @@ void LoadSaveWindow::SetSaveName(const MBCHAR *name)
 void LoadSaveWindow::SetLeaderName(const MBCHAR *name)
 {
 	if (!m_playerText) return;
-	ui_TruncateString(m_playerText, name);
+	m_playerText->SetFittedText(name);
 }
 
 void LoadSaveWindow::SetCivName(const MBCHAR *name)
 {
 	if (!m_civText) return;
-	ui_TruncateString(m_civText, name);
+	m_civText->SetFittedText(name);
 }
 
 void LoadSaveWindow::SetNote( const MBCHAR *note)
@@ -953,7 +952,7 @@ LSCivsListItem::LSCivsListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, cons
 	m_myItem = spNew_c3_Static(retval, ldlBlock, "CivText");
 	if(m_myItem) {
 
-		ui_TruncateString(m_myItem, name);
+		m_myItem->SetFittedText(name);
 		AddChild(m_myItem);
 	}
 }
@@ -988,7 +987,7 @@ LSGamesListItem::LSGamesListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, Ga
 		m_itemText->Resize(Width()-m_itemIcon->Width()-5, Height());
 		m_itemText->Move(m_itemIcon->Width()+5, m_itemText->Y());
 
-		ui_TruncateString(m_itemText, info->name);
+		m_itemText->SetFittedText(info->name, TextFit::Middle);
 
 		m_itemIcon->AddChild(m_itemText);
 	}
@@ -1028,7 +1027,7 @@ LSSavesListItem::LSSavesListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, Sa
 		m_itemText->Resize(Width()-m_itemIcon->Width()-5, Height());
 		m_itemText->Move(m_itemIcon->Width()+5, m_itemText->Y());
 
-		ui_TruncateString(m_itemText, info->fileName);
+		m_itemText->SetFittedText(info->fileName, TextFit::Middle);
 
 		if (SavePath::MatchesSlot(info->fileName, SavePath::Slot::Auto) ||
 		    SavePath::MatchesSlot(info->fileName, SavePath::Slot::Previous))

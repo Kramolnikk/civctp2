@@ -47,7 +47,6 @@
 
 #include "c3.h"
 #include "Utf8.h"
-#include "TextFit.h"
 #include "TextFormat.h"
 #include "EditQueue.h"
 
@@ -877,7 +876,7 @@ void EditQueue::UpdateFileLists()
 		if (!label) {
 			break;
 		}
-		ui_TruncateString(label, name.c_str());
+		label->SetFittedText(name.c_str());
 		item->SetUserData(&file);
 		m_queueFileList->AddItem(item);
 	}
@@ -931,7 +930,7 @@ void EditQueue::UpdateQueueList()
 				{
 					ctp2_Static * label = (ctp2_Static *)box->GetChildByIndex(0);
 					EditItemInfo * itemInfo = walk.GetObj();
-					ui_TruncateString(label, itemInfo->GetName());
+					label->SetFittedText(itemInfo->GetName());
 
 					ctp2_Static *time = (ctp2_Static *)box->GetChildByIndex(1);
 					time->SetText("");
@@ -969,7 +968,7 @@ void EditQueue::UpdateCityLists()
 			}
 
 			ctp2_Static * label = (ctp2_Static *)item->GetChildByIndex(0);
-			ui_TruncateString(label, player->m_all_cities->Access(cityIndex).GetName());
+			label->SetFittedText(player->m_all_cities->Access(cityIndex).GetName());
 			item->SetUserData(player->m_all_cities->Access(cityIndex).m_id);
 			m_cityDropDown->AddItem(item);
 
@@ -999,7 +998,7 @@ void EditQueue::UpdateCityLists()
 			}
 
 			ctp2_Static * label = (ctp2_Static *)item->GetChildByIndex(0);
-			ui_TruncateString(label, cityWalk.GetObj()->m_city.GetCityData()->GetName());
+			label->SetFittedText(cityWalk.GetObj()->m_city.GetCityData()->GetName());
 			item->SetUserData(cityWalk.GetObj()->m_city.m_id);
 
 			m_multiCityList->AddItem(item);
@@ -2360,12 +2359,12 @@ void EditQueue::DisplayQueueContents()
 		}
 
 		EditItemInfo *editItemInfo = new EditItemInfo(entry.category, entry.type);
-		ui_TruncateString(label, editItemInfo->GetName());
+		label->SetFittedText(editItemInfo->GetName());
 		item->SetUserData(editItemInfo);
 		m_queueContents->AddItem(item);
 	}
 
-	ui_TruncateString(m_queueName, m_queueTarget.DisplayName().c_str());
+	m_queueName->SetFittedText(m_queueTarget.DisplayName().c_str(), TextFit::Middle);
 }
 
 void EditQueue::DeleteCallback(aui_Control * control, uint32 action, uint32 data, Cookie cookie)

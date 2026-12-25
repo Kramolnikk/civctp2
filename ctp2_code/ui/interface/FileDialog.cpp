@@ -10,7 +10,6 @@
 #include "ctp2_textfield.h"
 #include "MessageBoxDialog.h"
 #include "StrDB.h"
-#include "TextFit.h"
 
 static const MBCHAR *s_block = "GenericFileDialog";
 extern C3UI *g_c3ui;
@@ -103,7 +102,7 @@ void FileDialog::AddFile(const MBCHAR *path, Cookie cookie)
 	Assert(box);
 	if(!box) return;
 
-	ui_TruncateString(box, path);
+	box->SetFittedText(path, TextFit::Middle);
 
 	// That may be supossed to be unit32 or sint32 or indeed void*
 	// Actually only call from FileDialog::Fill(), with NULL as argument

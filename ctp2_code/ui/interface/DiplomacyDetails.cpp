@@ -32,7 +32,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "DiplomacyDetails.h"
 
 #include "aui_ldl.h"
@@ -401,7 +400,7 @@ AUI_ERRCODE DiplomacyDetails::Display(Unit *cfdshk)
 						ctp2_Static * child = (ctp2_Static *) item->GetChildByIndex(0);
 						if (child)
 						{
-							ui_TruncateString(child, g_player[detailPlayer]->m_all_cities->Get(a)->GetCityData()->GetName());
+							child->SetFittedText(g_player[detailPlayer]->m_all_cities->Get(a)->GetCityData()->GetName());
 						}
 
 						sm_list->AddItem(item);
@@ -557,7 +556,7 @@ AUI_ERRCODE DiplomacyDetails::Display(Unit *cfdshk)
 						ctp2_Static * child = (ctp2_Static *) item->GetChildByIndex(0);
 						if (child)
 						{
-							ui_TruncateString(child, city->GetCityData()->GetName());
+							child->SetFittedText(city->GetCityData()->GetName());
 						}
 
 						sm_list->AddItem(item);

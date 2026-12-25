@@ -9,7 +9,6 @@
 #include "patternbase.h"
 
 #include "c3_listitem.h"
-#include "TextFit.h"
 #include "c3_static.h"
 
 c3_ListItem::c3_ListItem(AUI_ERRCODE *retval, MBCHAR const * ldlBlock)
@@ -69,7 +68,7 @@ void SingleListItem::Update(void)
 {
 	c3_Static * subItem = (c3_Static *)GetChildByIndex(0);
 
-	ui_TruncateString(subItem, m_name.c_str());
+	subItem->SetFittedText(m_name.c_str());
 }
 
 sint32 SingleListItem::Compare(c3_ListItem *item2, uint32 column)

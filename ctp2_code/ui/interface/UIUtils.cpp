@@ -46,13 +46,6 @@ void BlockPop(MBCHAR *path)
 	*p = '\0';
 }
 
-AUI_ERRCODE ui_TruncateString( aui_Control *control, const MBCHAR *str )
-{
-	control->TextFlags() &= ~k_AUI_BITMAPFONT_DRAWFLAG_WORDWRAP;
-	control->TextFlags() |= k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS;
-	return control->SetText(str);
-}
-
 const MBCHAR *uiutils_ChooseLdl(const MBCHAR *firstChoice, const MBCHAR *fallback)
 {
 	if (aui_Ldl::IsValid(firstChoice))

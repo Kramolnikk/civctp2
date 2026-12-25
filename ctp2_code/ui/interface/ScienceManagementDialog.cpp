@@ -32,7 +32,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "ScienceManagementDialog.h"
 
 #include "AdvanceRecord.h"
@@ -426,7 +425,7 @@ void ScienceManagementDialog::UpdateScience()
 		return;
 	}
 
-	ui_TruncateString(m_scienceLabel, currentAdvanceRecord->GetNameText());
+	m_scienceLabel->SetFittedText(currentAdvanceRecord->GetNameText());
 
 	const MBCHAR *scienceIconName =
 		currentAdvanceRecord->GetIcon()->GetIcon();

@@ -3,9 +3,11 @@
 // gs/fileio/Utf8.cpp and gs/fileio/Graphemes.cpp in C++11.
 // Use -DUTF8PROC_STATIC for C, and /utf-8 for MSVC.
 #include "../ctp2_code/ui/interface/String_Search.h"
+#include "../ctp2_code/ui/aui_common/TextFit.h"
 #include "../ctp2_code/gs/fileio/Graphemes.h"
 #include "../ctp2_code/ui/netshell/LobbyText.h"
 #include <cassert>
+#include <cstring>
 #include <cstdio>
 
 int main()
@@ -26,6 +28,31 @@ int main()
 	assert(!String_Search("a").Search("a\xd9"));
 	assert(!String_Search(std::string(200, 'a')).Search(std::string(199, 'a').c_str()));
 	std::puts("Unicode search passed");
+
+	// Unit-width graphemes allow exact checks without a platform font.
+	std::string storage;
+	const auto fit = [&storage](const char *source, size_t count, TextFit::Position position)
+	{
+		return std::string(TextFit::Label(source, position, storage, [count](const char *value)
+		{
+			return Utf8::Graphemes(value).Count() <= count;
+		}));
+	};
+	const char *file = u8"e\u0301月11111🇵🇱👩‍🚀";
+	assert(fit(file, 9, TextFit::Middle) == file);
+	assert(fit(file, 7, TextFit::Middle) == u8"e\u0301月...🇵🇱👩‍🚀");
+	assert(fit(file, 6, TextFit::Middle) == u8"e\u0301...🇵🇱👩‍🚀");
+	assert(fit(file, 6, TextFit::End) == u8"e\u0301月1...");
+	assert(fit(file, 4, TextFit::Middle) == u8"...👩‍🚀");
+	assert(fit(file, 3, TextFit::End) == "...");
+	assert(fit(file, 2, TextFit::Middle).empty());
+	assert(fit("", 0, TextFit::End).empty());
+	assert(fit("a", 0, TextFit::Middle).empty());
+	assert(fit("a", 1, TextFit::Middle) == "a");
+	assert(fit(u8"Κиїв Łódź Δ 水", 8, TextFit::Middle) != fit(u8"Κиїв Łódź Δ 風", 8, TextFit::Middle));
+	const char *mixed = u8"Łódź風中";
+	auto bytes = [](const char *value) { return std::strlen(value) <= 9; };
+	assert(std::string(TextFit::Label(mixed, TextFit::Middle, storage, bytes)) == u8"Ł...中");
 
 	const Utf8::Graphemes empty("");
 	assert(empty.Left(0) == 0 && empty.Right(0) == 0 && empty.Floor(10) == 0);

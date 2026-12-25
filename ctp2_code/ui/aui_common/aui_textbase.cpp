@@ -300,6 +300,15 @@ AUI_ERRCODE aui_TextBase::SetText(
 
 	return AUI_ERRCODE_OK;
 }
+
+AUI_ERRCODE aui_TextBase::SetFittedText(const MBCHAR *text, TextFit::Position position)
+{
+	m_textflags &= ~k_AUI_BITMAPFONT_DRAWFLAG_WORDWRAP;
+	m_textflags |= k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS;
+	m_ellipsis = position;
+	return SetText(text);
+}
+
 AUI_ERRCODE	aui_TextBase::SetText2(const MBCHAR *fmt,...)
 {
 
@@ -403,12 +412,12 @@ AUI_ERRCODE aui_TextBase::DrawThisText(
 	const MBCHAR *label = m_text;
 	std::string fitted;
 	const sint32 width = destRect->right - destRect->left;
-	if ((m_textflags & k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS) &&
-	    m_textfont->GetStringWidth(m_text) > width)
+	if (m_textflags & k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS)
 	{
-		fitted = m_text;
-		m_textfont->TruncateString(&fitted[0], width);
-		label = fitted.c_str();
+		label = TextFit::Label(m_text, m_ellipsis, fitted, [this, width](const char *candidate)
+		{
+			return m_textfont->GetStringWidth(candidate) <= width;
+		});
 	}
 
 	if ( m_textshadow )

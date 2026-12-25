@@ -65,7 +65,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "citywindow.h"
 
 #include "ctp2_Window.h"
@@ -635,7 +634,7 @@ void CityWindow::Update()
 			Assert(item);
 			if(item) {
 				ctp2_Static *label = (ctp2_Static *)item->GetChildByIndex(0);
-				ui_TruncateString(label, cityList->Access(i).GetName());
+				label->SetFittedText(cityList->Access(i).GetName());
 				cityDD->AddItem(item);
 			}
 

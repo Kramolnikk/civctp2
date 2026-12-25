@@ -33,7 +33,6 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include "TextFit.h"
 #include "DomesticControlPanel.h"
 
 #ifndef WIN32
@@ -313,7 +312,7 @@ void DomesticControlPanel::UpdateScience()
 		return;
 	}
 
-	ui_TruncateString(m_scienceLabel, currentAdvanceRecord->GetNameText());
+	m_scienceLabel->SetFittedText(currentAdvanceRecord->GetNameText());
 
 	const MBCHAR *scienceIconName =
 		currentAdvanceRecord->GetIcon()->GetIcon();
