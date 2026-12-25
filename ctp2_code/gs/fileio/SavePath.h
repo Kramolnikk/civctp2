@@ -13,6 +13,7 @@ class SavePath
 public:
 	SavePath() = default;
 	SavePath(const char *systemPath);
+	static SavePath FromUtf8(const std::string &text);
 	// Only generated suggestions escape unsafe bytes. Never rewrite a user's
 	// chosen component or try to reconstruct a native path from a label.
 	static std::string SuggestedName(const char *text);

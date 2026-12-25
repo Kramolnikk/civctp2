@@ -44,6 +44,17 @@ SavePath::SavePath(const char *systemPath)
 {
 }
 
+SavePath SavePath::FromUtf8(const std::string &text)
+{
+	SavePath result;
+#ifdef WIN32
+	Utf8::ToWide(text.data(), text.size(), result.m_path);
+#else
+	if (Utf8::Valid(text)) result.m_path = text;
+#endif
+	return result;
+}
+
 SavePath SavePath::Join(const Native &name) const
 {
 	if (m_path.empty() || name.empty()) return SavePath();

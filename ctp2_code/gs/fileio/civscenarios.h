@@ -74,7 +74,7 @@ public:
 
 	BOOL FindScenario(MBCHAR *scenarioName, ScenarioPack **pack, Scenario **scen);
 
-	BOOL FindScenarioFromSaveFile(MBCHAR *saveFile, ScenarioPack **pack, Scenario **scen);
+	BOOL FindScenarioFromSaveFile(const MBCHAR *saveFile, ScenarioPack **pack, Scenario **scen);
 
 
 	BOOL ScenarioHasSavedGame(Scenario *scen);

@@ -422,9 +422,10 @@ BOOL CivScenarios::FindScenario(MBCHAR *scenarioName, ScenarioPack **pack, Scena
 	return FALSE;
 }
 
-BOOL CivScenarios::FindScenarioFromSaveFile(MBCHAR *saveName, ScenarioPack **pack, Scenario **scen)
+BOOL CivScenarios::FindScenarioFromSaveFile(const MBCHAR *saveName, ScenarioPack **pack, Scenario **scen)
 {
 	MBCHAR path[_MAX_PATH];
+	if (!saveName || !*saveName || strlen(saveName) >= sizeof(path)) return FALSE;
 	strcpy(path, saveName);
 	MBCHAR *lastBackslash = strrchr(path, FILE_SEPC);
 	if(!lastBackslash)
@@ -434,6 +435,7 @@ BOOL CivScenarios::FindScenarioFromSaveFile(MBCHAR *saveName, ScenarioPack **pac
 
 	Scenario tmpscen;
 	tmpscen.m_name[0] = 0;
+	if (strlen(path) + sizeof(k_SCENARIO_INFO_FILENAME) + 1 > sizeof(path)) return FALSE;
 	LoadScenarioData(&tmpscen, path);
 	if(tmpscen.m_name[0] != 0) {
 		return FindScenario(tmpscen.m_name, pack, scen);

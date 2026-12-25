@@ -161,8 +161,14 @@
 #include "workwindow.h"
 #include "World.h"                      // g_theWorld
 
-#if defined(__AUI_USE_SDL__)
 #include "Utf8.h"
+#include "LaunchOptions.h"
+#include "SavePath.h"
+#ifdef WIN32
+#include <shellapi.h>
+#endif
+
+#if defined(__AUI_USE_SDL__)
 #include "aui_control.h"
 #endif
 
@@ -1126,7 +1132,7 @@ int radar_Initialize(void)
 
 int main_RestoreGame(const MBCHAR *filename)
 {
-	return g_civApp->LoadSavedGame(filename);
+	return g_civApp->LoadSavedGame(SavePath::FromUtf8(filename));
 }
 
 int main_Restart()
@@ -1197,7 +1203,7 @@ BOOL g_no_timeslice;
 BOOL g_no_shell;
 BOOL g_no_exit_action;
 BOOL g_cmdline_load;
-char g_cmdline_load_filename[160];
+static SavePath g_cmdline_load_filename;
 sint32 g_cheat_age;
 
 BOOL g_launchScenario = FALSE;
@@ -1221,132 +1227,76 @@ void ParseCommandLine(PSTR szCmdLine)
 		exit(0);
 	}
 #endif // _BFR_
-#else // WIN32
-#define k_MAX_CMD_LINE 2048
-	char szCmdLine[k_MAX_CMD_LINE] = { '\0' };
-	char tmp[k_MAX_CMD_LINE] = { '\0' };
-	for (int i=1; i<argc; i++) {
-		strncpy(tmp, szCmdLine, k_MAX_CMD_LINE-1);
-		snprintf(szCmdLine, k_MAX_CMD_LINE-1, "%s %s", tmp, argv[i]);
-	}
-	szCmdLine[k_MAX_CMD_LINE-1]='\0';
-#endif // WIN32
+#endif
 
-	char * archive_file = strstr(szCmdLine, "-l");
-
-	if (NULL == archive_file)
+	std::vector<std::string> arguments;
+#ifdef WIN32
+	// WinMain's narrow command line has already lost characters outside
+	// the system code page. Read the original UTF-16 arguments.
+	int count = 0;
+	wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
+	if (!args) c3errors_FatalDialog("Startup", "Cannot read command line.");
+	for (int i = 1; i < count; ++i)
 	{
-		g_cmdline_load = FALSE;
+		std::string arg;
+		if (!Utf8::FromWide(args[i], wcslen(args[i]), arg))
+			c3errors_FatalDialog("Startup", "Invalid UTF-16 command line.");
+		arguments.push_back(arg);
 	}
-	else
+	LocalFree(args);
+#else
+	for (int i = 1; i < argc; ++i)
+		arguments.push_back(argv[i]);
+#endif
+
+	LaunchOptions options;
+	if (!options.Parse(arguments))
+		c3errors_FatalDialog("Startup", "Supply a single path after -l or a scenario name after -s.");
+
+	g_cmdline_load = !options.save.empty();
+	if (g_cmdline_load)
 	{
-		g_cmdline_load = TRUE;
-		g_useIntroMovie = FALSE;
-		g_no_shell = TRUE;
-
-		archive_file += 2;
-
-		BOOL gotQuote = FALSE;
-		if(*archive_file == '"')
-		{
-			archive_file++;
-			gotQuote = TRUE;
-		}
-
-		sint32 i;
-
-		// space or end of string mark end of the file name
-		for (i=0; i<160 &&  (0 != *archive_file) &&
-		     (((!gotQuote && ' ' != *archive_file)) ||
-		        (gotQuote && '"' != *archive_file)); i++, archive_file++)
-		{
-			g_cmdline_load_filename[i] = *archive_file;
-		}
-
-		if (160 <= i)
-		{
-			g_cmdline_load = FALSE;
-		}
-		else
-		{
-			g_cmdline_load_filename[i] = 0;
-		}
+#ifdef WIN32
+		g_cmdline_load_filename = SavePath::FromUtf8(options.save);
+#else
+		// POSIX file names are native byte sequences.
+		g_cmdline_load_filename = SavePath(options.save.c_str());
+#endif
 	}
-
-	MBCHAR * scenName = strstr(szCmdLine, "-s");
-
-	if (NULL != scenName)
+	g_launchScenario = !options.scenario.empty();
+	if (g_launchScenario)
 	{
-		scenName += 2;
-
-		sint32		i;
-
-		for (i=0; i<k_SCENARIO_NAME_MAX && *scenName != '\0'; i++, scenName++)
-		{
-			g_scenarioName[i] = *scenName;
-		}
-
-		if (i >= k_SCENARIO_NAME_MAX)
-		{
-			g_launchScenario = FALSE;
-			std::fill(g_scenarioName, g_scenarioName + k_SCENARIO_NAME_MAX,'\0');
-		}
-		else
-		{
-			g_launchScenario = TRUE;
-			g_scenarioName[i] = '\0';
-		}
+		if (!Utf8::Valid(options.scenario) || options.scenario.size() >= k_SCENARIO_NAME_MAX)
+			c3errors_FatalDialog("Startup", "Invalid or overlong UTF-8 scenario name.");
+		strcpy(g_scenarioName, options.scenario.c_str());
 	}
 
-	g_no_timeslice = (NULL != strstr(szCmdLine, "notimeslice"));
-	if(!g_cmdline_load)
-		g_no_shell =  (NULL != strstr(szCmdLine, "noshell"));
-	g_no_exit_action = (NULL != strstr(szCmdLine, "noexitaction"));
-	g_exclusiveMode = (NULL != strstr(szCmdLine, "exclusive"));
-	g_hideTaskBar = (NULL != strstr(szCmdLine, "hidetaskbar"));
-	if(!g_cmdline_load)
-		g_useIntroMovie = !(NULL != strstr(szCmdLine, "nointromovie"));
-	g_noAssertDialogs = (NULL != strstr(szCmdLine, "noassertdialogs"));
-	g_runInBackground = (NULL != strstr(szCmdLine, "runinbackground"));
-	g_runSpriteEditor = (NULL != strstr(szCmdLine, "runspriteeditor"));
+	g_no_timeslice = options.Has("notimeslice");
+	g_no_shell = g_cmdline_load || options.Has("noshell");
+	g_no_exit_action = options.Has("noexitaction");
+	g_exclusiveMode = options.Has("exclusive");
+	g_hideTaskBar = options.Has("hidetaskbar");
+	g_useIntroMovie = !g_cmdline_load && !options.Has("nointromovie");
+	g_noAssertDialogs = options.Has("noassertdialogs");
+	g_runInBackground = options.Has("runinbackground");
+	g_runSpriteEditor = options.Has("runspriteeditor");
 
 #if defined(__AUI_USE_SDL__)
-	if (strstr(szCmdLine, "hwsurface")) {
-		printf("SDL2 does not support hwsurface option");
-	}
-	if (strstr(szCmdLine, "openglblit"))
-	{
-		printf("SDL2 uses OpenGL automatically");
-	}
+	if (options.Has("hwsurface")) printf("SDL2 does not support hwsurface option");
+	if (options.Has("openglblit")) printf("SDL2 uses OpenGL automatically");
 #endif
-	
-	g_eventLog = (NULL != strstr(szCmdLine, "eventlog"));
 
-	g_createDirectDrawOnSecondary = (NULL != strstr(szCmdLine, "multimon"));
-	g_autoAltTab = (NULL != strstr(szCmdLine, "autoalttab"));
-
+	g_eventLog = options.Has("eventlog");
+	g_createDirectDrawOnSecondary = options.Has("multimon");
+	g_autoAltTab = options.Has("autoalttab");
 #ifdef _DEBUG
-	if (NULL != strstr(szCmdLine, "age1"))
-	{
-		g_cheat_age = 1;
-	}
-	else if (NULL != strstr(szCmdLine, "age2"))
-	{
-		g_cheat_age = 2;
-	}
-	else if (NULL != strstr(szCmdLine, "age3"))
-	{
-		g_cheat_age = 3;
-	}
-	else if (NULL != strstr(szCmdLine, "age4"))
-	{
-		g_cheat_age = 4;
-	}
-	else if (NULL != strstr(szCmdLine, "age5"))
-	{
-		g_cheat_age = 5;
-	}
-#endif // _DEBUG
+	for (int age = 1; age <= 5; ++age)
+		if (options.Has("age" + std::to_string(age)))
+		{
+			g_cheat_age = age;
+			break;
+		}
+#endif
 
 	if (g_noAssertDialogs)
 	{
@@ -1978,7 +1928,7 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 		ScenarioPack	*pack;
 		Scenario		*scen;
 
-		if (g_civScenarios->FindScenarioFromSaveFile(g_cmdline_load_filename, &pack, &scen))
+		if (g_civScenarios->FindScenarioFromSaveFile(g_cmdline_load_filename.SystemPath().c_str(), &pack, &scen))
 		{
 			g_civPaths->SetCurScenarioPath(scen->m_path);
 
@@ -1997,7 +1947,7 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 		}
 		else
 		{
-			main_RestoreGame(g_cmdline_load_filename);
+			g_civApp->LoadSavedGame(g_cmdline_load_filename);
 		}
 	}
 	else if (g_no_shell)
