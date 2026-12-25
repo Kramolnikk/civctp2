@@ -36,12 +36,12 @@
 
 #include "c3.h"
 #include "MapFile.h"
-#include "MapText.h"
+#include "MapArchive.h"
 #include "StrDB.h"
 #include "CivilisationRecord.h"
 
 #include "AdvanceRecord.h"              // g_theAdvanceDB
-#include <algorithm>
+#include "TerrainRecord.h"
 #include "AICause.h"
 #include "Cell.h"
 #include "cellunitlist.h"
@@ -51,7 +51,6 @@
 #include "dbtypes.h"                    // k_MAX_NAME_LEN
 #include "director.h"                   // g_director
 #include "MessageBoxDialog.h"           // MessageBoxDialog
-#include "net_util.h"                   // PULL/PUSH macros
 #include "player.h"                     // g_player
 #include "profileDB.h"
 #include "TerrainImprovementRecord.h"
@@ -62,19 +61,6 @@
 #include "unitutil.h"
 #include "Vision.h"
 #include "World.h"                      // g_theWorld
-
-#define k_TERRAIN_HEADER 'TERR'
-#define k_TERRAIN_ENV_HEADER 'TENV'
-#define k_NEW_CITIES_HEADER 'NCTY'
-#define k_UNIT_TYPES_HEADER 'UTYP'
-#define k_UNITS_HEADER 'UNIT'
-#define k_IMPROVEMENT_TYPES_HEADER 'ITYP'
-#define k_IMPROVEMENTS_HEADER 'IMPS'
-#define k_VISION_HEADER 'VISN'
-#define k_ADVANCE_TYPES_HEADER 'ATYP'
-#define k_PLAYER_ADVANCES_HEADER 'PADV'
-#define k_HUTS_HEADER 'HUTS'
-#define k_CIVS_HEADER 'CIVS'
 
 namespace
 {
@@ -106,22 +92,6 @@ bool MapFile::Chunk::Save(FILE * outfile)
 	fflush(outfile);
 
 	return res;
-}
-
-MapFile::MapFile()
-:
-    m_chunk                 (),
-    m_unitTypeMap           (NULL),
-    m_improvementTypeMap    (NULL),
-    m_advanceTypeMap        (NULL)
-{
-}
-
-MapFile::~MapFile()
-{
-    delete [] m_unitTypeMap;
-    delete [] m_improvementTypeMap;
-    delete [] m_advanceTypeMap;
 }
 
 bool MapFile::Load(const MBCHAR *filename)
@@ -207,7 +177,7 @@ bool MapFile::SaveTerrain(FILE *outfile)
     size_t const  ySize = g_theWorld->GetYHeight();
 
     m_chunk.m_size      = static_cast<uint32>((xSize * ySize) + sizeof(uint16) * 2);
-    m_chunk.m_id        = k_TERRAIN_HEADER;
+    m_chunk.m_id        = MapArchive::Tag("TERR");
 
     uint8 * terrain     = new uint8[xSize * ySize];
     uint8 * tptr        = terrain;
@@ -256,7 +226,7 @@ bool MapFile::SaveTerrain(FILE *outfile)
 bool MapFile::SaveTerrainEnv(FILE *outfile)
 {
 	m_chunk.m_size = ((g_theWorld->GetXWidth() * g_theWorld->GetYHeight()) * sizeof(uint32)) + sizeof(sint16) * 2;
-	m_chunk.m_id = k_TERRAIN_ENV_HEADER;
+	m_chunk.m_id = MapArchive::Tag("TENV");
 
 	uint32 *env = new uint32[m_chunk.m_size];
 	uint32 *eptr = env;
@@ -304,7 +274,7 @@ bool MapFile::SaveTerrainEnv(FILE *outfile)
 
 bool MapFile::SaveCities(FILE *outfile)
 {
-	m_chunk.m_id = k_NEW_CITIES_HEADER;
+	m_chunk.m_id = MapArchive::Tag("NCTY");
 	CivArchive archive;
 	archive.SetStore();
 	sint32 cityCount = 0;
@@ -365,8 +335,8 @@ bool MapFile::SaveCities(FILE *outfile)
 
 bool MapFile::SaveUnits(FILE *outfile)
 {
-	// Problem with k_UNIT_TYPES_HEADER on BigEdian machines
-	if(!(SaveDBNames(outfile, k_UNIT_TYPES_HEADER, g_theUnitDB)))
+	// Problem with MapArchive::Tag("UTYP") on BigEdian machines
+	if(!(SaveDBNames(outfile, MapArchive::Tag("UTYP"), g_theUnitDB)))
 	{
 
 		MessageBoxDialog::Information("Error saving units.","ErrSaveUnits");
@@ -398,7 +368,7 @@ bool MapFile::SaveUnits(FILE *outfile)
 		}
 	}
 
-	m_chunk.m_id = k_UNITS_HEADER;
+	m_chunk.m_id = MapArchive::Tag("UNIT");
 	m_chunk.m_size = static_cast<uint32>(archive.StreamLen() + sizeof(numCellsWithUnits));
 	if(!m_chunk.Save(outfile))
 	{
@@ -427,7 +397,7 @@ bool MapFile::SaveUnits(FILE *outfile)
 bool MapFile::SaveImprovements(FILE *outfile)
 {
 
-	if(!SaveDBNames(outfile, k_IMPROVEMENT_TYPES_HEADER, g_theTerrainImprovementDB))
+	if(!SaveDBNames(outfile, MapArchive::Tag("ITYP"), g_theTerrainImprovementDB))
 	{
 
 		MessageBoxDialog::Information("Error saving improvements.","ErrSaveImprovements");
@@ -457,7 +427,7 @@ bool MapFile::SaveImprovements(FILE *outfile)
 		}
 	}
 
-	m_chunk.m_id = k_IMPROVEMENTS_HEADER;
+	m_chunk.m_id = MapArchive::Tag("IMPS");
 	m_chunk.m_size = static_cast<uint32>(archive.StreamLen() + sizeof(numCells));
 	if(!m_chunk.Save(outfile))
 	{
@@ -485,7 +455,7 @@ bool MapFile::SaveImprovements(FILE *outfile)
 bool MapFile::SaveVision(FILE *outfile)
 {
 	m_chunk.m_size = (g_theWorld->GetXWidth() * g_theWorld->GetYHeight() * sizeof(uint16)) + sizeof(sint16) * 2 + sizeof(sint8);
-	m_chunk.m_id = k_VISION_HEADER;
+	m_chunk.m_id = MapArchive::Tag("VISN");
 	for (uint8 p = 0; p < k_MAX_PLAYERS; p++)
 	{
 		if(!g_player[p]) continue;
@@ -539,14 +509,14 @@ bool MapFile::SaveVision(FILE *outfile)
 
 bool MapFile::SaveAdvances(FILE *outfile)
 {
-    if (!SaveDBNames(outfile, k_ADVANCE_TYPES_HEADER, g_theAdvanceDB))
+    if (!SaveDBNames(outfile, MapArchive::Tag("ATYP"), g_theAdvanceDB))
     {
         MessageBoxDialog::Information("Error saving advances.","ErrSaveAdvances");
         return false;
     }
 
     m_chunk.m_size = sizeof(uint8) + sizeof(uint16) + g_theAdvanceDB->NumRecords();
-    m_chunk.m_id = k_PLAYER_ADVANCES_HEADER;
+    m_chunk.m_id = MapArchive::Tag("PADV");
 
     uint16 na = static_cast<uint16>(g_theAdvanceDB->NumRecords());
 
@@ -590,7 +560,7 @@ bool MapFile::SaveAdvances(FILE *outfile)
 bool MapFile::SaveHuts(FILE *outfile)
 {
 	m_chunk.m_size = g_theWorld->GetXWidth() * g_theWorld->GetYHeight() * sizeof(uint8) + sizeof(sint16) * 2;
-	m_chunk.m_id = k_HUTS_HEADER;
+	m_chunk.m_id = MapArchive::Tag("HUTS");
 
 	uint8 *terrain = new uint8[m_chunk.m_size];
 	uint8 *tptr = terrain;
@@ -654,106 +624,32 @@ bool MapFile::SaveCivilizations(FILE *outfile)
 		archive << static_cast<uint16>(length);
 		if (length) archive.Store((uint8 *)leader, static_cast<uint32>(length));
 	}
-	m_chunk.m_id = k_CIVS_HEADER;
+	m_chunk.m_id = MapArchive::Tag("CIVS");
 	m_chunk.m_size = static_cast<uint32>(archive.StreamLen());
 	return m_chunk.Save(outfile) &&
 	       fwrite(archive.GetStream(), 1, m_chunk.m_size, outfile) == m_chunk.m_size;
 }
 
-bool MapFile::LoadMap(FILE *infile)
-{
-	uint32 bytes;
-	if (!ReadEnvelope(infile, bytes)) return false;
-	std::vector<uint8> payload(bytes);
-	if (fread(payload.data(), 1, bytes, infile) != bytes) return false;
-
-	// Import edits the current world in place. Check the directory and all
-	// names first, then apply those same bytes in the original chunk order.
-	struct Block { uint32 type; uint8 *data; sint32 size; };
-	std::vector<Block> blocks;
-	std::vector<MapText::City> cities;
-	std::vector<MapText::Civilisation> civs;
-	bool hasCities = false;
-	for (size_t pos = 0; pos < bytes; )
-	{
-		if (bytes - pos < 8) return false;
-		uint32 type, length;
-		memcpy(&type, payload.data() + pos, 4);
-		memcpy(&length, payload.data() + pos + 4, 4);
-		pos += 8;
-		if (!length || length > bytes - pos) return false;
-		uint8 *buf = payload.data() + pos;
-		const MapText::Reader input(buf, length);
-		switch (type)
-		{
-			case k_NEW_CITIES_HEADER:
-				if (hasCities || !MapText::Cities(input, k_MAX_PLAYERS, k_MAX_NAME_LEN, cities)) return false;
-				for (MapText::City &city : cities)
-					if (!g_theStringDB->ResolveReference(city.source.data(), city.source.size(), city.localSource))
-						return false;
-				hasCities = true;
-				break;
-			case k_CIVS_HEADER:
-				if (!civs.empty() || !MapText::Civilisations(input, k_MAX_PLAYERS,
-				    g_theCivilisationDB->NumRecords(), k_MAX_NAME_LEN, civs)) return false;
-				break;
-			case k_UNIT_TYPES_HEADER:
-			case k_IMPROVEMENT_TYPES_HEADER:
-			case k_ADVANCE_TYPES_HEADER:
-				if (!MapText::Identifiers(input, k_MAX_NAME_LEN)) return false;
-				break;
-			case k_TERRAIN_HEADER:
-				if (!blocks.empty()) return false;
-				break;
-			case k_TERRAIN_ENV_HEADER:
-			case k_UNITS_HEADER:
-			case k_IMPROVEMENTS_HEADER:
-			case k_VISION_HEADER:
-			case k_PLAYER_ADVANCES_HEADER:
-			case k_HUTS_HEADER:
-				break;
-			default:
-				return false;
-		}
-		blocks.push_back(Block{type, buf, static_cast<sint32>(length)});
-		pos += length;
-	}
-	if (blocks.empty() || blocks.front().type != k_TERRAIN_HEADER ||
-	    blocks.back().type != k_CIVS_HEADER) return false;
-
-	for (const Block &block : blocks)
-	{
-		uint8 *buf = block.data;
-		const sint32 size = block.size;
-		switch (block.type)
-		{
-			case k_TERRAIN_HEADER: if (!LoadTerrain(buf, size)) return false; break;
-			case k_TERRAIN_ENV_HEADER: if (!LoadTerrainEnv(buf, size)) return false; break;
-			case k_UNITS_HEADER: if (!LoadUnits(buf, size)) return false; break;
-			case k_UNIT_TYPES_HEADER: if (!LoadUnitTypes(buf, size)) return false; break;
-			case k_NEW_CITIES_HEADER: LoadCities(cities); break;
-			case k_IMPROVEMENT_TYPES_HEADER: if (!LoadImprovementTypes(buf, size)) return false; break;
-			case k_IMPROVEMENTS_HEADER: if (!LoadImprovements(buf, size)) return false; break;
-			case k_VISION_HEADER: if (!LoadVision(buf, size)) return false; break;
-			case k_ADVANCE_TYPES_HEADER: if (!LoadAdvanceNames(buf, size)) return false; break;
-			case k_PLAYER_ADVANCES_HEADER: if (!LoadAdvances(buf, size)) return false; break;
-			case k_HUTS_HEADER: if (!LoadHuts(buf, size)) return false; break;
-			case k_CIVS_HEADER: LoadCivilizations(civs); break;
-		}
-	}
-	return true;
-}
-
 extern sint32 g_isCheatModeOn;
 extern void gameinit_ResetMapSize();
 
-bool MapFile::LoadTerrain(uint8 *buf, sint32 size)
+namespace
 {
-	sint32 pos = 0;
-	sint16 x, y;
-	sint16 w = (sint16)g_theWorld->GetXWidth();
-	sint16 h = (sint16)g_theWorld->GetYHeight();
+template<class T>
+std::vector<sint32> ResolveTypes(CTPDatabase<T> *db, const std::vector<std::string> &keys)
+{
+	std::vector<sint32> result(keys.size(), CTPRecord::INDEX_INVALID);
+	for (size_t i = 0; i < keys.size(); ++i)
+		db->GetNamedItem(keys[i].c_str(), result[i]);
+	return result;
+}
 
+void ClearMap()
+{
+	const sint16 w = g_theWorld->GetXWidth();
+	const sint16 h = g_theWorld->GetYHeight();
+	sint16 x, y;
+	const sint32 wasCheatMode = g_isCheatModeOn;
 	g_isCheatModeOn = TRUE;
 
 	for(y = 0; y < h; y++) {
@@ -787,128 +683,100 @@ bool MapFile::LoadTerrain(uint8 *buf, sint32 size)
 	g_director->AddCopyVision();
 	g_director->CatchUp();
 
-	g_isCheatModeOn = FALSE;
+	g_isCheatModeOn = wasCheatMode;
+}
+} // namespace
 
-	PULLSHORT(w);
-	PULLSHORT(h);
-
-	bool yWrapOk = (h % w == 0);
-
-	g_theWorld->Reset(w, h, yWrapOk ? g_theProfileDB->IsYWrap() : FALSE, g_theProfileDB->IsXWrap());
-
-	if(size != (sint32)((w * h) + (sizeof(sint16) * 2)))
+bool MapFile::LoadMap(FILE *infile)
+{
+	// Import edits the current world in place. Decode every block and
+	// resolve the keys used by this map before removing a single object.
+	MapArchive::Data map;
 	{
-
-		MessageBoxDialog::Information("Error loading terrain.","ErrLoadTerrain");
-		return false;
+		uint32 bytes;
+		if (!ReadEnvelope(infile, bytes)) return false;
+		std::vector<uint8> payload(bytes);
+		if (fread(payload.data(), 1, bytes, infile) != bytes) return false;
+		const MapArchive::Limits limits = {
+			k_MAX_PLAYERS, size_t(g_theCivilisationDB->NumRecords()),
+			size_t(g_theTerrainDB->NumRecords()), k_MAX_NAME_LEN, 2 * k_MAP_WRAPAROUND
+		};
+		if (!map.Read(MapText::Reader(payload.data(), bytes), limits)) return false;
 	}
 
-	for(y = 0; y < h; y++) {
-		for(x = 0; x < w; x++) {
-			uint8 terr;
-			PULLBYTE(terr);
-			g_theWorld->GetCell(x, y)->SetTerrain((sint32)terr);
-		}
-	}
+	const auto units = ResolveTypes(g_theUnitDB, map.unitTypes);
+	const auto improvements = ResolveTypes(g_theTerrainImprovementDB, map.improvementTypes);
+	const auto advances = ResolveTypes(g_theAdvanceDB, map.advanceTypes);
+	for (const auto &piece : map.units)
+		if (units[piece.type] < 0) return false;
+	for (const auto &piece : map.improvements)
+		if (improvements[piece.type] < 0) return false;
+	for (const auto &list : map.advances)
+		for (size_t i = 0; i < list.values.size(); ++i)
+			if (list.values[i] && advances[i] < 0) return false;
+	for (auto &city : map.cities)
+		if (!g_theStringDB->ResolveReference(city.source.data(), city.source.size(), city.localSource))
+			return false;
 
+	ClearMap();
+	const sint16 w = map.width, h = map.height;
+	g_theWorld->Reset(w, h, h % w == 0 ? g_theProfileDB->IsYWrap() : FALSE, g_theProfileDB->IsXWrap());
+	for (sint16 y = 0; y < h; ++y)
+		for (sint16 x = 0; x < w; ++x)
+			g_theWorld->GetCell(x, y)->SetTerrain(map.terrain[y * w + x]);
 	gameinit_ResetMapSize();
-	return true;
-}
 
-bool MapFile::LoadTerrainEnv(uint8 *buf, sint32 size)
-{
-	sint32 pos = 0;
-	sint16 w, h;
-	PULLSHORT(w);
-	PULLSHORT(h);
-
-
-	if(size != (sint32)((w * h * sizeof(uint32)) + (sizeof(sint16) * 2)))
+	// Scenario maps store exploration on plane 0 in column order.
+	for (const auto &view : map.vision)
 	{
-
-		MessageBoxDialog::Information("Error loading terrain env.","ErrLoadTerrainEnv");
-		return false;
+		if (!g_player[view.player]) continue;
+		auto grid = g_player[view.player]->m_vision->Grid(0);
+		for (sint16 x = 0; x < w; ++x)
+			for (sint16 y = 0; y < h; ++y)
+				grid[x][y] = view.values[x * h + y] & 0x8000;
+		g_director->AddCopyVision();
+		g_director->CatchUp();
 	}
 
-	sint16 x, y;
-	for(y = 0; y < h; y++) {
-		for(x = 0; x < w; x++) {
-			uint32 env;
-			PULLLONG(env);
-			env &= ~(k_MASK_ENV_CITY | k_MASK_ENV_CITY_RADIUS);
-			g_theWorld->GetCell(x, y)->SetEnv(env);
+	for (sint16 y = 0; y < h; ++y)
+		for (sint16 x = 0; x < w; ++x)
+			g_theWorld->GetCell(x, y)->SetEnv(map.environment[y * w + x] &
+			                               ~(k_MASK_ENV_CITY | k_MASK_ENV_CITY_RADIUS));
+	for (sint16 y = 0; y < h; ++y)
+		for (sint16 x = 0; x < w; ++x)
+		{
+			Cell *cell = g_theWorld->GetCell(x, y);
+			cell->CalcMovementType();
+			cell->CalcTerrainMoveCost();
 		}
-	}
-
-	for(y = 0; y < h; y++) {
-		for(x = 0; x < w; x++) {
-			g_theWorld->GetCell(x, y)->CalcMovementType();
-			g_theWorld->GetCell(x, y)->CalcTerrainMoveCost();
-		}
-	}
-
 	g_theWorld->NumberContinents();
-	return true;
-}
 
-bool MapFile::LoadUnits(uint8 *buf, sint32 size)
-{
-	sint32 numCellsWithUnits;
-	sint32 pos = 0;
-
-	PULLLONG(numCellsWithUnits);
-	sint32 i, j;
-	for(i = 0; i < numCellsWithUnits; i++) {
-		sint16 x, y;
-		sint32 numUnits;
-		PULLSHORT(x);
-		PULLSHORT(y);
-		PULLLONG(numUnits);
-		for(j = 0; j < numUnits; j++) {
-			uint8 owner;
-			sint32 type;
-			PULLBYTE(owner);
-			PULLLONG(type);
-			if(!g_player[owner]) {
-				DPRINTF(k_DBG_GAMESTATE, ("WARNING: Player %d does not exist, can't create unit"));
-			} else {
-				if(m_unitTypeMap[type] >= 0) {
-					MapPoint pos(x,y);
-					g_player[owner]->CreateUnit(m_unitTypeMap[type], pos, Unit(), FALSE, CAUSE_NEW_ARMY_CHEAT);
-				}
-			}
-		}
+	for (const auto &piece : map.units)
+	{
+		Player *owner = g_player[piece.owner];
+		if (!owner) continue;
+		MapPoint pos(piece.x, piece.y);
+		owner->CreateUnit(units[piece.type], pos, Unit(), FALSE, CAUSE_NEW_ARMY_CHEAT);
 	}
+	LoadCities(map.cities);
+	for (const auto &piece : map.improvements)
+		g_theWorld->GetCell(piece.x, piece.y)->InsertBuiltImprovementType(improvements[piece.type]);
 
+	for (const auto &list : map.advances)
+	{
+		Player *player = g_player[list.player];
+		if (!player) continue;
+		const BOOL disabled = player->m_disableChooseResearch;
+		player->m_disableChooseResearch = TRUE;
+		for (size_t i = 0; i < list.values.size(); ++i)
+			if (list.values[i]) player->m_advances->SetHasAdvance(advances[i]);
+		player->m_disableChooseResearch = disabled;
+	}
+	for (sint16 y = 0; y < h; ++y)
+		for (sint16 x = 0; x < w; ++x)
+			if (map.huts[y * w + x]) g_theWorld->GetCell(x, y)->CreateGoodyHut();
+	LoadCivilizations(map.civilisations);
 	return true;
-}
-
-bool MapFile::LoadUnitTypes(uint8 *buf, sint32 size)
-{
-    sint32 pos = 0;
-
-    sint32 numTypes;
-    PULLLONG(numTypes);
-    delete [] m_unitTypeMap;
-    m_unitTypeMap = new sint32[numTypes];
-    std::fill(m_unitTypeMap, m_unitTypeMap + numTypes, CTPRecord::INDEX_INVALID);
-
-    char dbName[k_MAX_NAME_LEN];
-    for (sint32 i = 0; i < numTypes; i++)
-    {
-        PULLSTRING(dbName);
-        sint32 strId;
-        if (!g_theStringDB->GetStringID(dbName, strId))
-        {
-            DPRINTF(k_DBG_GAMESTATE, ("WARNING: Unit %s does not exist in string DB\n", dbName));
-        }
-        else if (!g_theUnitDB->GetNamedItem(strId, m_unitTypeMap[i]))
-        {
-            DPRINTF(k_DBG_GAMESTATE, ("WARNING: Unit %s does not exist\n", dbName));
-        }
-    }
-
-    return true;
 }
 
 void MapFile::LoadCities(const std::vector<MapText::City> &cities)
@@ -927,181 +795,6 @@ void MapFile::LoadCities(const std::vector<MapText::City> &cities)
 		city.CD()->SetName(entry.name.c_str(), entry.localSource);
 		owner->m_builtWonders |= entry.wonders;
 	}
-}
-
-bool MapFile::LoadImprovements(uint8 *buf, sint32 size)
-{
-	sint32 numCells;
-	sint32 pos = 0;
-	PULLLONG(numCells);
-
-	sint32 i;
-	for(i = 0; i < numCells; i++) {
-		sint16 x, y;
-		uint8 numImprovements;
-		PULLSHORT(x);
-		PULLSHORT(y);
-		PULLBYTE(numImprovements);
-
-		uint8 j;
-		for(j = 0; j < numImprovements; j++) {
-			sint32 type;
-			PULLLONG(type);
-			if(m_improvementTypeMap[type] < 0)
-				continue;
-
-			g_theWorld->GetCell(x, y)->InsertBuiltImprovementType(m_improvementTypeMap[type]);
-		}
-	}
-
-	return true;
-}
-
-bool MapFile::LoadImprovementTypes(uint8 *buf, sint32 size)
-{
-    sint32 pos = 0;
-
-    sint32 numTypes;
-    PULLLONG(numTypes);
-    delete [] m_improvementTypeMap;
-    m_improvementTypeMap = new sint32[numTypes];
-    std::fill(m_improvementTypeMap, m_improvementTypeMap + numTypes, CTPRecord::INDEX_INVALID);
-
-    char dbName[k_MAX_NAME_LEN];
-    for (sint32 i = 0; i < numTypes; i++)
-    {
-        PULLSTRING(dbName);
-        if(!g_theTerrainImprovementDB->GetNamedItem(dbName, m_improvementTypeMap[i]))
-        {
-            DPRINTF(k_DBG_GAMESTATE, ("WARNING: Improvement %s does not exist\n", dbName));
-        }
-    }
-
-    return true;
-}
-
-bool MapFile::LoadVision(uint8 *buf, sint32 size)
-{
-	uint8 p;
-	sint16 w, h;
-	sint32 pos = 0;
-
-	PULLBYTE(p);
-	PULLSHORT(w);
-	PULLSHORT(h);
-	Assert(w == g_theWorld->GetXWidth());
-	Assert(h == g_theWorld->GetYHeight());
-
-	if(!g_player[p])
-		return true;
-
-	sint32 x, y;
-	for(x = 0; x < w; x++) {
-		for(y = 0; y < h; y++) {
-			// Scenario map files hold plane 0 vision only (DM-ENG-REQ-018).
-			PULLSHORT(g_player[p]->m_vision->Grid(0)[x][y]);
-			g_player[p]->m_vision->Grid(0)[x][y] &= 0x8000;
-		}
-	}
-
-	g_director->AddCopyVision();
-	g_director->CatchUp();
-
-	return true;
-}
-
-bool MapFile::LoadAdvanceNames(uint8 *buf, sint32 size)
-{
-    sint32 pos = 0; // Used in PULL macros
-
-    sint32 numTypes;
-    PULLLONG(numTypes);
-
-    delete [] m_advanceTypeMap;
-    m_advanceTypeMap = new sint32[numTypes];
-    std::fill(m_advanceTypeMap, m_advanceTypeMap + numTypes, CTPRecord::INDEX_INVALID);
-
-    char dbName[k_MAX_NAME_LEN];
-    for (sint32 i = 0; i < numTypes; i++)
-    {
-        PULLSTRING(dbName);
-
-        sint32 strId;
-        if (!g_theStringDB->GetStringID(dbName, strId))
-        {
-            DPRINTF(k_DBG_GAMESTATE, ("WARNING: Advance %s does not exist in string db\n", dbName));
-        }
-        else if (!g_theAdvanceDB->GetNamedItem(strId, m_advanceTypeMap[i]))
-        {
-            DPRINTF(k_DBG_GAMESTATE, ("WARNING: Advance %s does not exist\n", dbName));
-        }
-    }
-
-    return true;
-}
-
-/// Load advances of a single player
-/// @param buf Input stream from file
-/// @param a_Size Size of input stream
-bool MapFile::LoadAdvances(uint8 * buf, sint32 a_Size)
-{
-    sint32 pos = 0; // Used in PULL macros
-
-    uint8 p;
-    PULLBYTE(p);
-
-    Assert(g_player[p]);
-    if (!g_player[p])
-        return true;
-
-    Assert(!g_player[p]->m_disableChooseResearch);
-    g_player[p]->m_disableChooseResearch = TRUE;
-
-    uint16 na;
-    PULLSHORT(na);
-    for (size_t i = 0; i < na; ++i)
-    {
-        uint8 hasAdv;
-        PULLBYTE(hasAdv);
-        if (hasAdv && (m_advanceTypeMap[i] >= 0))
-        {
-            g_player[p]->m_advances->SetHasAdvance(m_advanceTypeMap[i]);
-        }
-    }
-
-    g_player[p]->m_disableChooseResearch = FALSE;
-
-    Assert(pos <= a_Size);
-    return true;
-}
-
-bool MapFile::LoadHuts(uint8 *buf, sint32 size)
-{
-
-	sint32 pos = 0;
-	sint16 w, h;
-	PULLSHORT(w);
-	PULLSHORT(h);
-
-	if(size != (sint32)((w * h * sizeof(uint8)) + 2 * sizeof(sint16)))
-	{
-
-		MessageBoxDialog::Information("Error loading huts.","ErrLoadHuts");
-		return false;
-	}
-
-	sint16 x, y;
-	for(y = 0; y < h; y++) {
-		for(x = 0; x < w; x++) {
-			uint8 isHut;
-			PULLBYTE(isHut);
-			if (isHut)
-			{
-				g_theWorld->GetCell(x, y)->CreateGoodyHut();
-			}
-		}
-	}
-	return true;
 }
 
 void MapFile::LoadCivilizations(const std::vector<MapText::Civilisation> &civs)

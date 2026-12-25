@@ -26,6 +26,7 @@ def main():
         "army_label": [],
         "net_text": [],
         "map_text": [],
+        "map_archive": [],
         "scenario_calendar": [],
         "scenario_display": [FILEIO / "SavePath.cpp", FILEIO / "Utf8.cpp"],
         "message_preview": [],
@@ -67,12 +68,15 @@ def main():
             run(*compiler, test, *sources, *output)
             if name == "utf8":
                 run(sys.executable, TESTS / "utf8_resources_test.py", exe)
+            elif name == "map_archive":
+                run(sys.executable, "-B", TESTS / "convert_map_test.py", exe)
             elif name == "library_text":
                 run(exe, *tables, cwd=ROOT)
             elif name == "hex_font" and args.font:
                 run(exe, args.font.resolve())
             else:
                 run(exe)
+        run(sys.executable, "-B", TESTS / "stock_scenarios_test.py")
     print(f"Passed all {len(cases)} UTF-8 test programs")
 
 

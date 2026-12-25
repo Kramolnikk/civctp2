@@ -59,8 +59,9 @@ int main()
 	Put<int32_t>(ids, 1);
 	Put<uint16_t>(ids, 4);
 	ids += "UNIT";
-	assert(MapText::Identifiers(Read(ids), 512));
+	std::vector<std::string> keys;
+	assert(MapText::Identifiers(Read(ids), 512, keys));
 	ids.back() = '\0';
-	assert(!MapText::Identifiers(Read(ids), 512));
+	assert(!MapText::Identifiers(Read(ids), 512, keys));
 	std::puts("Map names passed");
 }

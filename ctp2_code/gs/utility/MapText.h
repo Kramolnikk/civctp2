@@ -7,8 +7,7 @@
 #include <string>
 #include <vector>
 
-// The editor's U8M2 container keeps the existing little-endian numeric
-// records. Parse the text-bearing chunks before applying any terrain.
+// Shared reader and text records for the SLIC U8M2 map format.
 namespace MapText
 {
 	class Reader
@@ -29,6 +28,33 @@ namespace MapText
 		{
 			if (length >= capacity || length > m_left || !Utf8::Valid(m_next, length)) return false;
 			name.assign(m_next, length);
+			m_next += length;
+			m_left -= length;
+			return true;
+		}
+
+		template<typename T> bool Values(size_t count, std::vector<T> &values)
+		{
+			if (count > m_left / sizeof(T)) return false;
+			const size_t length = count * sizeof(T);
+			values.resize(count);
+			if (length) std::memcpy(values.data(), m_next, length);
+			m_next += length;
+			m_left -= length;
+			return true;
+		}
+
+		bool NextIs(uint32_t tag) const
+		{
+			return m_left >= sizeof(tag) && !std::memcmp(m_next, &tag, sizeof(tag));
+		}
+
+		bool Block(uint32_t expected, Reader &block)
+		{
+			uint32_t tag, length;
+			if (!Get(tag) || tag != expected || !Get(length) || !length || length > m_left)
+				return false;
+			block = Reader(m_next, length);
 			m_next += length;
 			m_left -= length;
 			return true;
@@ -94,8 +120,9 @@ namespace MapText
 		return input.Done();
 	}
 
-	inline bool Identifiers(Reader input, size_t capacity)
+	inline bool Identifiers(Reader input, size_t capacity, std::vector<std::string> &keys)
 	{
+		keys.clear();
 		int32_t count;
 		if (!input.Get(count) || count < 0) return false;
 		for (int32_t i = 0; i < count; ++i)
@@ -103,6 +130,7 @@ namespace MapText
 			std::string key;
 			uint16_t length;
 			if (!input.Get(length) || !length || !input.Name(length, capacity, key)) return false;
+			keys.push_back(key);
 		}
 		return input.Done();
 	}

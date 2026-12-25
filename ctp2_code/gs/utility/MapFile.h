@@ -64,9 +64,6 @@ template <class T> class CTPDatabase;
 class MapFile
 {
 public:
-	MapFile();
-	~MapFile();
-
 	bool Load(const MBCHAR * filename);
 	bool Save(const MBCHAR *filename, const SavePath::Stamp *confirmed = nullptr);
 
@@ -83,22 +80,8 @@ private:
 
 	Chunk       m_chunk;
 
-	sint32 *    m_unitTypeMap;
-	sint32 *    m_improvementTypeMap;
-	sint32 *    m_advanceTypeMap;
-
 	bool LoadMap(FILE * infile);
-	bool LoadTerrain(uint8 *buf, sint32 size);
-	bool LoadTerrainEnv(uint8 *buf, sint32 size);
-	bool LoadUnits(uint8 *buf, sint32 size);
-	bool LoadUnitTypes(uint8 *buf, sint32 size);
 	void LoadCities(const std::vector<MapText::City> &cities);
-	bool LoadImprovements(uint8 *buf, sint32 size);
-	bool LoadImprovementTypes(uint8 *buf, sint32 size);
-	bool LoadVision(uint8 *buf, sint32 size);
-	bool LoadAdvanceNames(uint8 *buf, sint32 size);
-	bool LoadAdvances(uint8 *buf, sint32 size);
-	bool LoadHuts(uint8 *buf, sint32 size);
 	void LoadCivilizations(const std::vector<MapText::Civilisation> &civs);
 
 	bool SaveMap(FILE * outfile);
