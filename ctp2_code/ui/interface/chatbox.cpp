@@ -343,7 +343,7 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 #else
 				// Make it abort if you press for instance the ESC key
 				// Windows code start
-				while (PeekMessage(&msg, gHwnd, 0, 0, PM_REMOVE) && !g_letUIProcess)
+				while (PeekMessageW(&msg, gHwnd, 0, 0, PM_REMOVE) && !g_letUIProcess)
 				{
 					if (msg.message == WM_QUIT)
 						gDone = TRUE;
@@ -352,11 +352,11 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 
 					if (msg.message == WM_CHAR)
 					{
-						if ((MBCHAR)msg.wParam == 0x1B) // The ESC key
+						if (msg.wParam == VK_ESCAPE) // The ESC key
 							i = n;
 					}
 
-					DispatchMessage(&msg);
+					DispatchMessageW(&msg);
 				}
 				// Windows code end
 #endif
@@ -605,7 +605,7 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 				if (g_civApp)
 					g_civApp->Process();
 
-				while (PeekMessage(&msg, gHwnd, 0, 0, PM_REMOVE) )
+				while (PeekMessageW(&msg, gHwnd, 0, 0, PM_REMOVE) )
 				{
 					if (msg.message == WM_QUIT)
 						gDone = TRUE;
@@ -614,11 +614,11 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 
 					if (msg.message == WM_CHAR)
 					{
-						if ((MBCHAR)msg.wParam == 0x1B)
+						if (msg.wParam == VK_ESCAPE)
 							i = n;
 					}
 
-					DispatchMessage(&msg);
+					DispatchMessageW(&msg);
 				}
 
 			} while (g_selected_item && !gDone &&

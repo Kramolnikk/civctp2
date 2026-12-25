@@ -5897,7 +5897,7 @@ void FastRoundCommand::Execute(sint32 argc, char **argv)
 				}
 			}
 #else
-          	while (PeekMessage(&msg, gHwnd, 0, 0, PM_REMOVE) && !g_letUIProcess) {
+			while (PeekMessageW(&msg, gHwnd, 0, 0, PM_REMOVE) && !g_letUIProcess) {
 
 			    if (msg.message == WM_QUIT) {
 				    gDone = TRUE;
@@ -5905,10 +5905,10 @@ void FastRoundCommand::Execute(sint32 argc, char **argv)
 			    TranslateMessage(&msg);
 
 				if (msg.message == WM_CHAR) {
-					if ((MBCHAR)msg.wParam == 0x1B)
+					if (msg.wParam == VK_ESCAPE)
 						i = n;
 				}
-			    DispatchMessage(&msg);
+			    DispatchMessageW(&msg);
     		}
 #endif
        		g_letUIProcess = FALSE;
