@@ -2718,14 +2718,12 @@ sint32 CivApp::LoadSavedGame(const SavePath &name)
 	// an adjacent scenario.txt or an installation path is not a mod key.
 	SaveInfo info;
 	info.pathName = name;
-	const sint32 previousVersion = g_saveFileVersion;
-	const bool valid = GameFile::ValidateGameFile(&info);
-	g_saveFileVersion = previousVersion;
-	if (!valid)
+	CivArchive archive;
+	sint32 version;
+	if (!GameFile::PrepareRestore(info, archive, version))
 	{
-		c3errors_ErrorDialog("Load save game", "%s (%s)",
-		                     g_theStringDB->GetNameStr("LOAD_NOT_A_SAVEGAME_FILE"),
-		                     name.Utf8Path().c_str());
+		if (!m_gameLoaded && !g_network.IsActive() && !g_network.IsNetworkLaunch())
+			initialplayscreen_displayMyWindow();
 		return 0;
 	}
 	ScenarioPack *pack = NULL;
@@ -2791,7 +2789,11 @@ sint32 CivApp::LoadSavedGame(const SavePath &name)
 
 	g_theProgressWindow->StartCountingTo( 1280 );
 
-	GameFile::RestoreGame(name);
+	if (!GameFile::RestoreGame(info, archive, version))
+	{
+		ProgressWindow::EndProgress(g_theProgressWindow);
+		return 0;
+	}
 
 	g_theProgressWindow->StartCountingTo( 1290 );
 
@@ -2831,12 +2833,18 @@ sint32 CivApp::LoadSavedGameMap(const SavePath &name)
 
 sint32 CivApp::LoadScenarioGame(const SavePath &file)
 {
+	SaveInfo info;
+	info.pathName = file;
+	CivArchive archive;
+	sint32 version;
+	if (!GameFile::PrepareRestore(info, archive, version)) return 0;
+
 	if (m_gameLoaded) {
 		CleanupGame(true);
 		StartMessageSystem();
 	}
 
-	GameFile::RestoreScenarioGame(file);
+	if (!GameFile::RestoreGame(info, archive, version)) return 0;
 
 	if (g_tiledMap)
 		g_tiledMap->InvalidateMap();

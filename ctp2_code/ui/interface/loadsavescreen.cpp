@@ -487,7 +487,7 @@ void loadsavescreen_PlayersScreenActionCallback(aui_Control *control, uint32 act
 				if (s_tempSaveInfo->startInfoType == STARTINFOTYPE_NOLOCS)
 				{
 
-					if (g_saveFileVersion >= 50 && s_tempSaveInfo->startingPlayer != -1)
+					if (s_tempSaveInfo->startingPlayer != -1)
 					{
 						// Only one player is enabled
 						spnewgametribescreen_addTribe(s_tempSaveInfo->playerCivIndexList[s_tempSaveInfo->startingPlayer]);
@@ -1149,8 +1149,15 @@ void loadsavescreen_ListTwoHandler(aui_Control *control, uint32 action, uint32 d
 		if (info == NULL) return;
 
 		// Set the current save info
-		if (info->loadType == SAVEINFOLOAD_BASIC)
-			GameFile::FetchExtendedSaveInfo(info->pathName, info);
+		if (info->loadType == SAVEINFOLOAD_BASIC &&
+		    !GameFile::FetchExtendedSaveInfo(info->pathName, info))
+		{
+			g_loadsaveWindow->SetSaveInfo(NULL);
+			g_loadsaveWindow->GetOkButton()->Enable(FALSE);
+			g_loadsaveWindow->GetDeleteButton()->Enable(FALSE);
+			MessageBoxDialog::Information("SAVE_FILE_CHANGED", nullptr);
+			return;
+		}
 
 		g_loadsaveWindow->SetSaveInfo(info);
 		g_loadsaveWindow->GetOkButton()->Enable( TRUE );

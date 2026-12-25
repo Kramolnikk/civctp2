@@ -446,11 +446,9 @@ bool CivScenarios::SelectScenario(ScenarioPack *pack, Scenario *scen)
 	if (ScenarioHasSavedGame(scen))
 	{
 		// Check the template before replacing any live database with a mod.
-		const sint32 previous = g_saveFileVersion;
 		SaveInfo info;
 		info.pathName = SavePath(scen->m_path).Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME);
 		const bool ok = GameFile::ValidateGameFile(&info) && info.isScenario;
-		g_saveFileVersion = previous;
 		if (!ok)
 		{
 			c3errors_ErrorDialogFromDB("LOAD_ERROR", "LOAD_NOT_A_SAVEGAME_FILE");

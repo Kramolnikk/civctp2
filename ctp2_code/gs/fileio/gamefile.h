@@ -174,18 +174,17 @@ public:
 
 	uint32 Save(const SavePath &filepath, SaveInfo *info, const SavePath *previous = NULL);
 	static bool CanSaveAt(const SavePath &path);
-	uint32 Restore(const SavePath &filepath);
 
-	static bool LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info);
-	static bool LoadBasicGameInfo(FILE *saveFile, SaveInfo *info);
+	// Read and validate a single snapshot before replacing the current game.
+	static bool PrepareRestore(SaveInfo &info, CivArchive &archive, sint32 &version);
+	static bool RestoreGame(SaveInfo &info, CivArchive &archive, sint32 version);
+
 	static void SaveExtendedGameInfo(FILE *saveFile, SaveInfo *info);
 
 	static void SetProfileFromExtendedInfo(SaveInfo *info);
 	static void GetExtendedInfoFromProfile(SaveInfo *info);
 
-	static void RestoreGame(const SavePath &filename);
 	static void SaveGame(const SavePath &filename, SaveInfo *info);
-	static void RestoreScenarioGame(const SavePath &name);
 
 	static bool ValidateGameFile(SaveInfo *info);
 	static bool FetchExtendedSaveInfo(const SavePath &path, SaveInfo *info);
