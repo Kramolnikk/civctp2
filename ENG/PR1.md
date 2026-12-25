@@ -65,7 +65,7 @@ Each of the 86 changes has its own commit. Follow a link for the conditions, cau
 - [AE-206](AE-206.md) — On the Import tab, Bonus sorts shipments by food, then production, then gold. Export still sorts by caravan cost.
 - [AE-207](AE-207.md) — The Nation column groups imports by supplying nation and city. Exports remain grouped by buyer and destination.
 - [AE-215](AE-215.md) — A double-click on the Market tab respects the same caravan limit as Create Route and leaves the existing shipment intact when transport is short.
-- [AE-216](AE-216.md) — The game checks the path to the new buyer before cancelling a shipment. If there is no path, the old route, its income and the caravans remain intact.
+- [AE-216](AE-216.md) — When you change buyers on the Market tab or the map, the game checks the path, city limits and available caravans. If any check fails, the current shipment stays in place.
 
 ## Military readiness and government changes
 
@@ -103,7 +103,7 @@ Each of the 86 changes has its own commit. Follow a link for the conditions, cau
 - [IDEA-067](IDEA-067.md) — Both SDL and DirectX default to one arrow-key step per redraw, down from five. Existing `KeyboardScrollSteps` settings from 1 to 8 in `userprofile.txt` still take precedence.
 - [AE-189](AE-189.md) — SDL honors `TryWindowsResolution` when selecting the desktop resolution at startup.
 - [AE-194](AE-194.md) — SDL fits oversized windows, including their frames, inside the usable desktop while preserving the game resolution.
-- [AE-251](AE-251.md) — When you type a different save folder, the game checks for an existing file in that folder. Previously it could overwrite a file without warning or ask for confirmation for a new file.
+- [AE-251](AE-251.md) — The game checks the final filename in the specified folder. The overwrite prompt accounts for a trailing dot removed from the name and the file system’s case rules.
 - [AE-261](AE-261.md) — When a shorter value replaces long text in an SDL field, the new value stays visible. Previously the field could look empty even though it still held the text.
 
 ## Stability
