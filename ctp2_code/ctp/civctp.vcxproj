@@ -20535,6 +20535,7 @@
     <ClInclude Include="fingerprint\Verify.h" />
   </ItemGroup>
   <ItemGroup>
+    <Manifest Include="ctp2_rsrc\utf8.manifest" />
     <ResourceCompile Include="ctp2_rsrc\civ3.rc">
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">ctp2_rsrc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug-SDL|Win32'">ctp2_rsrc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

@@ -105,7 +105,6 @@
 #include "ctp2_listbox.h"
 #include "ctp2_menubar.h"
 #include "ctp2_Window.h"
-#include "ctpregistry.h"
 #include "cursormanager.h"
 #include "DB.h"
 #include "debugmemory.h"
@@ -1848,32 +1847,21 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 #endif // __GNUC__
 
 #if defined(WIN32)
-	char exepath[_MAX_PATH];
-	if (GetModuleFileName(NULL, exepath, _MAX_PATH) != 0)
+	// This edition has a separate save format. Starting a test build
+	// must leave the installation that handles legacy .c2g files alone.
+	wchar_t exePath[MAX_PATH];
+	const DWORD length = GetModuleFileNameW(NULL, exePath, MAX_PATH);
+	if (!length || length >= MAX_PATH)
 	{
-		ctpregistry_SetKeyValue(HKEY_CLASSES_ROOT,
-								".c2g",
-								NULL,
-								"c2gfile");
-
-		ctpregistry_SetKeyValue(HKEY_CLASSES_ROOT,
-								"c2gfile",
-								NULL,
-								"Call to Power 2 saved game");
-
-		char launchcommand[_MAX_PATH];
-		strcpy(launchcommand, exepath);
-		strcat(launchcommand, " -l\"%1\"");
-		ctpregistry_SetKeyValue(HKEY_CLASSES_ROOT,
-								"c2gfile\\Shell\\Open\\command",
-								NULL,
-								launchcommand);
-
-		char * lastbackslash = strrchr(exepath, FILE_SEPC);
-		if(lastbackslash) {
-			*lastbackslash = 0;
-			SetCurrentDirectory(exepath);
-		}
+		c3errors_FatalDialog("Startup", "Cannot determine the game directory.");
+		return FALSE;
+	}
+	wchar_t *separator = wcsrchr(exePath, L'\\');
+	if (separator) *separator = 0;
+	if (!separator || !SetCurrentDirectoryW(exePath))
+	{
+		c3errors_FatalDialog("Startup", "Cannot open the game directory.");
+		return FALSE;
 	}
 #elif defined(LINUX)
 	char result[PATH_MAX];
