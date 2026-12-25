@@ -19,7 +19,7 @@ In the Polish **SDL** game, type `Łódź`. Keeping only the low byte of each ch
 
 ## One choice for the language pack
 
-`CivPaths` passes the number from the loaded language record to `TextEncoding`. It builds a table once using `MultiByteToWideChar` on Windows or `iconv` on Linux. To use another ASCII-compatible single-byte page, put its number in `Language.txt` (e.g. `CodePage 1254`) and supply matching resources. The system must support the page and the font must have the glyphs. A missing or unsuitable page leaves the previous byte mapping in place.
+`CivPaths` passes the number from the loaded language record to `TextEncoding`. It builds a table once using `MultiByteToWideChar` on Windows or `iconv` on Linux. To use another ASCII-compatible single-byte page, put its number in `Language.txt` (e.g. `CodePage 1254`) and supply matching resources. The system must support the page and the font must have the glyphs. If the page is missing or unsuitable, the game uses the value of each byte as its character code.
 
 In [two test packs](AE-237.md), the same byte `D0` gave Ğ in 1254 and Š in 1257 without a rebuild. The previous #529 stopped at 1253. Both samples use English resources and are excluded from this PR.
 
