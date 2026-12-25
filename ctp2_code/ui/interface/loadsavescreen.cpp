@@ -43,6 +43,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include <algorithm>
 
 #include "aui.h"
 #include "aui_ldl.h"
@@ -931,7 +932,7 @@ void loadsavescreen_delete( void )
 	SaveInfo	*saveInfo = g_loadsaveWindow->GetSaveInfo();
 	if(saveInfo)
 	{
-		if (saveInfo->pathName.Remove())
+		if (GameFile::CanSaveAt(saveInfo->pathName) && saveInfo->pathName.Remove())
 		{
 			// FIXME ? Do we want to worry about deleting .gw files?
 
@@ -979,23 +980,37 @@ void loadsavescreen_delete( void )
 		}
 		else
 		{
-			Assert( "Couldn't delete file." == 0 );
+			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
 		}
 	}
 	else
 	{
 #ifdef WIN32
-		// Hidden legacy saves and unrelated files are not part of this selection.
-		const std::vector<SavePath> files = gameInfo->path.List(SavePath::Kind::FILES);
-		if (files.size() != static_cast<size_t>(gameInfo->files->GetCount()) ||
-		    !gameInfo->path.List(SavePath::Kind::FOLDERS).empty())
+		// Only the files shown when the player chose this folder are eligible.
+		// Never enumerate again to determine what to delete.
+		const auto files = gameInfo->path.List(SavePath::Kind::FILES);
+		bool safe = files.size() == static_cast<size_t>(gameInfo->files->GetCount())
+		         && gameInfo->path.List(SavePath::Kind::FOLDERS).empty();
+		for (PointerList<SaveInfo>::Walker it(gameInfo->files); safe && it.IsValid(); it.Next())
+		{
+			const SavePath &path = it.GetObj()->pathName;
+			safe = std::find(files.begin(), files.end(), path) != files.end() && GameFile::CanSaveAt(path);
+		}
+		if (!safe)
 		{
 			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
 			return;
 		}
-		const bool removed = gameInfo->path.RemoveDirectoryContents();
-		Assert(removed);
-		if (!removed) return;
+		for (PointerList<SaveInfo>::Walker it(gameInfo->files); it.IsValid(); it.Next())
+		{
+			if (!it.GetObj()->pathName.Remove())
+			{
+				safe = false;
+				break;
+			}
+		}
+		if (!safe || !gameInfo->path.RemoveEmptyDirectory())
+			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
 		g_loadsaveWindow->FillListTwo(NULL);
 		g_loadsaveWindow->SetType(g_loadsaveWindow->GetType());
 #endif // WIN32

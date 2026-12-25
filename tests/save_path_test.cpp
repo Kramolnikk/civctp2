@@ -1,0 +1,49 @@
+// Compile as C++11 with gs/fileio/SavePath.cpp and gs/fileio/Utf8.cpp.
+// Run in a private scratch directory. The test only creates its own tree.
+#include "../ctp2_code/gs/fileio/SavePath.h"
+#include <cassert>
+#include <cstdio>
+
+int main()
+{
+	SavePath root = SavePath::FromUtf8("ctp2-path-test");
+	if (root.Exists() || !root.EnsureDirectory()) return 2;
+	for (const char *name : {"", "..", ".", "../other", "a\\b", "END.", "END ",
+	                         "nul.txt", "CoM1", u8"LPT².log", "x:y", "\xff"})
+		assert(root.Child(name).Empty());
+	for (const char *name : {"CTP2-Auto.sav", "ctp2-previous-P12.sav",
+	                         "CTP2-QUICK.SAV", "CTP2-Replay.dat", ".ctp2-0.writing"})
+		assert(SavePath::ReservedForGame(name));
+	assert(!SavePath::ReservedForGame("CTP2-Auto-Paris.sav"));
+	assert(SavePath::SuggestedName("NUL") != SavePath::SuggestedName("%4EUL"));
+
+	const std::string folderName = std::string(200, 'a') + u8" Київ";
+	const std::string name = std::string(249, 'z') + u8"Ł😺";
+	assert(name.size() == 255);
+	const SavePath folder = root.Child(folderName.c_str());
+	assert(folder.EnsureDirectory());
+	assert(root.List(SavePath::Kind::FOLDERS).at(0) == folder);
+	const SavePath target = folder.Child(name.c_str());
+	assert(!target.Empty() && !target.Exists());
+	SavePath temp, other;
+	FILE *a = target.OpenTemporary(temp);
+	FILE *b = target.OpenTemporary(other);
+	assert(a && b && !(temp == other));
+	assert(std::fputc('A', a) == 'A' && std::fclose(a) == 0);
+	assert(std::fputc('B', b) == 'B' && std::fclose(b) == 0);
+	assert(temp.Replace(target));
+	assert(!folder.RemoveEmptyDirectory());
+	assert(target.IsRegularFile() && other.IsRegularFile());
+	FILE *read = target.Open();
+	assert(read && std::fgetc(read) == 'A' && std::fclose(read) == 0);
+	assert(other.Replace(target));
+	read = target.Open();
+	assert(read && std::fgetc(read) == 'B' && std::fclose(read) == 0);
+	assert(folder.List(SavePath::Kind::FILES).at(0).DisplayName() == name);
+	std::string alias = name;
+	alias[0] = 'Z';
+	const SavePath alternate = folder.Child(alias.c_str());
+	assert(alternate.Empty() || !alternate.Exists());
+	assert(target.Remove() && folder.RemoveEmptyDirectory() && root.RemoveEmptyDirectory());
+	std::puts("Save paths passed: Unicode, 255 bytes, aliases, reserved slots and exclusive work files");
+}

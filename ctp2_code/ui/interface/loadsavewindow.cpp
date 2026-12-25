@@ -922,7 +922,8 @@ SaveInfo *LoadSaveWindow::PrepareSave(const MBCHAR *usePath, const MBCHAR *useNa
 
 	// The edit boxes hold the complete component. A prefix is never proof
 	// that the user selected the same directory or file.
-	if (!SavePath::ValidName(info->gameName) || !SavePath::ValidName(info->fileName))
+	if (!SavePath::ValidName(info->gameName) || !SavePath::ValidName(info->fileName) ||
+	    SavePath::ReservedForGame(info->fileName))
 	{
 		MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
 		return NULL;

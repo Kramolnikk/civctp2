@@ -5,9 +5,9 @@
 #include <string>
 #include <vector>
 
-// The installation directory and command line use the host encoding. New
-// folder and file names come from the game. Existing names stay native from
-// directory enumeration to opening or deleting the selected item.
+// Installation paths enter from legacy system APIs. Game text and command
+// line arguments enter via FromUtf8 or Child. Retain the native spelling
+// returned by directory enumeration until the selected item is opened.
 class SavePath
 {
 public:
@@ -28,6 +28,7 @@ public:
 
 	enum class Slot { Quick, Auto, Previous, Replay };
 	static std::string SlotName(Slot slot, int guest = -1);
+	static bool ReservedForGame(const std::string &name);
 	static bool MatchesSlot(const std::string &name, Slot slot);
 
 	FILE *Open() const;
@@ -40,12 +41,14 @@ public:
 	enum class Kind { FOLDERS, FILES };
 	std::vector<SavePath> List(Kind kind) const;
 	bool Remove() const;
-	bool RemoveDirectoryContents() const;
+	bool RemoveEmptyDirectory() const;
+	bool operator==(const SavePath &other) const { return m_path == other.m_path; }
 	bool Replace(const SavePath &destination) const;
 
 private:
-#ifdef WIN32
+#ifdef _WIN32
 	typedef std::wstring Native;
+	Native ForIO() const;
 #else
 	typedef std::string Native;
 #endif
