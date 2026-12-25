@@ -2904,14 +2904,10 @@ void CivApp::AutoSave(sint32 player, bool isQuickSave)
 	const std::string leaderName = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
 
 	// A guest's checkpoint must not rotate the host's autosave.
-	MBCHAR playerSuffix[16] = "";
-	if (!isQuickSave && g_network.IsActive() && player != g_network.GetPlayerIndex())
-	{
-		sprintf(playerSuffix, "-p%d", player);
-	}
-
-	const std::string filename = isQuickSave ? "CTP2-Quick.sav"
-		: std::string("CTP2-Auto") + playerSuffix + ".sav";
+	const int guest = !isQuickSave && g_network.IsActive() && player != g_network.GetPlayerIndex()
+	                  ? player : -1;
+	const std::string filename = SavePath::SlotName(
+		isQuickSave ? SavePath::Slot::Quick : SavePath::Slot::Auto, guest);
 	C3SAVEDIR       dir = (g_network.IsActive()) ? C3SAVEDIR_MP : C3SAVEDIR_GAME;
 
 	MBCHAR			path[_MAX_PATH];
@@ -2925,7 +2921,7 @@ void CivApp::AutoSave(sint32 player, bool isQuickSave)
 	}
 
 	const SavePath fullpath = folder.Child(filename.c_str());
-	const std::string backup = std::string("CTP2-Previous") + playerSuffix + ".sav";
+	const std::string backup = SavePath::SlotName(SavePath::Slot::Previous, guest);
 	const SavePath previous = folder.Child(backup.c_str());
 	g_isScenario = FALSE;
 	SaveInfo info;
@@ -2972,7 +2968,7 @@ void CivApp::PostLoadQuickSaveAction(sint32 player)
 	MBCHAR			path[_MAX_PATH];
 	if (!g_civPaths->GetSavePath(dir, path)) return;
 
-	const SavePath file = SavePath(path).Child(leaderName.c_str()).Child("CTP2-Quick.sav");
+	const SavePath file = SavePath(path).Child(leaderName.c_str()).Child(SavePath::SlotName(SavePath::Slot::Quick).c_str());
 	if (FILE *f = file.Open())
 	{
 		fclose(f);

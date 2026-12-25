@@ -164,7 +164,7 @@ namespace
 		const std::string name = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
 		const SavePath folder = SavePath(path).Child(name.c_str());
 		if (folder.Empty() || (create && !folder.EnsureDirectory())) return false;
-		fullpath = folder.Child("CTP2-Replay.dat");
+		fullpath = folder.Child(SavePath::SlotName(SavePath::Slot::Replay).c_str());
 		return !fullpath.Empty();
 	}
 }

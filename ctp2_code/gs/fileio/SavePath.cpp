@@ -146,6 +146,38 @@ std::string SavePath::DisplayName() const
 	return std::string();
 }
 
+std::string SavePath::Utf8Path() const
+{
+#ifdef WIN32
+	std::string result;
+	if (!Utf8::FromWide(m_path.data(), m_path.size(), result)) return std::string();
+	return result;
+#else
+	return Utf8::Valid(m_path) ? m_path : std::string();
+#endif
+}
+
+std::string SavePath::SlotName(Slot slot, int guest)
+{
+	if (slot == Slot::Quick) return "CTP2-Quick.sav";
+	if (slot == Slot::Replay) return "CTP2-Replay.dat";
+	std::string result = slot == Slot::Auto ? "CTP2-Auto" : "CTP2-Previous";
+	if (guest >= 0) result += "-p" + std::to_string(guest);
+	return result + ".sav";
+}
+
+bool SavePath::MatchesSlot(const std::string &name, Slot slot)
+{
+	const std::string base = SlotName(slot);
+	if (name == base) return true;
+	if (slot != Slot::Auto && slot != Slot::Previous) return false;
+	const size_t stem = base.size() - 4;
+	if (name.size() <= base.size() + 2 || name.compare(0, stem, base, 0, stem) ||
+	    name.compare(stem, 2, "-p") || name.compare(name.size() - 4, 4, ".sav"))
+		return false;
+	return name.find_first_not_of("0123456789", stem + 2) == name.size() - 4;
+}
+
 std::string SavePath::SystemPath() const
 {
 #ifdef WIN32

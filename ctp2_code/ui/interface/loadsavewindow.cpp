@@ -1058,8 +1058,8 @@ LSSavesListItem::LSSavesListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, Sa
 
 		m_itemText->SetText(name);
 
-		if (!strncmp(info->fileName, "CTP2-Auto", 9) ||
-		    !strncmp(info->fileName, "CTP2-Previous", 13))
+		if (SavePath::MatchesSlot(info->fileName, SavePath::Slot::Auto) ||
+		    SavePath::MatchesSlot(info->fileName, SavePath::Slot::Previous))
 		{
 			m_itemText->SetTextColor(g_colorSet->GetColorRef(COLOR_GRAY));
 		}

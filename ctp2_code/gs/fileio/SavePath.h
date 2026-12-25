@@ -22,6 +22,12 @@ public:
 	SavePath ChildWithNameOf(const SavePath &file) const;
 	std::string DisplayName() const;
 	std::string SystemPath() const;
+	// Unambiguous text for logs and tools, never a lossy system-code-page fallback.
+	std::string Utf8Path() const;
+
+	enum class Slot { Quick, Auto, Previous, Replay };
+	static std::string SlotName(Slot slot, int guest = -1);
+	static bool MatchesSlot(const std::string &name, Slot slot);
 
 	FILE *Open() const;
 	FILE *OpenForWriting() const;
