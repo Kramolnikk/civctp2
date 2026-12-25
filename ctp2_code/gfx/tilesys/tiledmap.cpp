@@ -264,11 +264,18 @@ TiledMap::TiledMap(MapPoint &size)
 		const MBCHAR *    fontNameString  = stringTable->GetString(0);
 		const MBCHAR *    fontSizeString  = stringTable->GetString(1);
 
-		m_font = g_c3ui->LoadBitmapFont(fontNameString, atoi(fontSizeString));
-		Assert(m_font);
+		if (fontNameString && *fontNameString && fontSizeString && atoi(fontSizeString) > 0)
+			m_font = g_c3ui->LoadBitmapFont(fontNameString, atoi(fontSizeString));
 	}
 
 	delete stringTable;
+
+	// A translation can request a face absent from this installation.
+	// Keep the same packaged face and size as other map labels in that case.
+	if (!m_font)
+		m_font = g_c3ui->LoadBitmapFont("arialbd.ttf", 9);
+	if (!m_font)
+		c3errors_FatalDialog("Map", "Cannot load the map font or arialbd.ttf.");
 }
 
 void TiledMap::SetViewPlane(sint32 plane)
