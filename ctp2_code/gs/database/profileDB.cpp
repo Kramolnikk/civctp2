@@ -67,9 +67,13 @@
 #include "c3.h"
 #include "profileDB.h"
 
+#include <cerrno>
+#include <climits>
+
+#include "AgeRecord.h"
 #include "AgreementData.h"      // k_EXPIRATION_NEVER
-#include "c3errors.h"
 #include "Civilisation.h"
+#include "colorset.h"
 #include "CivPaths.h"           // g_civPaths
 #include "Diffcly.h"
 #include "DifficultyRecord.h"   // g_theDifficultyDB
@@ -77,6 +81,7 @@
 #include "GameSettings.h"       // g_theGameSettings
 #include "Globals.h"
 #include "player.h"             // g_player
+#include "RiskRecord.h"
 #include "soundmanager.h"       // g_soundManager
 #include "StrDB.h"              // g_theStringDB
 #include "Token.h"
@@ -85,10 +90,19 @@ extern Diplomacy_Log *      g_theDiplomacyLog;
 
 namespace
 {
-sint32 const                AUDIO_VOLUME_DEFAULT        = 8;
-sint32 const                PLAYER_COUNT_DEFAULT        = 3;
-sint32 const                PLAYER_COUNT_MAX_DEFAULT    = 16;
+// Keep the fallback settings in sync with default/gamedata/profile.txt.
+sint32 const                AUDIO_VOLUME_DEFAULT        = 5;
+sint32 const                PLAYER_COUNT_DEFAULT        = 6;
+sint32 const                CIV_INDEX_DEFAULT           = 16;
 sint32 const                SLIDER_MIDDLE               = 5;
+
+const char *const DEFAULT_MAP_PLUGINS[k_NUM_MAP_PASSES] =
+{
+    R"(dll\\map\\geometric.dll)",
+    R"(dll\\map\\crater.dll)",
+    R"(dll\\map\\plasma2.dll)",
+    R"(dll\\map\\plasma2.dll)"
+};
 
 sint32 const                USE_UNKNOWN                 = 0;
 }
@@ -96,44 +110,44 @@ sint32 const                USE_UNKNOWN                 = 0;
 ProfileDB::ProfileDB()
 :
     m_nPlayers                          (PLAYER_COUNT_DEFAULT),
-    m_ai_on                             (FALSE),
-    m_use_nice_start                    (FALSE),
-    m_use_map_plugin                    (FALSE),
+    m_ai_on                             (TRUE),
+    m_use_nice_start                    (TRUE),
+    m_use_map_plugin                    (TRUE),
     m_use_ipx                           (FALSE),
     m_setupRadius                       (0),
     m_powerPoints                       (0),
-    m_difficulty                        (0),
-    m_risklevel                         (0),
+    m_difficulty                        (2),
+    m_risklevel                         (1),
     m_genocide                          (FALSE),
     m_trade                             (FALSE),
     m_simplecombat                      (FALSE),
-    m_pollution                         (FALSE),
+    m_pollution                         (TRUE),
     m_lineofsight                       (FALSE),
-    m_unitAnim                          (FALSE),
-    m_goodAnim                          (TRUE),
-    m_tradeAnim                         (FALSE),
-    m_waterAnim                         (FALSE),
+    m_unitAnim                          (TRUE),
+    m_goodAnim                          (FALSE),
+    m_tradeAnim                         (TRUE),
+    m_waterAnim                         (TRUE),
     m_libraryAnim                       (FALSE),
-    m_wonderMovies                      (FALSE),
+    m_wonderMovies                      (TRUE),
     m_bounceMessage                     (FALSE),
-    m_messageAdvice                     (FALSE),
+    m_messageAdvice                     (TRUE),
     m_tutorialAdvice                    (FALSE),
     m_enemyMoves                        (TRUE),
-    m_revoltWarning                     (FALSE),
-    m_enemyIntrude                      (FALSE),
-    m_unitLostWarning                   (FALSE),
-    m_tradeLostWarning                  (FALSE),
-    m_cityLostWarning                   (FALSE),
+    m_revoltWarning                     (TRUE),
+    m_enemyIntrude                      (TRUE),
+    m_unitLostWarning                   (TRUE),
+    m_tradeLostWarning                  (TRUE),
+    m_cityLostWarning                   (TRUE),
     m_autocenter                        (TRUE),
-    m_fullScreenMovies                  (FALSE),
-    m_showCityInfluence                 (FALSE),
+    m_fullScreenMovies                  (TRUE),
+    m_showCityInfluence                 (TRUE),
     m_showMapEdge                       (FALSE),
     m_invulnerableTrade                 (FALSE),
     m_fogOfWar                          (FALSE),
     m_startType                         (FALSE),
-    m_autoSave                          (FALSE),
+    m_autoSave                          (TRUE),
     m_playerNumber                      (1),
-    m_civIndex                          (PLAYER_COUNT_MAX_DEFAULT),
+    m_civIndex                          (CIV_INDEX_DEFAULT),
     m_gender                            (GENDER_MALE),
     m_isSaved                           (FALSE),
     m_isScenario                        (FALSE),
@@ -141,47 +155,47 @@ ProfileDB::ProfileDB()
     m_logPlayerStats                    (FALSE),
     m_sfxVolume                         (AUDIO_VOLUME_DEFAULT),
     m_voiceVolume                       (AUDIO_VOLUME_DEFAULT),
-    m_musicVolume                       (AUDIO_VOLUME_DEFAULT),
+    m_musicVolume                       (7),
     m_xWrap                             (TRUE),
     m_yWrap                             (FALSE),
     m_autoGroup                         (FALSE),
-    m_autoDeselect                      (FALSE),
-    m_autoSelectNext                    (FALSE),
-    m_autoSelectFirstUnit               (FALSE),
-    m_autoTurnCycle                     (FALSE),
+    m_autoDeselect                      (TRUE),
+    m_autoSelectNext                    (TRUE),
+    m_autoSelectFirstUnit               (TRUE),
+    m_autoTurnCycle                     (TRUE),
     m_combatLog                         (FALSE),
-    m_useLeftClick                      (FALSE),
-    m_showZoomedCombat                  (FALSE),
+    m_useLeftClick                      (TRUE),
+    m_showZoomedCombat                  (TRUE),
     m_useFingerprinting                 (FALSE),
-    m_useRedbookAudio                   (FALSE),
+    m_useRedbookAudio                   (TRUE),
     m_requireCD                         (FALSE),
     m_protected                         (FALSE),
-	m_tryWindowsResolution              (TRUE),
+	m_tryWindowsResolution              (FALSE),
 #ifdef __AUI_USE_SDL__
 	m_useDirectXBlitter                 (FALSE),
 #else
 	m_useDirectXBlitter                 (TRUE),
 #endif
-    m_screenResWidth                    (640),
-    m_screenResHeight                   (480),
+    m_screenResWidth                    (1024),
+    m_screenResHeight                   (768),
     m_zoomedCombatAlways                (FALSE),
     m_attackEveryone                    (FALSE),
     m_nonRandomCivs                     (FALSE),
-    m_autoEndMultiple                   (FALSE),
+    m_autoEndMultiple                   (TRUE),
     m_wetdry                            (SLIDER_MIDDLE),
     m_warmcold                          (SLIDER_MIDDLE),
-    m_oceanland                         (SLIDER_MIDDLE),
+    m_oceanland                         (3),
     m_islandcontinent                   (SLIDER_MIDDLE),
-    m_homodiverse                       (SLIDER_MIDDLE),
+    m_homodiverse                       (8),
     m_goodcount                         (SLIDER_MIDDLE),
-    m_throneRoom                        (FALSE),
-    m_max_players                       (PLAYER_COUNT_MAX_DEFAULT),
+    m_throneRoom                        (TRUE),
+    m_max_players                       (0),
     m_mapSize                           (MAPSIZE_MEDIUM),
     m_alienEndGame                      (TRUE),
     m_allow_ai_settle_move_cheat        (FALSE),
-    m_unitCompleteMessages              (FALSE),
-    m_nonContinuousUnitCompleteMessages (FALSE),
-    m_debugSlic                         (FALSE),
+    m_unitCompleteMessages              (TRUE),
+    m_nonContinuousUnitCompleteMessages (TRUE),
+    m_debugSlic                         (TRUE),
     m_debugSlicEvents                   (FALSE),
     m_dontKillMessages                  (FALSE),
     m_aiPopCheat                        (TRUE),
@@ -283,7 +297,8 @@ ProfileDB::ProfileDB()
     // Add above this line new profile options
     m_vars                              (new PointerList<ProfileVar>),
     m_loadedFromTutorial                (FALSE),
-    m_dontSave                          (FALSE)
+    m_dontSave                          (FALSE),
+    m_loadingProfile                    (false)
 {
 	for (size_t player = 0; player < k_MAX_PLAYERS; ++player)
 	{
@@ -300,9 +315,9 @@ ProfileDB::ProfileDB()
 
 	for (size_t map_pass = 0; map_pass < k_NUM_MAP_PASSES; ++map_pass)
 	{
-		m_map_plugin_name[map_pass][0]  = 0;
-		m_map_settings[map_pass]        = NULL;
-	};
+		strcpy(m_map_plugin_name[map_pass], DEFAULT_MAP_PLUGINS[map_pass]);
+		m_map_settings[map_pass] = NULL;
+	}
 
 #if defined(_DEBUG)
 	const bool isDebug = true;
@@ -342,11 +357,11 @@ ProfileDB::ProfileDB()
 
 	Var("CivIndex"                   , PV_NUM   , (sint32 *)&m_civIndex         , NULL, false);
 
-	Var("GameName"                   , PV_STRING, NULL, (char *)m_gameName            , false);
-	Var("LeaderName"                 , PV_STRING, NULL, (char*)m_leaderName           , false);
-	Var("LanguageDirectory"          , PV_STRING, NULL, (char*)m_LanguageDirectory    , false);
-	Var("CivName"                    , PV_STRING, NULL, (char*)m_civName              , false);
-	Var("SaveNote"                   , PV_STRING, NULL, (char*)m_saveNote             , false);
+	StringVar("GameName", m_gameName);
+	StringVar("LeaderName", m_leaderName);
+	StringVar("LanguageDirectory", m_LanguageDirectory);
+	StringVar("CivName", m_civName);
+	StringVar("SaveNote", m_saveNote);
 	Var("Gender"                     , PV_NUM   , (sint32 *)&m_gender           , NULL, false);
 
 	Var("NoHumansOnHost"             , PV_BOOL  , &m_noHumansOnHost             , NULL, false);
@@ -379,7 +394,7 @@ ProfileDB::ProfileDB()
 	Var("ZoomedCombatAlways"         , PV_BOOL  , &m_zoomedCombatAlways         , NULL, false);
 	Var("AttackEveryone"             , PV_BOOL  , &m_attackEveryone             , NULL, false);
 	Var("NonRandomCivs"              , PV_BOOL  , &m_nonRandomCivs              , NULL, false);
-	Var("GameWatchDirectory"         , PV_STRING, NULL, (char*)m_gameWatchDirectory   , false);
+	StringVar("GameWatchDirectory", m_gameWatchDirectory);
 	Var("AutoEndMultiple"            , PV_BOOL  , &m_autoEndMultiple            , NULL);
 
 	Var("WetDry"                     , PV_NUM   , &m_wetdry                     , NULL, false);
@@ -417,10 +432,10 @@ ProfileDB::ProfileDB()
 	Var("CityBuiltMessage"           , PV_BOOL  , &m_cityBuiltMessage           , NULL, false);
 	Var("UseAttackMessages"          , PV_BOOL  , &m_useAttackMessages          , NULL, false);
 
-	Var("MapPlugin0"                 , PV_STRING, NULL, (char *)m_map_plugin_name[0]  , false);
-	Var("MapPlugin1"                 , PV_STRING, NULL, (char *)m_map_plugin_name[1]  , false);
-	Var("MapPlugin2"                 , PV_STRING, NULL, (char *)m_map_plugin_name[2]  , false);
-	Var("MapPlugin3"                 , PV_STRING, NULL, (char *)m_map_plugin_name[3]  , false);
+	StringVar("MapPlugin0", m_map_plugin_name[0]);
+	StringVar("MapPlugin1", m_map_plugin_name[1]);
+	StringVar("MapPlugin2", m_map_plugin_name[2]);
+	StringVar("MapPlugin3", m_map_plugin_name[3]);
 
 	Var("OldRegisterClick"           , PV_BOOL  , &m_useOldRegisterClick        , NULL, false);
 	Var("CTP2Mode"                   , PV_BOOL  , &m_useCTP2Mode                , NULL, false);
@@ -471,7 +486,7 @@ ProfileDB::ProfileDB()
 	Var("ColorSet"                   , PV_NUM   , &m_colorSet                   , NULL, false);
 	Var("ShowOrderUnion"             , PV_BOOL  , &m_showOrderUnion             , NULL);
 	Var("RecentAtTop"                , PV_BOOL  , &m_recentAtTop                , NULL);
-	Var("RuleSets"                   , PV_STRING, NULL, m_ruleSets                    , false);
+	StringVar("RuleSets", m_ruleSets);
 	Var("CityClick"                  , PV_BOOL  , &m_cityClick                  , NULL, false);
 	Var("EndTurnWithEmptyBuildQueues", PV_BOOL  , &m_endTurnWithEmptyBuildQueues, NULL, false);
 	Var("RunInBackground"            , PV_BOOL  , &m_runInBackground            , NULL);
@@ -539,157 +554,214 @@ ProfileDB::~ProfileDB()
 	}
 }
 
+BOOL ProfileDB::LoadProfile(const MBCHAR *path, bool allowMissing)
+{
+	if (!path)
+		return FALSE;
+
+	FILE *file = c3files_fopen(C3DIR_DIRECT, path, "r");
+	if (!file)
+		return allowMissing && errno == ENOENT;
+
+	BOOL ok = Parse(file);
+	fclose(file);
+	return ok;
+}
+
 BOOL ProfileDB::Init(BOOL forTutorial)
 {
-	MBCHAR profileName[_MAX_PATH];
-	MBCHAR *profileTxtFile;
-
+	MBCHAR path[_MAX_PATH];
 	if (forTutorial)
 	{
 		m_loadedFromTutorial = TRUE;
-		profileTxtFile = g_civPaths->FindFile(C3DIR_GAMEDATA,
-		                                      "tut_profile.txt", profileName);
+		sint32 const width = m_screenResWidth;
+		sint32 const height = m_screenResHeight;
+		BOOL ok = LoadProfile(g_civPaths->FindFile(C3DIR_GAMEDATA, "tut_profile.txt", path));
+		m_screenResWidth = width;
+		m_screenResHeight = height;
+		return ok;
 	}
-	else
+
+	m_loadingProfile = true;
+	// Start with constructor defaults, then apply game and player overrides.
+	LoadProfile(g_civPaths->FindFile(C3DIR_GAMEDATA, "profile.txt", path, true));
+	if (!LoadProfile(g_civPaths->FindFile(C3DIR_APPBASE, "userprofile.txt", path), true))
 	{
-		profileTxtFile = g_civPaths->FindFile(C3DIR_APPBASE, "userprofile.txt",
-		                                      profileName);
-		if (!profileTxtFile || !c3files_PathIsValid(profileTxtFile))
+		// A read error must not cause Save() or the destructor to overwrite the file.
+		m_dontSave = TRUE;
+	}
+	return TRUE;
+}
+
+void ProfileDB::ApplyNumber(sint32 *target, sint32 value)
+{
+	// These indices depend on the ruleset. Keep both files' entries in order
+	// until the databases are available, including repeated keys.
+	if (target == &m_civIndex || target == &m_difficulty || target == &m_risklevel ||
+	    target == &m_spStartingAge || target == &m_spEndingAge)
+	{
+		if (value < 0 && !(target == &m_spEndingAge && value == -1))
+			return;
+		if (m_loadingProfile)
 		{
-			profileTxtFile = g_civPaths->FindFile(C3DIR_GAMEDATA,
-			                                      "profile.txt", profileName);
+			m_pendingIndices.push_back({target, value});
+			return;
 		}
+
+		sint32 const count = target == &m_civIndex   ? g_theCivilisationDB->NumRecords() :
+		                     target == &m_difficulty ? g_theDifficultyDB->NumRecords() :
+		                     target == &m_risklevel  ? g_theRiskDB->NumRecords() :
+		                                               g_theAgeDB->NumRecords();
+		if (value < count)
+			*target = value;
+		return;
 	}
 
-	if (profileTxtFile)
+	// Check the bounds before assignment so a bad override retains the last
+	// usable value. The display backend checks the available resolutions.
+	sint32 lower = 0;
+	sint32 upper = INT_MAX;
+	const void *field = target; // Map size and gender are registered enum fields.
+	if (field == &m_nPlayers)
 	{
-		FILE * pro_file = c3files_fopen(C3DIR_DIRECT, profileTxtFile, "r");
-
-		if (pro_file)
-		{
-			sint32 const    saved_width     = m_screenResWidth;
-			sint32 const    saved_height    = m_screenResHeight;
-			BOOL const      res             = Parse(pro_file);
-			fclose(pro_file);
-
-			if (res)
-			{
-				Save();
-			}
-
-			if (forTutorial)
-			{
-				m_screenResWidth = saved_width;
-				m_screenResHeight = saved_height;
-			}
-
-			return res;
-		}
+		lower = 2;
+		upper = k_MAX_PLAYERS;
 	}
-	else
+	else if (field == &m_max_players)
+		upper = k_MAX_PLAYERS; // 0 uses the initial player count
+	else if (field == &m_playerNumber)
 	{
-		m_nPlayers  = PLAYER_COUNT_DEFAULT;
-		m_ai_on     = FALSE;
+		lower = 1;
+		upper = k_MAX_PLAYERS - 1;
 	}
+	else if (field == &m_mapSize)
+		upper = MAPSIZE_GIGANTIC;
+	else if (field == &m_gender)
+		upper = GENDER_MAX - 1;
+	else if (field == &m_sfxVolume || field == &m_voiceVolume || field == &m_musicVolume ||
+	         field == &m_wetdry || field == &m_warmcold || field == &m_oceanland ||
+	         field == &m_islandcontinent || field == &m_homodiverse || field == &m_goodcount)
+		upper = 10;
+	else if (field == &m_screenResWidth || field == &m_screenResHeight || field == &m_mouseScrollIntervalMs)
+		lower = 1;
+	else if (field == &m_keyboardScrollSteps)
+	{
+		lower = 1;
+		upper = k_MAX_KEYBOARD_SCROLL_STEPS;
+	}
+	else if (field == &m_cheat_age)
+		upper = 5; // TurnCount debug presets
+	else if (field == &m_showCityNameAlpha)
+		upper = pixelutils_OPAQUE;
+	else if (field == &m_unitSpeed)
+		upper = 9;
+	else if (field == &m_mouseSpeed)
+		upper = 15;
+	else if (field == &m_richness)
+		upper = 100;
+	else if (field == &m_colorSet)
+		upper = k_MAX_COLOR_SET - 1;
+	else if (field == &m_scrollDelay)
+		upper = INT_MAX / 100; // Converted from tenths of a second to milliseconds
+	else if (field == &m_autoExpireTreatyTurn)
+		lower = k_EXPIRATION_NEVER;
 
-	return FALSE;
+	if (value >= lower && value <= upper)
+		*target = value;
+}
+
+void ProfileDB::FinishLoading()
+{
+	if (!m_loadingProfile)
+		return;
+
+	// A mod can provide fewer entries than the built-in defaults expect.
+	if (m_difficulty >= g_theDifficultyDB->NumRecords())
+		m_difficulty = 0;
+	if (m_risklevel >= g_theRiskDB->NumRecords())
+		m_risklevel = 0;
+
+	m_loadingProfile = false;
+	for (const PendingIndex &index : m_pendingIndices)
+		ApplyNumber(index.target, index.value);
+	m_pendingIndices.clear();
+	Save();
+}
+
+static char *TrimProfileField(char *s)
+{
+	while (isspace(static_cast<unsigned char>(*s)))
+		++s;
+
+	char *end = s + strlen(s);
+	while (end > s && isspace(static_cast<unsigned char>(end[-1])))
+		*--end = '\0';
+	return s;
 }
 
 BOOL ProfileDB::Parse(FILE *file)
 {
-	char line[k_MAX_NAME_LEN];
-	sint32 linenum = 0;
-	while(!feof(file)) {
-		if(fgets(line, k_MAX_NAME_LEN, file) == NULL)
-			return TRUE;
-		linenum++;
-		size_t len = strlen(line);
-
-		while(len > 0 && isspace(line[len - 1])) {
-			line[len - 1] = 0;
-			len--;
+	char line[k_MAX_NAME_LEN + 64]; // Room for the key and '=' as well as the value.
+	while (!feof(file) && !ferror(file))
+	{
+		// Consume a whole line even when it is too long or contains a stray NUL.
+		size_t len = 0;
+		int c;
+		while ((c = fgetc(file)) != EOF && c != '\n')
+		{
+			if (len < sizeof(line))
+				line[len++] = static_cast<char>(c);
 		}
-
-		char *  name  = line;
-		while(isspace(*name) && *name != 0) {
-			name++;
-		}
-		if(*name == 0 || *name == '#') {
+		if (len == sizeof(line) || memchr(line, '\0', len) || ferror(file))
 			continue;
-		}
-		if(!isalpha(*name)) {
-			c3errors_ErrorDialog("Profile", "Line %d: name must start with a letter", linenum);
-			return FALSE;
-		}
+		line[len] = '\0';
 
-		char *  value = name + 1;
-		while(*value != '=' && *value != 0) {
-			if(isspace(*value))
-				*value = 0;
-			value++;
-		}
-		if(*value != '=') {
-			c3errors_ErrorDialog("Profile", "Line %d: no = found", linenum);
-			return FALSE;
-		}
-		*value = 0;
-		value++;
-		while(isspace(*value) && *value != 0) {
-			value++;
-		}
+		char *equals = strchr(line, '=');
+		if (!equals)
+			continue;
 
+		*equals = '\0';
+		const char *name = TrimProfileField(line);
+		const char *value = TrimProfileField(equals + 1);
 
-
-
-
-		PointerList<ProfileVar>::Walker walk(m_vars);
-		bool found = false;
-		while(walk.IsValid() && !found) {
+		// A bad setting leaves the previous value in place. Keep reading later lines.
+		for (PointerList<ProfileVar>::Walker walk(m_vars); walk.IsValid(); walk.Next())
+		{
 			ProfileVar *var = walk.GetObj();
-			if(stricmp(var->m_name, name) == 0) {
-				found = true;
-				switch(var->m_type) {
-					case PV_BOOL:
-						if(*value == 0) {
-							c3errors_ErrorDialog("Profile", "Line %d: no value found", linenum);
-							return FALSE;
-						}
-						if(stricmp(value, "yes") == 0 ||
-						   stricmp(value, "true") == 0 ||
-						   stricmp(value, "1") == 0) {
-							*var->m_numValue = 1;
-						} else if(stricmp(value, "no") == 0 ||
-								  stricmp(value, "false") == 0 ||
-								  stricmp(value, "0") == 0) {
-							*var->m_numValue = 0;
-						} else {
-							c3errors_ErrorDialog("Profile", "Line %d: %s is an illegal value for %s", value, var->m_name);
-							return FALSE;
-						}
-						break;
-					case PV_NUM:
-						if(*value == 0) {
-							c3errors_ErrorDialog("Profile", "Line %d: no value found", linenum);
-							return FALSE;
-						}
-						*var->m_numValue = atoi(value);
-						break;
-					case PV_STRING:
-						if(strlen(value) > k_MAX_NAME_LEN - 1) {
-							c3errors_ErrorDialog("Profile", "Line %d: string too long");
-							return FALSE;
-						}
-						strcpy(var->m_stringValue, value);
-						break;
-					default:
-						Assert(FALSE);
+			if (stricmp(var->m_name, name) != 0)
+				continue;
+
+			switch (var->m_type)
+			{
+				case PV_BOOL:
+					if (!stricmp(value, "yes") || !stricmp(value, "true") || !strcmp(value, "1"))
+						*var->m_numValue = TRUE;
+					else if (!stricmp(value, "no") || !stricmp(value, "false") || !strcmp(value, "0"))
+						*var->m_numValue = FALSE;
+					break;
+				case PV_NUM:
+				{
+					char *end;
+					errno = 0;
+					long number = strtol(value, &end, 10);
+					if (end != value && !*end && errno != ERANGE && number >= INT_MIN && number <= INT_MAX)
+						ApplyNumber(var->m_numValue, static_cast<sint32>(number));
+					break;
 				}
+				case PV_STRING:
+					if (strlen(value) >= var->m_stringCapacity)
+						break;
+					// Only the optional map filter can be explicitly disabled.
+					if (!strncmp(var->m_name, "MapPlugin", 9) &&
+					    (!*value || (var->m_stringValue != m_map_plugin_name[1] && !stricmp(value, "none"))))
+						break;
+					strcpy(var->m_stringValue, value);
+					break;
 			}
-			walk.Next();
+			break;
 		}
 	}
-
-	return TRUE;
+	return !ferror(file);
 }
 
 void ProfileDB::SetTutorialAdvice( BOOL val )
@@ -897,11 +969,19 @@ void ProfileDB::Var(const char *name, PROF_VAR_TYPE type, sint32 *numValue,
 
 void ProfileDB::Save()
 {
-	if(m_loadedFromTutorial || m_dontSave) {
+	if(m_loadedFromTutorial || m_dontSave || m_loadingProfile) {
 		return;
 	}
 
+#ifdef __linux__
+	// Resolve the existing spelling before "w" can create a second file.
+	MBCHAR path[_MAX_PATH];
+	if (!g_civPaths->FindFile(C3DIR_APPBASE, "userprofile.txt", path))
+		return;
+	FILE *file = c3files_fopen(C3DIR_DIRECT, CI_FixName(path), "w");
+#else
 	FILE *file = c3files_fopen(C3DIR_APPBASE, "userprofile.txt", "w");
+#endif
 	if(file) {
 		PointerList<ProfileVar>::Walker walk(m_vars);
 		while(walk.IsValid()) {

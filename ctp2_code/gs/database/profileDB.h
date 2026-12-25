@@ -119,6 +119,8 @@ enum WORLD_SHAPE
 // Project imports
 //----------------------------------------------------------------------------
 
+#include <vector>
+
 #include "c3debug.h"            // Assert
 #include "c3types.h"            // MBCHAR, sint..., uint...
 #include "civarchive.h"         // CivArchive
@@ -139,12 +141,13 @@ class ProfileVar
 {
 public:
     ProfileVar(const char *name, PROF_VAR_TYPE type, sint32 *numValue,
-               char *stringValue, bool visible)
+               char *stringValue, bool visible, size_t stringCapacity = 0)
     :
         m_name          (name),
         m_type          (type),
         m_numValue      (numValue),
         m_stringValue   (stringValue),
+        m_stringCapacity(stringCapacity),
         m_visible       (visible)
     { ; }
 
@@ -152,6 +155,7 @@ public:
     PROF_VAR_TYPE m_type;
     sint32 *m_numValue;
     char *m_stringValue;
+    size_t m_stringCapacity;
     bool m_visible;
 };
 
@@ -446,6 +450,24 @@ private:
     BOOL m_loadedFromTutorial;
     BOOL m_dontSave;
 
+    struct PendingIndex
+    {
+        sint32 *target;
+        sint32 value;
+    };
+
+    std::vector<PendingIndex> m_pendingIndices;
+    bool m_loadingProfile;
+
+    BOOL LoadProfile(const MBCHAR *path, bool allowMissing = false);
+    void ApplyNumber(sint32 *target, sint32 value);
+
+    template <size_t N>
+    void StringVar(const char *name, char (&value)[N])
+    {
+        m_vars->AddTail(new ProfileVar(name, PV_STRING, NULL, value, false, N));
+    }
+
 	// Like strcpy, but skips copying when dst == src because
 	// strcpy does not support it.
 	static char* safe_strcpy(char * dst, const char * src) {
@@ -457,6 +479,7 @@ public:
     ProfileDB();
     ~ProfileDB();
     BOOL Init(BOOL forTutorial);
+    void FinishLoading();
 
     void DefaultSettings();
 

@@ -1340,6 +1340,8 @@ sint32 CivApp::InitializeApp(HINSTANCE hInstance, int iCmdShow)
 		return -1;
 	}
 
+	g_theProfileDB->FinishLoading();
+
 	g_theProgressWindow->StartCountingTo( 550 );
 
 	InitializeGreatLibrary();
