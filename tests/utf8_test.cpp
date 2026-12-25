@@ -3,8 +3,31 @@
 #include <cassert>
 #include <cstdio>
 
-int main()
+// Optionally check one resource with the exact streaming reader used by
+// the game. The Python boundary tests supply a binary file as argv[1].
+int main(int argc, char **argv)
 {
+	if (argc == 2)
+	{
+#ifdef _MSC_VER
+		std::FILE *input = nullptr;
+		if (fopen_s(&input, argv[1], "rb")) return 2;
+#else
+		std::FILE *input = std::fopen(argv[1], "rb");
+		if (!input) return 2;
+#endif
+		size_t line;
+		const char *error = Utf8::CheckResource(input, line);
+		if (!error) assert(std::ftell(input) == 0);
+		std::fclose(input);
+		std::printf("%lu %s\n", static_cast<unsigned long>(line), error ? error : "ok");
+		return error ? 1 : 0;
+	}
+	const char span[] = {'A', '\xd0', '\x81', '\xe4'};
+	assert(Utf8::Prefix(span, 2) == 1);
+	assert(Utf8::Prefix(span, 3) == 3);
+	assert(Utf8::Prefix(span, 4) == 3);
+
 	const std::string text = "A\xc5\x81\xd0\x87\xe9\x9b\xa8\xf0\x9f\x98\xba" "e\xcc\x81";
 	const uint32_t expected[] = { 'A', 0x141, 0x407, 0x96e8, 0x1f63a, 'e', 0x301 };
 	const char *start = text.c_str(), *end = start + text.size(), *it = start;

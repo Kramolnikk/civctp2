@@ -4,7 +4,9 @@
 Run at the repository root with Python 3.9+. Without arguments check the
 current tracked resources for strict UTF-8. To reproduce the conversion on
 a clean checkout, pass --from-tree HEAD --write, then --from-tree HEAD to
-verify. No normalisation, newline translation or BOM insertion.
+verify. With --to-tree compare to a committed migration, independent of
+later edits. Use --check PATH to validate a translation before installation.
+No normalisation, newline translation or BOM insertion.
 """
 import argparse
 import collections
@@ -63,9 +65,33 @@ def transcode(name, data):
 
 
 def check(name, data):
-    if b"\0" in data or data.startswith(b"\xef\xbb\xbf"):
-        raise ValueError(f"{name}: embedded NUL or byte order mark")
-    data.decode("utf-8")
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        line = data.count(b"\n", 0, exc.start) + 1
+        raise ValueError(f"line {line}, byte {exc.start + 1}: invalid UTF-8") from exc
+    if data.startswith(b"\xef\xbb\xbf"):
+        raise ValueError("line 1: remove the UTF-8 byte order mark")
+    for value in (b"\0", b"\x1a"):
+        at = data.find(value)
+        if at != -1:
+            line = data.count(b"\n", 0, at) + 1
+            raise ValueError(f"line {line}: embedded NUL or SUB")
+
+
+def tree_files(ref, names, roots):
+    tree = git("rev-parse", "--verify", ref + "^{tree}").decode().strip()
+    if names != sorted(resources(git("ls-tree", "-r", "--name-only", "-z", tree, *roots))):
+        raise ValueError(f"resource list differs from {ref}")
+    batch = "".join(tree + ":" + name + "\n" for name in names)
+    blobs = io.BytesIO(subprocess.check_output(
+        ["git", "cat-file", "--batch"], input=batch.encode("utf-8")))
+    for name in names:
+        size = int(blobs.readline().split()[-1])
+        data = blobs.read(size)
+        if blobs.read(1) != b"\n":
+            raise ValueError(f"{name}: incomplete Git object")
+        yield data
 
 
 def main():
@@ -73,7 +99,26 @@ def main():
     parser.add_argument("--from-tree", metavar="COMMIT")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--manifest", action="store_true")
+    parser.add_argument("--to-tree", metavar="COMMIT")
+    parser.add_argument("--check", type=pathlib.Path, metavar="PATH")
     args = parser.parse_args()
+    if args.check:
+        if args.write or args.from_tree or args.to_tree or args.manifest:
+            parser.error("--check cannot be combined with conversion options")
+        paths = ([args.check] if args.check.is_file() else
+                 sorted(p for p in args.check.rglob("*")
+                        if p.is_file() and p.suffix.lower() in SUFFIXES))
+        if not paths:
+            parser.error("no text resources")
+        for path in paths:
+            try:
+                check(path, path.read_bytes())
+            except ValueError as exc:
+                parser.error(f"{path}: {exc}")
+        print(f"{len(paths)} files checked")
+        return
+    if args.to_tree and (not args.from_tree or args.write):
+        parser.error("--to-tree requires --from-tree and read-only mode")
     if args.write and not args.from_tree:
         parser.error("--write requires --from-tree")
     roots = ["--", "ctp2_data", "Scenarios"]
@@ -83,23 +128,20 @@ def main():
     pending = {}
     counts = collections.Counter()
     if args.from_tree:
-        tree = git("rev-parse", "--verify", args.from_tree + "^{tree}").decode().strip()
-        if names != sorted(resources(git("ls-tree", "-r", "--name-only", "-z", tree, *roots))):
-            parser.error("resource list differs from the reference tree")
-        batch = "".join(tree + ":" + name + "\n" for name in names)
-        blobs = io.BytesIO(subprocess.check_output(
-            ["git", "cat-file", "--batch"], input=batch.encode("utf-8")))
+        before = tree_files(args.from_tree, names, roots)
+    if args.to_tree:
+        after = tree_files(args.to_tree, names, roots)
     for name in names:
         path = pathlib.Path(name)
-        if path.resolve() != pathlib.Path.cwd().resolve() / path:
-            parser.error(f"{name}: unexpected link")
-        data = path.read_bytes()
         try:
+            if args.to_tree:
+                data = next(after)
+            else:
+                if path.resolve() != pathlib.Path.cwd().resolve() / path:
+                    parser.error(f"{name}: unexpected link")
+                data = path.read_bytes()
             if args.from_tree:
-                size = int(blobs.readline().split()[-1])
-                source = blobs.read(size)
-                if blobs.read(1) != b"\n":
-                    parser.error(f"{name}: incomplete Git object")
+                source = next(before)
                 page, expected = transcode(name, source)
                 check(name, expected)
                 if data != expected:
