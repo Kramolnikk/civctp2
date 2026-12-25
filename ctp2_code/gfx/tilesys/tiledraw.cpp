@@ -4838,15 +4838,14 @@ sint32 TiledMap::DrawChatLine(aui_Surface *surface, const ChatText &line, sint32
 	if (!m_font) return x;
 
 	const sint32 height = m_font->GetMaxHeight();
-	auto draw = [&](aui_BitmapFont *font, const std::string &text) {
-		RECT rect = { x, y, x + font->GetStringWidth(text.c_str()), y + height };
-		x = rect.right;
-		font->DrawString(surface, &rect, &rect, text.c_str(), 0, GetColorRef(COLOR_BLACK), 0);
-		OffsetRect(&rect, -1, -1);
-		font->DrawString(surface, &rect, &rect, text.c_str(), 0, color, 0);
-	};
-	draw(m_font, line.m_prefix);
-	draw(m_font, line.m_text);
+	std::string text = line.m_prefix + line.m_text;
+	if (text.empty() || x >= surface->Width()) return x;
+	m_font->TruncateString(&text[0], surface->Width() - x);
+	RECT rect = { x, y, x + m_font->GetStringWidth(text.c_str()), y + height };
+	x = rect.right;
+	m_font->DrawString(surface, &rect, &rect, text.c_str(), 0, GetColorRef(COLOR_BLACK), 0);
+	OffsetRect(&rect, -1, -1);
+	m_font->DrawString(surface, &rect, &rect, text.c_str(), 0, color, 0);
 	return x;
 }
 

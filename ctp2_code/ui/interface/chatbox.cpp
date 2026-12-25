@@ -35,7 +35,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
-#include <algorithm>
+#include <deque>
 #include <string>
 
 #include "aui_surface.h"
@@ -94,6 +94,57 @@ extern Pollution                *g_thePollution;
 
 ChatBox				*g_chatBox = NULL;
 
+// Chat contains arbitrary player input. Keep color separate from text,
+// including when the window is resized and the history is laid out again.
+class ChatHistory : public c3_HyperTextBox
+{
+public:
+	ChatHistory(AUI_ERRCODE *result, uint32 id, const MBCHAR *block)
+	: aui_ImageBase(block), aui_TextBase(block, (const MBCHAR *)NULL),
+	  c3_HyperTextBox(result, id, block) {}
+
+	void Append(const std::string &text, COLORREF color)
+	{
+		m_lines.push_back({text + "\n", color});
+		if (m_lines.size() > k_AUI_HYPERTEXTBOX_LDL_MAXSTATICS)
+			m_lines.pop_front();
+
+		// Keep GetHyperText() in sync with recent messages, including
+		// literal angle brackets. The layout has its own cap on rows.
+		std::string history;
+		for (const auto &line : m_lines) history += line.text;
+		if (history.size() > m_hyperMaxLen)
+		{
+			m_hyperMaxLen = static_cast<uint32>(history.size() * 2);
+			delete[] m_hyperText;
+			m_hyperText = new MBCHAR[m_hyperMaxLen + 1];
+		}
+		m_hyperCurLen = static_cast<uint32>(history.size());
+		memcpy(m_hyperText, history.c_str(), m_hyperCurLen + 1);
+		m_hyperColor = color;
+		LayoutText(m_lines.back().text.c_str(), true);
+		RepositionRanger();
+		m_ranger->SetValue(m_ranger->GetValueX(), m_ranger->GetMaximumY());
+	}
+
+private:
+	AUI_ERRCODE AddHyperStatics(const MBCHAR *) override
+	{
+		RemoveHyperStatics();
+		m_curStaticPos.x = m_curStaticPos.y = m_virtualHeight = 0;
+		for (const auto &line : m_lines)
+		{
+			m_hyperColor = line.color;
+			AUI_ERRCODE result = LayoutText(line.text.c_str(), true);
+			if (!AUI_SUCCESS(result)) return result;
+		}
+		return AUI_ERRCODE_OK;
+	}
+
+	struct Line { std::string text; COLORREF color; };
+	std::deque<Line> m_lines;
+};
+
 void ChatBox::Initialize(void)
 {
 	g_chatBox = new ChatBox;
@@ -129,14 +180,6 @@ ChatBox::~ChatBox()
 	delete m_chatWindow;
 }
 
-void ChatBox::AddText(const MBCHAR *text)
-{
-	m_chatWindow->GetTextBox()->AppendHyperText(text);
-
-	aui_Ranger *ranger = m_chatWindow->GetTextBox()->GetRanger();
-	ranger->SetValue(ranger->GetValueX(), ranger->GetMaximumY());
-}
-
 void ChatBox::SetActive(bool active)
 {
 	if (!m_chatWindow) return;
@@ -157,22 +200,7 @@ void ChatBox::SetActive(bool active)
 void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text, const MBCHAR *prefix)
 {
 	const COLORREF color = g_colorSet->GetColorRef(g_colorSet->ComputePlayerColor(playerNum));
-	char tag[20];
-	sprintf(tag, "<c:%u,%u,%u>", unsigned(GetRValue(color)), unsigned(GetGValue(color)),
-		unsigned(GetBValue(color)));
-
-	// Escape network text before adding our own formatting commands.
-	auto plainText = [](std::string value) {
-		std::replace(value.begin(), value.end(), '<', '(');
-		std::replace(value.begin(), value.end(), '>', ')');
-		return value;
-	};
-
-	std::string line = tag;
-	if (prefix) line += plainText(prefix);
-	line += prefix ? plainText(text) : text;
-	line += "<e>\n";
-	AddText(line.c_str());
+	m_chatWindow->GetTextBox()->Append(std::string(prefix ? prefix : "") + text, color);
 
 	if (g_c3ui->GetWindow(m_chatWindow->Id()) == NULL)
 	{
@@ -215,7 +243,7 @@ AUI_ERRCODE ChatWindow::InitCommonLdl(const MBCHAR *ldlBlock)
 	AUI_ERRCODE		errcode = AUI_ERRCODE_OK;
 
 	sprintf(controlBlock, "%s.%s", ldlBlock, "ChatTextBox");
-	m_textBox = new c3_HyperTextBox(&errcode, aui_UniqueId(), controlBlock, NULL, nullptr);
+	m_textBox = new ChatHistory(&errcode, aui_UniqueId(), controlBlock);
 	Assert( AUI_NEWOK(m_textBox, errcode) );
 	if ( !AUI_NEWOK(m_textBox, errcode) ) return AUI_ERRCODE_MEMALLOCFAILED;
 	AddControl(m_textBox);

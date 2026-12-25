@@ -7,8 +7,9 @@
 #include "primitives.h"
 #include "colorset.h"
 #include "c3window.h"
+#include "net_const.h"
 
-#define k_CHATBOX_LINE_LENGTH			60
+#define k_CHATBOX_LINE_LENGTH k_MAX_CHAT_LEN
 
 
 
@@ -33,7 +34,7 @@ class aui_Surface;
 class aui_BitmapFont;
 class aui_Window;
 class C3TextField;
-class c3_HyperTextBox;
+class ChatHistory;
 class ChatBox;
 
 class ChatWindow : public C3Window
@@ -58,7 +59,7 @@ public:
 
 	BOOL CheckForEasterEggs(const MBCHAR *s);
 
-	c3_HyperTextBox	*   GetTextBox(void) const { return m_textBox; }
+	ChatHistory	*   GetTextBox(void) const { return m_textBox; }
 	C3TextField	*       GetTextField(void) const { return m_textField; }
 	ChatBox	*           GetChatBox(void) const { return m_chatBox; }
 
@@ -66,7 +67,7 @@ public:
 	static void ChatCallback(aui_Control *control, uint32 action, uint32 data, Cookie cookie) ;
 
 private:
-	c3_HyperTextBox		*m_textBox;
+	ChatHistory		*m_textBox;
 	C3TextField			*m_textField;
 	ChatBox				*m_chatBox;
 };
@@ -82,7 +83,6 @@ public:
 	bool IsActive(void) { return m_active; }
 	void SetActive(bool active);
 
-	void AddText(const MBCHAR *text);
 	void AddLine(sint32 playerNum, const MBCHAR *text, const MBCHAR *prefix = NULL);
 
 private:

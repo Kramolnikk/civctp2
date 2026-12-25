@@ -29,6 +29,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Graphemes.h"
 #include "ctp2_listitem.h"
 #include "c3_hypertextbox.h"
 
@@ -230,6 +231,11 @@ AUI_ERRCODE c3_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 		hyperText = m_hyperText;
 	}
 
+	return LayoutText(hyperText, false);
+}
+
+AUI_ERRCODE c3_HyperTextBox::LayoutText(const MBCHAR *hyperText, bool literal)
+{
 	size_t len = strlen( hyperText );
 	if ( !len ) return AUI_ERRCODE_OK;
 
@@ -245,7 +251,7 @@ AUI_ERRCODE c3_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 
 	while ( ptr != stop )
 	{
-		if ( *ptr == '<' )
+		if (!literal && *ptr == '<')
 		{
 			switch ( *++ptr )
 			{
@@ -367,7 +373,7 @@ AUI_ERRCODE c3_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 		}
 		else
 		{
-			const MBCHAR *nextCmd = strchr( ptr, '<' );
+			const MBCHAR *nextCmd = literal ? NULL : strchr(ptr, '<');
 			len = nextCmd ? nextCmd - ptr : strlen( ptr );
 
 			const MBCHAR *nextLine = strchr( ptr, '\n' );
@@ -378,16 +384,6 @@ AUI_ERRCODE c3_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 
 			while ( ptr != subStop )
 			{
-#if 0
-				if (*ptr == '\n' && len == 1) {
-					ptr++;
-					m_curStaticPos.x = 0;
-					sint32 offset = m_virtualHeight - m_curStaticPos.y;
-					m_curStaticPos.y += offset;
-					m_virtualHeight += offset;
-					continue;
-				}
-#endif
 				aui_Static *hs = CreateHyperStatic(
 					ptr,
 					static_cast<uint32>(len),
@@ -432,7 +428,17 @@ AUI_ERRCODE c3_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 						NULL,
 						NULL,
 						&ptr,
-						subStop );
+						subStop, literal );
+
+					if (literal)
+					{
+						// A long unbroken word can span several rows. Keep clusters
+						// together, even if a single one is wider than the box.
+						const Utf8::Graphemes clusters(start);
+						const size_t split = clusters.Floor(ptr - start);
+						ptr = start + (split ? split : clusters.Right(0));
+						if (ptr > subStop) ptr = subStop;
+					}
 
 					if ( ptr == subStop )
 					{
@@ -462,7 +468,7 @@ AUI_ERRCODE c3_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 							&testPtr,
 							testSubStop );
 
-						if ( penPos.x > wrap.right )
+						if (!literal && penPos.x > wrap.right)
 						{
 							hs->Move(
 								m_curStaticPos.x = 0,
