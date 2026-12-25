@@ -3095,16 +3095,15 @@ void ChatCommand::Execute(sint32 argc, char **argv)
 {
 	MBCHAR str[k_MAX_CHAT_LEN];
 	size_t pos = 0;
-
-	for(sint32 i = 1; i < argc; i++) {
-		if(pos + strlen(argv[i]) >= k_MAX_CHAT_LEN)
-			break;
-		memcpy(&str[pos], argv[i], strlen(argv[i]));
-		pos += strlen(argv[i]);
-		str[pos++] = ' ';
+	for (sint32 i = 1; i < argc; ++i) {
+		const size_t length = strlen(argv[i]);
+		if (pos + (i > 1 ? 1 : 0) + length >= sizeof(str)) return;
+		if (i > 1) str[pos++] = ' ';
+		memcpy(str + pos, argv[i], length);
+		pos += length;
 	}
 	str[pos] = 0;
-	g_network.SendChatText(str, strlen(str));
+	g_network.SendChatText(str, pos);
 }
 
 void ReadinessCommand::Execute(sint32 argc, char **argv)

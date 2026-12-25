@@ -122,6 +122,7 @@
 #include "wonderutil.h"
 
 extern Background	*g_background;
+extern RECT g_backgroundViewport;
 extern C3UI         *g_c3ui;
 extern ScreenManager *g_screenManager;
 
@@ -4839,8 +4840,10 @@ sint32 TiledMap::DrawChatLine(aui_Surface *surface, const ChatText &line, sint32
 
 	const sint32 height = m_font->GetMaxHeight();
 	std::string text = line.m_prefix + line.m_text;
-	if (text.empty() || x >= surface->Width()) return x;
-	m_font->TruncateString(&text[0], surface->Width() - x);
+	// The map surface extends past the visible screen on either side.
+	const sint32 right = std::min<sint32>(surface->Width(), g_backgroundViewport.right);
+	if (text.empty() || x >= right) return x;
+	m_font->TruncateString(&text[0], right - x);
 	RECT rect = { x, y, x + m_font->GetStringWidth(text.c_str()), y + height };
 	x = rect.right;
 	m_font->DrawString(surface, &rect, &rect, text.c_str(), 0, GetColorRef(COLOR_BLACK), 0);

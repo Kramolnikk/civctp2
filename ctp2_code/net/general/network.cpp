@@ -39,6 +39,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "NetText.h"
 #include "c3debug.h"
 #include "Cell.h"
 
@@ -2410,6 +2411,9 @@ void Network::AddChatText(MBCHAR *str, uint8 from, BOOL priv)
 
 void Network::SendChatText(MBCHAR *str, size_t len)
 {
+	if (!str || !len || len >= k_MAX_CHAT_LEN || strlen(str) != len || !Utf8::Valid(str, len))
+		return;
+
 	if(str[0] == '/') {
 		if(stricmp(str, "/rules") == 0) {
 			char buf[1024];
@@ -2434,7 +2438,7 @@ void Network::SendChatText(MBCHAR *str, size_t len)
 			}
 
 			if(TeamsEnabled()) {
-				sprintf(buf, "Teammates: ");
+				std::string teammates = "Teammates: ";
 				sint32 i;
 				for(i = 1; i < k_MAX_PLAYERS; i++) {
 					if(i == m_playerIndex)
@@ -2444,45 +2448,27 @@ void Network::SendChatText(MBCHAR *str, size_t len)
 					if(g_player[i]->m_networkGroup == g_player[m_playerIndex]->m_networkGroup) {
 						char civname[1024];
 						g_player[i]->m_civilisation->GetSingularCivName(civname);
-						sprintf(buf + strlen(buf), "%s(%s)  ",
-								g_player[i]->m_civilisation->GetLeaderName(),
-								civname);
+						teammates += g_player[i]->m_civilisation->GetLeaderName();
+						teammates += "(";
+						teammates += civname;
+						teammates += ")  ";
 					}
 				}
-				g_chatBox->AddLine(m_playerIndex, buf);
+				g_chatBox->AddLine(m_playerIndex, teammates.c_str());
 			}
 		} else if(strnicmp(str, "/msg", 4) == 0) {
-			char destination[256];
 			sint32 dest = -1;
-			sint32 d = 0;
 			char *c = &str[4];
-			while(*c && isspace(*c))
-				c++;
+			while (NetText::IsSpace(*c)) ++c;
 
-			if(*c) {
-				while(!isspace(*c) && *c) {
-					destination[d] = *c;
-					c++; d++;
-				}
-				destination[d] = 0;
-				if(*c) {
-					if(!isdigit(destination[0])) {
-						sint32 p;
-						for(p = 0; p < k_MAX_PLAYERS; p++) {
-							if(!g_player[p])
-								continue;
-
-							char name[256];
-							const char *ln;
-							char *n;
-
-							for(n = &name[0], ln = g_player[p]->m_civilisation->GetLeaderName();
-							*ln && !isspace(*ln); ln++, n++)
-								*n = *ln;
-							*n = 0;
-
-							if(g_player[p] &&
-								stricmp(destination, name) == 0) {
+			if (*c) {
+				const char *destination = c;
+				while (*c && !NetText::IsSpace(*c)) ++c;
+				if (*c) {
+					if (*destination < '0' || *destination > '9') {
+						for (sint32 p = 0; p < k_MAX_PLAYERS; ++p) {
+							if (g_player[p] && NetText::MatchesName(destination, c - destination,
+							        g_player[p]->m_civilisation->GetLeaderName())) {
 								dest = p;
 								break;
 							}

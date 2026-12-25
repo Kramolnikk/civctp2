@@ -35,6 +35,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "NetText.h"
 
 #include "network.h"
 #include "net_city.h"
@@ -277,12 +278,17 @@ void NetCityName::Unpacketize(uint16 id, uint8* buf, uint16 size)
 {
 	sint32 pos = 0;
 	uint16 packid;
+	// Packet ID, city ID and length.
+	if (size < 8) return;
 	PULLID(packid);
-	Assert(packid == k_PACKET_CITY_NAME_ID);
+	if (packid != k_PACKET_CITY_NAME_ID) return;
 	Unit home_city;
 	PULLLONGTYPE(home_city, Unit);
-	char name[k_MAX_NAME_LEN];
-	PULLSTRING(name);
+	uint16 length;
+	PULLSHORT(length);
+	if (!NetText::ValidTail(buf, size, pos, length, k_MAX_NAME_LEN)) return;
+	const std::string name(reinterpret_cast<const char *>(buf + pos), length);
+	pos += length;
 	if(g_theUnitPool->IsValid(home_city))
 	{
 		if(!home_city->GetCityData())
@@ -298,7 +304,7 @@ void NetCityName::Unpacketize(uint16 id, uint8* buf, uint16 size)
 		}
 		else
 		{
-			home_city.GetData()->GetCityData()->SetNameLocal(name);
+			home_city.GetData()->GetCityData()->SetNameLocal(name.c_str());
 			if(g_network.IsHost())
 			{
 				g_network.Block(home_city.GetOwner());

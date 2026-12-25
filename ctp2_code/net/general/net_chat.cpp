@@ -29,6 +29,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "NetText.h"
 #include "net_chat.h"
 #include "net_util.h"
 #include "network.h"
@@ -68,23 +69,24 @@ NetChat::Packetize(uint8 *buf, uint16 &size)
 void
 NetChat::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 {
-	Assert(MAKE_CIV3_ID(buf[0], buf[1]) == k_PACKET_CHAT_ID);
+	// Packet ID, destination mask, length and sender.
+	if (size < 9 || MAKE_CIV3_ID(buf[0], buf[1]) != k_PACKET_CHAT_ID) return;
 
 	sint32 pos = 2;
 	PULLLONG(m_destmask);
 	PULLSHORT(m_len);
 	PULLBYTE(m_from);
+	if (!NetText::ValidTail(buf, size, pos, m_len, k_MAX_CHAT_LEN)) return;
 	if(g_network.IsHost()) {
 		Assert(m_from == g_network.IdToIndex(id));
 		m_from = (uint8)g_network.IdToIndex(id);
 	}
-	if(m_str)
-		delete [] m_str;
+	if (m_from >= k_MAX_PLAYERS) return;
+	delete [] m_str;
 
 	m_str = new MBCHAR[m_len + 1];
 	memcpy(m_str, &buf[pos], m_len);
 	m_str[m_len] = 0;
-	pos += m_len * sizeof(MBCHAR);
 
 	if(g_network.IsHost()) {
 		for(sint32 p = 0; p < k_MAX_PLAYERS; p++) {
