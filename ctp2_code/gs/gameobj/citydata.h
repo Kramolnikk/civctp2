@@ -398,6 +398,7 @@ public:
 	bool GetMilitaryContribution() { return m_contribute_military; }
 
 	sint32 LoadQueue(const MBCHAR *file);
+	sint32 LoadQueue(const struct QueueFile &queue);
 	sint32 SaveQueue(const MBCHAR *file);
 
 	BuildQueue *GetBuildQueue(void) { return &m_build_queue; }

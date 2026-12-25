@@ -160,7 +160,7 @@ public:
 	bool BuildFrontEndgame();
 	bool BuildFront(sint32 &shieldstore, CityData *cd, const MapPoint &pos, uint64 &built_improvements, uint64 &built_wonders, bool forceFinish);
 
-	sint32 Load(const MBCHAR *file);
+	sint32 Load(const struct QueueFile &queue);
 	sint32 Save(const MBCHAR *file);
 
 	void RawInsertTail(sint32 cat, sint32 t, sint32 cost);

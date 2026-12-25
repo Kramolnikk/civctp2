@@ -217,6 +217,7 @@
 
 #include "c3.h"
 #include "ArchiveText.h"
+#include "QueueFile.h"
 #include "Utf8.h"
 #include "citydata.h"
 
@@ -6901,9 +6902,15 @@ bool CityData::IsSellingResourceTo(sint32 resource, Unit & destination) const
 
 sint32 CityData::LoadQueue(const MBCHAR *file)
 {
+	QueueFile queue;
+	return file && queue.Read(SavePath::FromUtf8(file)) ? LoadQueue(queue) : 0;
+}
+
+sint32 CityData::LoadQueue(const QueueFile &queue)
+{
 	m_build_category_before_load_queue = GetBuildQueue()->GetHead() != NULL ? GetBuildQueue()->GetHead()->m_category : k_GAME_OBJ_TYPE_NOTHING;
 
-	sint32 r = m_build_queue.Load(file);
+	sint32 r = m_build_queue.Load(queue);
 
 	m_build_queue.SetOwner(m_owner);
 

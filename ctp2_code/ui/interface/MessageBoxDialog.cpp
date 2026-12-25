@@ -81,6 +81,7 @@ void MessageBoxDialog::TextQuery(const MBCHAR *message,
 {
 	s_messageBoxDialog = new MessageBoxDialog(message, NULL, (void*)callback, userData, okText, cancelText);
 	s_messageBoxDialog->m_isTextQuery = true;
+	s_messageBoxDialog->m_textField->SetMaxFieldLen(256);
 	s_messageBoxDialog->m_textField->SetFieldText(defaultText);
 	s_messageBoxDialog->m_textField->Show();
 	s_messageBoxDialog->m_textField->SetKeyboardFocus();
@@ -227,14 +228,13 @@ void MessageBoxDialog::ButtonActionCallback(bool response, aui_Control * control
 
 	g_c3ui->AddAction(new DismissMessageBoxAction(dialog));
 
-	static char text[256];
 	if (dialog->m_callback)
 	{
 		if (dialog->m_isTextQuery)
 		{
-			dialog->m_textField->GetFieldText(text, 255);
+			const std::string text = dialog->m_textField->GetFieldText();
 			MessageTextCallback callback = (MessageTextCallback)dialog->m_callback;
-			callback(response, text, dialog->m_userData);
+			callback(response, text.c_str(), dialog->m_userData);
 		}
 		else
 		{
@@ -265,15 +265,13 @@ void MessageBoxDialog::TextFieldActionCallback(aui_Control *control,
 
 	dialog->m_closing = true;
 
-	char text[256];
-
 	g_c3ui->AddAction(new DismissMessageBoxAction(dialog));
 
 	if(dialog->m_callback) {
 		if(dialog->m_isTextQuery) {
-			dialog->m_textField->GetFieldText(text, 255);
+			const std::string text = dialog->m_textField->GetFieldText();
 			MessageTextCallback cb = (MessageTextCallback)dialog->m_callback;
-			cb(true, text, dialog->m_userData);
+			cb(true, text.c_str(), dialog->m_userData);
 		} else {
 			MessageCallback cb = (MessageCallback)dialog->m_callback;
 			cb(true, dialog->m_userData);

@@ -23,6 +23,7 @@ libgsfileio_la_SOURCES = \
 	Graphemes.cpp \
 	Utf8.cpp \
 	SavePath.h \
+	QueueFile.h \
 	Graphemes.h \
 	Utf8.h \
 	civscenarios.cpp \

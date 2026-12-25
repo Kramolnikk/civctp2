@@ -54,7 +54,8 @@
 #include "BldQue.h"
 
 #include "c3errors.h"
-#include "c3files.h"
+#include "QueueFile.h"
+#include "Utf8.h"
 #include "gamefile.h"
 #include "ObjPool.h"
 #include "Unit.h"
@@ -227,137 +228,134 @@ uint32 BldQue_BuildQueue_GetVersion(void)
 	return (k_BUILDQUEUE_VERSION_MAJOR<<16 | k_BUILDQUEUE_VERSION_MINOR) ;
 }
 
-// Loads a custom queue into a city.
-sint32 BuildQueue::Load(const MBCHAR *file)
+namespace
 {
-
-	FILE * fpQueue = c3files_fopen(C3DIR_DIRECT, file, "r");
-	if (!fpQueue) return 0;
-
-	if (m_city.CD()->AlreadyBoughtFront())
+	bool DecodeQueueLine(const std::string &line, QueueFile::Item &item)
 	{
-		ClearAllButHead();
-	}
-	else
-	{
-		Clear();
-	}
-
-	char buf[k_MAX_NAME_LEN];
-	sint32 category = 0;
-	sint32 type = 0;
-	sint32 cost = 0;
-	while(!c3files_feof(fpQueue))
-	{
-
-		if(!c3files_fgets(buf, k_MAX_NAME_LEN, fpQueue))
-			continue;
-
-		buf[strlen(buf) - 1] = 0;
-
-		switch(buf[0])
+		item.type = 0;
+		if (line == "CAP") item.category = k_GAME_OBJ_TYPE_CAPITALIZATION;
+		else if (line == "INF") item.category = k_GAME_OBJ_TYPE_INFRASTRUCTURE;
+		else
 		{
-			case 'U':
-				category = k_GAME_OBJ_TYPE_UNIT;
-				if(!g_theUnitDB->GetNamedItem(&buf[2], type))
-				{
-					Assert(FALSE);
-					continue;
-				}
-				cost = g_theUnitDB->Get(type)->GetShieldCost();
-				break;
-			case 'B':
-				category = k_GAME_OBJ_TYPE_IMPROVEMENT;
-				if(!g_theBuildingDB->GetNamedItem(&buf[2], type))
-				{
-					Assert(FALSE);
-					continue;
-				}
-				//ProductionCostPopModifier m_city.CD()->PopCount()
-				//EMOD ProductionCostPopModifier  10-10-2006
-
-				sint32 bcost;
-
-				if(buildingutil_Get(type, m_owner)->GetProductionCostPopModifier())
-				{
-					bcost = buildingutil_Get(type, m_owner)->GetProductionCost() * m_city.CD()->PopCount();
-				}
-				else
-				{
-					bcost = buildingutil_Get(type, m_owner)->GetProductionCost();
-				}
-
-				cost = bcost;
-				//end EMOD 10-10-2006
-				//cost = buildingutil_Get(type, m_owner)->GetProductionCost(); //original
-				break;
-			case 'W':
-				category = k_GAME_OBJ_TYPE_WONDER;
-				if(!g_theWonderDB->GetNamedItem(&buf[2], type))
-				{
-					Assert(FALSE);
-					continue;
-				}
-
-				cost = wonderutil_Get(type, m_owner)->GetProductionCost();
-				break;
-			case '#':
-
-				continue;
-			case 'C':
-				Assert(buf[1] == 'A' && buf[2] == 'P');
-				if(buf[1] == 'A' && buf[2] == 'P') {
-					category = k_GAME_OBJ_TYPE_CAPITALIZATION;
-					type = 0;
-				} else {
-					continue;
-				}
-				break;
-			case 'I':
-				Assert(buf[1] == 'N' && buf[2] == 'F');
-				if(buf[1] == 'N' && buf[2] == 'F') {
-					category = k_GAME_OBJ_TYPE_INFRASTRUCTURE;
-					type = 0;
-				} else {
-					continue;
-				}
-				break;
-			default:
-				Assert(false);
-				continue;
+			if (line.size() < 3 || line[1] != ' ') return false;
+			const char *id = line.c_str() + 2;
+			switch (line[0])
+			{
+				case 'U':
+					item.category = k_GAME_OBJ_TYPE_UNIT;
+					return g_theUnitDB->GetNamedItem(id, item.type);
+				case 'B':
+					item.category = k_GAME_OBJ_TYPE_IMPROVEMENT;
+					return g_theBuildingDB->GetNamedItem(id, item.type);
+				case 'W':
+					item.category = k_GAME_OBJ_TYPE_WONDER;
+					return g_theWonderDB->GetNamedItem(id, item.type);
+				default:
+					return false;
+			}
 		}
-		InsertTail(category, type, cost);
+		return true;
 	}
 
-	c3files_fclose(fpQueue);
+	bool WriteQueueLine(FILE *file, const QueueFile::Item &item)
+	{
+		switch (item.category)
+		{
+			case k_GAME_OBJ_TYPE_UNIT:
+				return fprintf(file, "U %s\n", g_theUnitDB->Get(item.type)->GetIDText()) >= 0;
+			case k_GAME_OBJ_TYPE_IMPROVEMENT:
+				return fprintf(file, "B %s\n", g_theBuildingDB->Get(item.type)->GetIDText()) >= 0;
+			case k_GAME_OBJ_TYPE_WONDER:
+				return fprintf(file, "W %s\n", g_theWonderDB->Get(item.type)->GetIDText()) >= 0;
+			case k_GAME_OBJ_TYPE_CAPITALIZATION: return fputs("CAP\n", file) >= 0;
+			case k_GAME_OBJ_TYPE_INFRASTRUCTURE: return fputs("INF\n", file) >= 0;
+			default: return false;
+		}
+	}
+}
+
+bool QueueFile::Read(const SavePath &path)
+{
+	FILE *file = path.Open();
+	if (!file) return false;
+
+	std::vector<Item> decoded;
+	std::string line;
+	bool valid = true, first = true;
+	for (;;)
+	{
+		const int c = fgetc(file);
+		if (c != EOF && c != '\n')
+		{
+			if (line.size() >= k_MAX_NAME_LEN) { valid = false; break; }
+			line += static_cast<char>(c);
+			continue;
+		}
+
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		if (first && line.compare(0, 3, "\xef\xbb\xbf") == 0) line.erase(0, 3);
+		first = false;
+		if (!Utf8::Valid(line)) { valid = false; break; }
+		if (!line.empty() && line[0] != '#')
+		{
+			Item item;
+			if (!DecodeQueueLine(line, item)) { valid = false; break; }
+			decoded.push_back(item);
+		}
+		if (c == EOF) break;
+		line.clear();
+	}
+	valid = valid && !ferror(file);
+	if (fclose(file) != 0 || !valid || decoded.empty()) return false;
+	items.swap(decoded);
+	return true;
+}
+
+bool QueueFile::Write(const SavePath &path, const SavePath::Stamp &expected) const
+{
+	if (items.empty() || !path.Matches(expected)) return false;
+	SavePath temporary;
+	FILE *file = path.OpenTemporary(temporary);
+	if (!file) return false;
+	bool ok = true;
+	for (const Item &item : items)
+		if (!WriteQueueLine(file, item)) { ok = false; break; }
+	ok = ok && !ferror(file);
+	if (fclose(file) == 0 && ok && path.Matches(expected) && temporary.Replace(path)) return true;
+	temporary.Remove();
+	return false;
+}
+
+sint32 BuildQueue::Load(const QueueFile &queue)
+{
+	if (m_city.CD()->AlreadyBoughtFront())
+		ClearAllButHead();
+	else
+		Clear();
+
+	sint32 cost = 0;
+	for (const QueueFile::Item &item : queue.items)
+	{
+		if (item.category != k_GAME_OBJ_TYPE_INFRASTRUCTURE &&
+		    item.category != k_GAME_OBJ_TYPE_CAPITALIZATION)
+			cost = GetCost(item.category, item.type);
+		InsertTail(item.category, item.type, cost);
+	}
 
 	RemoveIllegalItems();
-
 	return 1;
 }
 
 sint32 BuildQueue::Save(const MBCHAR *file)
 {
-	FILE * fpQueue = c3files_fopen(C3DIR_DIRECT, file, "w");
-	if(!fpQueue) return 0;
-
-	PointerList<BuildNode>::Walker walk(m_list);
-	while(walk.IsValid()) {
-		switch(walk.GetObj()->m_category) {
-			case k_GAME_OBJ_TYPE_UNIT:
-				c3files_fprintf(fpQueue, "U %s\n", g_theUnitDB->Get(walk.GetObj()->m_type)->GetIDText());
-				break;
-			case k_GAME_OBJ_TYPE_IMPROVEMENT:
-				c3files_fprintf(fpQueue, "B %s\n", g_theBuildingDB->Get(walk.GetObj()->m_type)->GetIDText());
-				break;
-			case k_GAME_OBJ_TYPE_WONDER:
-				c3files_fprintf(fpQueue, "W %s\n", g_theWonderDB->Get(walk.GetObj()->m_type)->GetIDText());
-				break;
-		}
-		walk.Next();
-	}
-	c3files_fclose(fpQueue);
-	return 1;
+	if (!file) return 0;
+	const SavePath path = SavePath::FromUtf8(file);
+	SavePath::Stamp stamp;
+	if (!path.Observe(stamp) || stamp.present) return 0;
+	QueueFile queue;
+	for (PointerList<BuildNode>::Walker walk(m_list); walk.IsValid(); walk.Next())
+		queue.items.push_back({walk.GetObj()->m_category, walk.GetObj()->m_type});
+	return queue.Write(path, stamp) ? 1 : 0;
 }
 
 void BuildQueue::EndTurn(void)
