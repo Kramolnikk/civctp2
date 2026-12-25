@@ -41,7 +41,7 @@
 
 #include "c3_button.h"
 #include "aui_stringtable.h"
-#include "aui_bitmapfont.h"
+#include "TextFit.h"
 #include "ns_gplayer.h"
 #include "ns_aiplayer.h"
 
@@ -721,18 +721,7 @@ void ns_GPlayerListBox::UpdateHPlayerItem(
 	item->GetLaunchedItem()->
 		SetImage( player->IsReadyToLaunch() ? g_netshell->GetTrueBmp() : 0 );
 
-	MBCHAR name[ dp_PNAMELEN + 1 ];
-	strncpy( name, player->GetName(), dp_PNAMELEN );
-
-	if ( !item->GetNameItem()->GetTextFont() )
-		item->GetNameItem()->TextReloadFont();
-
-	item->GetNameItem()->GetTextFont()->TruncateString(
-		name,
-		item->GetNameItem()->Width() );
-
-	item->GetNameItem()->
-		SetText( name );
+	ui_TruncateString(item->GetNameItem(), player->GetName());
 
 	MBCHAR ping[ 10 ];
 	sprintf( ping, "%d", player->GetLatency() );
@@ -778,17 +767,8 @@ AUI_ERRCODE ns_ListBox<NETFunc::Player, ns_Player>::StoreAppropriateData(
 		{
 		case ns_Accessor<NETFunc::Player>::STRING:
 			{
-				MBCHAR name[dp_PNAMELEN + 1];
-				strncpy(name, * reinterpret_cast<MBCHAR const * *>(dataPtr), dp_PNAMELEN);
-
-				if (!item->GetTextFont())
-				{
-					item->TextReloadFont();
-				}
-
-				item->GetTextFont()->TruncateString(name, item->Width());
 				item->SetTextBold(netShellObject->IsMine());
-				return item->SetText(name);
+				return ui_TruncateString(item, *reinterpret_cast<MBCHAR const **>(dataPtr));
 			}
 
 		case ns_Accessor<NETFunc::Player>::INT:
@@ -980,18 +960,7 @@ void ns_AIPlayerListBox::UpdateHPlayerItem(
 	item->GetLaunchedItem()->
 		SetImage( g_netshell->GetTrueBmp() );
 
-	MBCHAR name[ dp_PNAMELEN + 1 ];
-	strncpy( name, player->GetName(), dp_PNAMELEN );
-
-	if ( !item->GetNameItem()->GetTextFont() )
-		item->GetNameItem()->TextReloadFont();
-
-	item->GetNameItem()->GetTextFont()->TruncateString(
-		name,
-		item->GetNameItem()->Width() );
-
-	item->GetNameItem()->
-		SetText( name );
+	ui_TruncateString(item->GetNameItem(), player->GetName());
 
 	static ns_String aiString( "strings.ai" );
 	item->GetPingItem()->

@@ -30,6 +30,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFit.h"
 #include "Utf8.h"
 #include "trademanager.h"
 
@@ -458,12 +459,7 @@ void TradeManager::UpdateCreateList(const PLAYER_INDEX & player_id)
 
 						if (ctp2_Static * origin = (ctp2_Static *)item->GetChildByIndex(k_CITY_COL_INDEX))
 						{
-							MBCHAR name[k_MAX_NAME_LEN + 1];
-							strncpy(name, city.GetName(), k_MAX_NAME_LEN);
-							name[k_MAX_NAME_LEN] = 0;
-							origin->TextReloadFont();
-							origin->GetTextFont()->TruncateString(name, origin->Width());
-							origin->SetText(name);
+							ui_TruncateString(origin, city.GetName());
 						}
 
 						if (ctp2_Static * icon = (ctp2_Static *)item->GetChildByIndex(k_GOODICON_COL_INDEX))
@@ -487,12 +483,7 @@ void TradeManager::UpdateCreateList(const PLAYER_INDEX & player_id)
 
 						if (ctp2_Static * dest = (ctp2_Static *)item->GetChildByIndex(k_TOCITY_COL_INDEX))
 						{
-							MBCHAR name[k_MAX_NAME_LEN + 1];
-							strncpy(name, maxCity[i].GetName(), k_MAX_NAME_LEN);
-							name[k_MAX_NAME_LEN] = 0;
-							dest->TextReloadFont();
-							dest->GetTextFont()->TruncateString(name, dest->Width());
-							dest->SetText(name);
+							ui_TruncateString(dest, maxCity[i].GetName());
 						}
 
 						MBCHAR buf[20];
@@ -797,12 +788,7 @@ void TradeManager::UpdateSummaryList(ctp2_ListBox *summaryList, bool source)
 		
 			if (ctp2_Static * origin = (ctp2_Static *)item->GetChildByIndex(k_CITY_COL_SUM_INDEX))
 			{
-				MBCHAR name[k_MAX_NAME_LEN + 1];
-				strncpy(name, route.GetSource().GetName(), k_MAX_NAME_LEN);
-				name[k_MAX_NAME_LEN] = 0;
-				origin->TextReloadFont();
-				origin->GetTextFont()->TruncateString(name, origin->Width());
-				origin->SetText(name);
+				ui_TruncateString(origin, route.GetSource().GetName());
 			}
 		
 			ROUTE_TYPE rtype;
@@ -839,13 +825,7 @@ void TradeManager::UpdateSummaryList(ctp2_ListBox *summaryList, bool source)
 		
 			if (ctp2_Static * dest = (ctp2_Static *)item->GetChildByIndex(k_TOCITY_COL_SUM_INDEX))
 			{
-				MBCHAR name[k_MAX_NAME_LEN + 1];
-				Unit dCity = route.GetDestination();
-				strncpy(name, dCity.GetName(), k_MAX_NAME_LEN);
-				name[k_MAX_NAME_LEN] = 0;
-				dest->TextReloadFont();
-				dest->GetTextFont()->TruncateString(name, dest->Width());
-				dest->SetText(name);
+				ui_TruncateString(dest, route.GetDestination().GetName());
 			}
 		
 			if (ctp2_Static * piracy = (ctp2_Static *)item->GetChildByIndex(k_PIRACY_COL_SUM_INDEX))

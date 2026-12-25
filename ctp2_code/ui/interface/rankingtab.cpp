@@ -308,7 +308,6 @@ void RankingTab::UpdatePlayerList( void )
 	strcpy(ldlBlock, "InfoPlayerListItem");
 
 	AUI_ERRCODE	retval;
-	MBCHAR strbuf[256];
 
 	sint32 color = 0;
 
@@ -333,9 +332,8 @@ void RankingTab::UpdatePlayerList( void )
 			Civilisation * civ = p->GetCivilisation();
 			if (civ && g_theCivilisationPool->IsValid(*civ))
 			{
-				civ->GetSingularCivName(strbuf);
 				m_infoPlayerList->AddItem
-				    (new InfoPlayerListItem(&retval, strbuf, color, ldlBlock));
+				    (new InfoPlayerListItem(&retval, civ->GetSingularCivName(), color, ldlBlock));
 			}
 		}
 	}
@@ -362,9 +360,8 @@ void RankingTab::UpdatePlayerList( void )
 			Civilisation * civ = p->GetCivilisation();
 			if (civ  && g_theCivilisationPool->IsValid(*civ))
 			{
-				civ->GetSingularCivName(strbuf);
 				m_infoPlayerList->AddItem
-				    (new InfoPlayerListItem(&retval, strbuf, color, ldlBlock));
+				    (new InfoPlayerListItem(&retval, civ->GetSingularCivName(), color, ldlBlock));
 			}
 		}
 	}

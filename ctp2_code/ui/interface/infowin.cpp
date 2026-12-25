@@ -30,6 +30,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFit.h"
 #include "infowin.h"
 
 #include "aui.h"
@@ -1027,7 +1028,6 @@ sint32 infowin_UpdatePlayerList( void )
 {
 	AUI_ERRCODE	retval;
 	MBCHAR ldlBlock[ k_AUI_LDL_MAXBLOCK + 1 ];
-	MBCHAR strbuf[256];
 
 	s_infoPlayerList->Clear();
 	strcpy(ldlBlock,"InfoPlayerListItem");
@@ -1052,10 +1052,8 @@ sint32 infowin_UpdatePlayerList( void )
 
 			civ = g_player[i]->GetCivilisation();
 			if (civ != NULL && g_theCivilisationPool->IsValid(*civ)) {
-				civ->GetSingularCivName(strbuf);
-
 				s_infoPlayerList->AddItem
-                    ((c3_ListItem *) new InfoPlayerListItem(&retval, strbuf, color, ldlBlock));
+                    ((c3_ListItem *) new InfoPlayerListItem(&retval, civ->GetSingularCivName(), color, ldlBlock));
 			}
 		}
 	}
@@ -1083,10 +1081,8 @@ sint32 infowin_UpdatePlayerList( void )
 			civ = p->GetCivilisation();
 			if (civ && g_theCivilisationPool->IsValid(*civ))
             {
-				civ->GetSingularCivName(strbuf);
-
 				s_infoPlayerList->AddItem
-                    ((c3_ListItem *) new InfoPlayerListItem(&retval, strbuf, color, ldlBlock));
+                    ((c3_ListItem *) new InfoPlayerListItem(&retval, civ->GetSingularCivName(), color, ldlBlock));
 			}
 		}
 	}
@@ -1121,10 +1117,8 @@ sint32 infowin_UpdatePollutionData( void )
 			else color = myData[lineIndex++].color;
 
 			Civilisation * civ = g_player[i]->GetCivilisation();
-			civ->GetSingularCivName(strbuf);
-
 			s_pollutionList->AddItem
-                ((c3_ListItem *) new InfoPlayerListItem(&retval, strbuf, color, ldlBlock));
+                ((c3_ListItem *) new InfoPlayerListItem(&retval, civ->GetSingularCivName(), color, ldlBlock));
 		}
 	}
 
@@ -1398,28 +1392,6 @@ sint32 infowin_LabReady()
 	return FALSE;
 }
 
-sint32 infowin_GetWonderCityName( sint32 index, MBCHAR *name)
-{
-	Unit city;
-
-	if (g_theWonderTracker->GetCityWithWonder( index, city ))
-	{
-		strcpy(name, city.GetData()->GetCityData()->GetName());
-	}
-	else
-	{
-		strcpy(name, "NULL");
-	}
-
-	return 0;
-}
-
-
-
-
-
-
-
 InfoBigListItem::InfoBigListItem(AUI_ERRCODE *retval, Unit *city, sint32 index, const MBCHAR *ldlBlock)
 	:
 	aui_ImageBase(ldlBlock),
@@ -1459,24 +1431,12 @@ AUI_ERRCODE InfoBigListItem::InitCommonLdl(Unit *city, sint32 index, const MBCHA
 	MBCHAR			block[ k_AUI_LDL_MAXBLOCK + 1 ];
 	MBCHAR			subBlock[ k_AUI_LDL_MAXBLOCK + 1 ];
 	AUI_ERRCODE		retval;
-	MBCHAR			strbuf[256];
 
 	if (!g_theUnitPool->IsValid(*city)) return AUI_ERRCODE_OK;
 
 	m_city = *city;
 
 	m_index = index;
-
-	CityData *cd = m_city.GetData()->GetCityData();
-	strcpy(m_name,cd->GetName());
-
-	m_size = cd->PopCount();
-
-	Player *p = g_player[cd->GetOwner()];
-	Civilisation *civ = p->GetCivilisation();
-
-	civ->GetSingularCivName(strbuf);
-	sprintf(m_civ_name,"%s", strbuf);
 
 	c3_Static		*subItem;
 	c3_Static		*iconItem;
@@ -1550,27 +1510,13 @@ void InfoBigListItem::Update(void)
 	c3_Static *subItem;
 
 	MBCHAR strbuf[256];
-	sint32 cityPop = 0;
 
 	CityData *cd = m_city.GetData()->GetCityData();
-	cd->GetPop(cityPop);
-
 	subItem = (c3_Static *)GetChildByIndex(0);
-
-	MBCHAR name[ 80 + 1 ];
-	strncpy( name, m_name, 80 );
-
-	if ( !subItem->GetTextFont() )
-		subItem->TextReloadFont();
-
-	subItem->GetTextFont()->TruncateString(
-		name,
-		subItem->Width() );
-
-	subItem->SetText(name);
+	ui_TruncateString(subItem, cd->GetName());
 
 	subItem = (c3_Static *)GetChildByIndex(1);
-	subItem->SetText(m_civ_name);
+	ui_TruncateString(subItem, g_player[cd->GetOwner()]->GetSingularCivName());
 
 	subItem = (c3_Static *)GetChildByIndex(2);
 	sprintf(strbuf,"%d",cd->PopCount());
@@ -1677,17 +1623,16 @@ void InfoWonderListItem::Update(void)
 
 	c3_Static *subItem;
 
-	MBCHAR strbuf[k_MAX_NAME_LEN];
 	subItem = (c3_Static *)GetChildByIndex(0);
-	subItem->SetText(g_theStringDB->GetNameStr(g_theWonderDB->Get(m_index)->m_name));
+	ui_TruncateString(subItem, g_theStringDB->GetNameStr(g_theWonderDB->Get(m_index)->m_name));
 
-	g_player[m_player]->GetCivilisation()->GetSingularCivName(strbuf);
 	subItem = (c3_Static *)GetChildByIndex(1);
-	subItem->SetText(strbuf);
+	ui_TruncateString(subItem, g_player[m_player]->GetSingularCivName());
 
 	subItem = (c3_Static *)GetChildByIndex(2);
-	infowin_GetWonderCityName(m_index, strbuf);
-	subItem->SetText(strbuf);
+	Unit city;
+	ui_TruncateString(subItem, g_theWonderTracker->GetCityWithWonder(m_index, city)
+	                         ? city.GetData()->GetCityData()->GetName() : "NULL");
 }
 
 sint32 InfoWonderListItem::Compare(c3_ListItem *item2, uint32 column)
@@ -1776,8 +1721,7 @@ void InfoScoreListItem::Update(void)
 	Score *score = pl->m_score;
 
 	subItem = (c3_Static *)GetChildByIndex(0);
-	strcpy(strbuf,score->GetScoreString((SCORE_CATEGORY)m_index));
-	subItem->SetText(strbuf);
+	ui_TruncateString(subItem, score->GetScoreString((SCORE_CATEGORY)m_index));
 
 	m_value = score->GetPartialScore((SCORE_CATEGORY)m_index);
 
@@ -1870,7 +1814,7 @@ AUI_ERRCODE InfoPlayerListItem::InitCommonLdl(const MBCHAR *name, sint32 index, 
 	AUI_ERRCODE		retval;
 
 	m_index = index;
-	strcpy(m_name, name);
+	m_name = name;
 
 	c3_Static		*subItem;
 
@@ -1890,7 +1834,7 @@ void InfoPlayerListItem::Update(void)
 
 	subItem = (c3_Static *)GetChildByIndex(0);
 
-	subItem->SetText(m_name);
+	ui_TruncateString(subItem, m_name.c_str());
 	subItem->SetTextColor(g_colorSet->GetColorRef((COLOR)m_index));
 }
 

@@ -2,10 +2,11 @@
 #define CTP2_TEXT_FIT_H
 
 #include "c3types.h"
+#include "auitypes.h"
 
 class aui_Control;
 
 // Shorten only the label. Retain the source for editing and sorting.
-void ui_TruncateString(aui_Control *control, const MBCHAR *str);
+AUI_ERRCODE ui_TruncateString(aui_Control *control, const MBCHAR *str);
 
 #endif

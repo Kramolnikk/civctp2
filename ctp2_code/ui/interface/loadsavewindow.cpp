@@ -953,17 +953,7 @@ LSCivsListItem::LSCivsListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, cons
 	m_myItem = spNew_c3_Static(retval, ldlBlock, "CivText");
 	if(m_myItem) {
 
-		MBCHAR tempName[ _MAX_PATH + 1 ];
-		strncpy( tempName, name, _MAX_PATH );
-
-		if ( !m_myItem->GetTextFont() )
-			m_myItem->TextReloadFont();
-
-		m_myItem->GetTextFont()->TruncateString(
-			tempName,
-			m_myItem->Width() );
-
-		m_myItem->SetText(tempName);
+		ui_TruncateString(m_myItem, name);
 		AddChild(m_myItem);
 	}
 }
@@ -998,17 +988,7 @@ LSGamesListItem::LSGamesListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, Ga
 		m_itemText->Resize(Width()-m_itemIcon->Width()-5, Height());
 		m_itemText->Move(m_itemIcon->Width()+5, m_itemText->Y());
 
-		MBCHAR name[ _MAX_PATH + 1 ];
-		strncpy( name, info->name, _MAX_PATH );
-
-		if ( !m_itemText->GetTextFont() )
-			m_itemText->TextReloadFont();
-
-		m_itemText->GetTextFont()->TruncateString(
-			name,
-			m_itemText->Width() );
-
-		m_itemText->SetText(name);
+		ui_TruncateString(m_itemText, info->name);
 
 		m_itemIcon->AddChild(m_itemText);
 	}
@@ -1048,17 +1028,7 @@ LSSavesListItem::LSSavesListItem(AUI_ERRCODE *retval, const MBCHAR *ldlBlock, Sa
 		m_itemText->Resize(Width()-m_itemIcon->Width()-5, Height());
 		m_itemText->Move(m_itemIcon->Width()+5, m_itemText->Y());
 
-		MBCHAR name[ _MAX_PATH + 1 ];
-		strncpy( name, info->fileName, _MAX_PATH );
-
-		if ( !m_itemText->GetTextFont() )
-			m_itemText->TextReloadFont();
-
-		m_itemText->GetTextFont()->TruncateString(
-			name,
-			m_itemText->Width() );
-
-		m_itemText->SetText(name);
+		ui_TruncateString(m_itemText, info->fileName);
 
 		if (SavePath::MatchesSlot(info->fileName, SavePath::Slot::Auto) ||
 		    SavePath::MatchesSlot(info->fileName, SavePath::Slot::Previous))
