@@ -19,7 +19,7 @@
 # Notes
 #
 # - You can alter the order of elements, as the indeces are not saved.
-# - The only thing that is saved in UserProfile.txt is the Directory.
+# - The only thing that is saved in userprofile-utf8.txt is the Directory.
 # - Please update the database indeces in the comments if you insert a 
 #   language, these indeces help with debugging.
 # - Directory and its subdirectories contain the language specific files.
@@ -27,8 +27,11 @@
 #   code is found the first entry that is marked as default is used.
 # - Description is a string that describes the state of the language, whether
 #   it is complete, a fan translation or why it is disabled.
+# - All translations, scripts and layouts use UTF-8 without a BOM.
+#   Keep identifiers and placeholders intact. The game language chooses
+#   the translation. Names and chat can use other languages.
 # - Hidden allows you to hide a language from the ingame language chooser,
-#   however its folder can still be selected from UserProfile.txt,
+#   however its folder can still be selected from userprofile-utf8.txt,
 #   that is also true for Disabled labguages.
 # - The Disabled keyword is there to hint potental translators that they can
 #   contribute by translating.

@@ -39,7 +39,6 @@
 #include <algorithm>
 
 #include "Army.h"
-#include "UIUtils.h"
 #include "ArmyData.h"
 #include "aui.h"
 #include "aui_blitter.h"
@@ -461,7 +460,7 @@ void UnitManager::UpdateTacticalList()
 		child = (ctp2_Static *) box->GetChildByIndex(k_TACTICAL_ARMY_COL);
 		if (child)
 		{
-			ui_TruncateString(child, u.GetArmy().IsValid() ? u.GetArmy()->GetName() : "-");
+			child->SetFittedText(u.GetArmy().IsValid() ? u.GetArmy()->GetName() : "-");
 		}
 
 		child = (ctp2_Static *) box->GetChildByIndex(k_TACTICAL_ORDER_COL);
@@ -479,7 +478,7 @@ void UnitManager::UpdateTacticalList()
 			if (u.Flag(k_UDF_IN_SPACE)) {
 				child->SetText(g_theStringDB->GetNameStr("UNIT_LOCATION_IN_SPACE"));
 			} else if(g_theWorld->GetCell(u.RetPos())->GetCity().IsValid()) {
-				child->SetText(g_theWorld->GetCell(u.RetPos())->GetCity().GetName());
+				child->SetFittedText(g_theWorld->GetCell(u.RetPos())->GetCity().GetName());
 			} else {
 				child->SetText(g_theStringDB->GetNameStr("UNIT_LOCATION_IN_FIELD"));
 			}

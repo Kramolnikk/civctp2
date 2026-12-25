@@ -33,6 +33,7 @@
 
 #include "aui_bitmapfont.h"
 #include "aui_win.h"
+#include <string>
 
 
 enum AUI_TEXTFIELD_ACTION
@@ -93,6 +94,9 @@ protected:
 		BOOL passwordReady = FALSE);
 
 public:
+	// Use the full value for dynamic model strings. The buffer overload
+	// copies a complete UTF-8 prefix into a fixed-capacity destination.
+	std::string GetFieldText();
 	size_t	GetFieldText(MBCHAR *text, size_t maxCount);
 	BOOL	SetFieldText(const MBCHAR *text, size_t caretPos = -1);
 
@@ -119,13 +123,8 @@ public:
 		sint32 x,
 		sint32 y );
 
-	static WNDPROC	m_windowProc;
-#ifdef __AUI_USE_DIRECTX__
-	static void HitEnter( HWND hwnd );
-	static BOOL IsFileName(HWND hwnd);
-	static sint32 GetMaxFieldLen(HWND hwnd);
-#else
 	void HitEnter();
+#ifndef __AUI_USE_DIRECTX__
 	virtual bool HandleKey(uint32 wParam);
 #endif
 
@@ -134,6 +133,26 @@ public:
 	void SelectAll(void);
 
 protected:
+	bool AllowsCharacter(uint32 codePoint) const;
+#ifdef __AUI_USE_DIRECTX__
+	std::wstring WideText() const;
+	bool AllowsInsertion(const wchar_t *text, size_t count);
+	wchar_t m_highSurrogate = 0;
+	static LRESULT CALLBACK TextFieldWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+	bool AcceptsPaste();
+	WNDPROC m_windowProc = NULL;
+#else
+	bool HandleText(const char *text) override;
+	void PreviewText(const char *text, int start, int length) override;
+	void CancelPreview();
+	size_t VisibleStart(const char *text, size_t view, size_t caret) const;
+	std::string m_preedit;
+	size_t m_preeditCaret = 0;
+	enum class TextStep { Left, Right, WordLeft, WordRight };
+	size_t FindBoundary(size_t offset, TextStep step) const;
+	bool ReplaceRange(size_t start, size_t end, const std::string &bytes);
+#endif
+
 	BOOL	m_blink;
 	BOOL	m_blinkThisFrame;
 
@@ -142,14 +161,14 @@ protected:
 
 	BOOL	m_isFileName;
 
-	size_t	m_maxFieldLen;
+	size_t	m_maxFieldLen; // UTF-8 bytes including NUL, on both backends
 	MBCHAR *m_Text;
 	size_t  m_selStart;
 	size_t  m_selEnd;
 	size_t  m_viewStart;
 
 #if defined(__AUI_USE_SDL__)
-	size_t GetInvisibleNumToSelStart();
+	size_t MouseOffset(const aui_MouseEvent &mouse, bool nearest);
 	void UpdateView();
 #endif
 
@@ -168,9 +187,6 @@ public:
 	virtual void	PostChildrenCallback(aui_MouseEvent * mouseData);
 
 #if defined(__AUI_USE_SDL__)
-	void SelectWordStart();
-	void SelectWordEnd();
-
 	virtual void	MouseLDragInside(aui_MouseEvent * mouseData);
 	virtual void	MouseLDragOutside(aui_MouseEvent * mouseData);
 	virtual void	MouseLGrabInside(aui_MouseEvent * mouseData);
@@ -180,7 +196,6 @@ public:
 
 
 #if defined(__AUI_USE_DIRECTX__)
-LRESULT CALLBACK TextFieldWindowProc( HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam );
 int CALLBACK EnumTextFontsProc( LOGFONT *lplf, TEXTMETRIC *lptm, DWORD dwType, LPARAM lParam );
 #elif defined(__AUI_USE_SDL__)
 // void TextFieldWindowProc(SDL_Event &event); //this does not exist and should process key-press events, using HandleKey instead similar to SDLMessageHandler (civ3_main.cpp) and aui_ListBox::HandleKey

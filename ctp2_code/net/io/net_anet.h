@@ -9,7 +9,8 @@
 #include "net_array.h"
 #include "pointerlist.h"
 
-#define CIV3_SPECIES 1508
+// Private UTF-8 session type. Keep in sync with netshell_game.h and anet.inf.
+#define CIV3_SPECIES 30012
 
 enum SESSION_STATE {
 	SESSION_STATE_READY,

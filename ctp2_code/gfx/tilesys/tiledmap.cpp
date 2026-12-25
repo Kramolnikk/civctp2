@@ -223,7 +223,6 @@ TiledMap::TiledMap(MapPoint &size)
 	m_nextPlayer            (false),
 	m_oldPlayer             (PLAYER_INDEX_INVALID),
 	m_font                  (NULL),
-	m_chatFont              (NULL),
 	m_gridWidth             (0),
 	m_gridHeight            (0),
 	m_one_over_gridWidth    (1.0f),
@@ -265,25 +264,18 @@ TiledMap::TiledMap(MapPoint &size)
 		const MBCHAR *    fontNameString  = stringTable->GetString(0);
 		const MBCHAR *    fontSizeString  = stringTable->GetString(1);
 
-		m_font = g_c3ui->LoadBitmapFont(fontNameString);
-		Assert(m_font);
-		m_font->SetPointSize(atoi(fontSizeString));
-
-		uint32 codePage = aui_BitmapFont::GetSingleByteAnsiCodePage();
-		if (codePage)
-		{
-			MBCHAR descriptor[k_AUI_BITMAPFONT_MAXDESCLEN + 1];
-			aui_BitmapFont::AttributesToDescriptor(descriptor, m_font->GetTTFFile(),
-				m_font->GetPointSize(), m_font->GetBold(), m_font->GetItalic(), codePage);
-			m_chatFont = g_c3ui->LoadBitmapFont(descriptor);
-			Assert(m_chatFont);
-		}
-
-		const MBCHAR *    fString         = stringTable->GetString(2);
-		strncpy(m_fortifyString, fString, 3);
+		if (fontNameString && *fontNameString && fontSizeString && atoi(fontSizeString) > 0)
+			m_font = g_c3ui->LoadBitmapFont(fontNameString, atoi(fontSizeString));
 	}
 
 	delete stringTable;
+
+	// A translation can request a face absent from this installation.
+	// Keep the same packaged face and size as other map labels in that case.
+	if (!m_font)
+		m_font = g_c3ui->LoadBitmapFont("arialbd.ttf", 9);
+	if (!m_font)
+		c3errors_FatalDialog("Map", "Cannot load the map font or arialbd.ttf.");
 }
 
 void TiledMap::SetViewPlane(sint32 plane)
@@ -329,10 +321,6 @@ TiledMap::~TiledMap()
 {
 	DeleteGrid();
 
-	if (g_c3ui && m_chatFont)
-	{
-		g_c3ui->UnloadBitmapFont(m_chatFont);
-	}
 	if (g_c3ui && m_font)
 	{
 		g_c3ui->UnloadBitmapFont(m_font);
@@ -2854,41 +2842,26 @@ void TiledMap::PaintUnitActor(UnitActor *actor, bool fog)
 			}
 		}
 
-		//EMOD to allow option for army names
 		if (g_theProfileDB->GetShowArmyNames())
 		{
-			Unit	u = actor->GetUnitID();
-
-			// Shouldn't this be the visible player?
-			if(u.IsValid()
-			&& u.GetArmy().m_id != 0
-			&& g_player[u.GetOwner()]->IsHuman()
-			){
-				Army		a = u.GetArmy();
-
-				const MBCHAR		*s = a.GetData()->GetName();
-
-				sint32		tx = (sint32)(actor->GetX()+GetZoomTilePixelWidth()/2),
-							ty = (sint32)(actor->GetY()+GetZoomTileHeadroom());
-
-/*				sint32		r,g,b;
-				uint8		col = a.GetData()->GetDebugStringColor();
-
-				ColorMagnitudeToRGB(col, &r, &g, &b);
-
-				COLORREF	fgColor = RGB(r, g, b),
-							bgColor = RGB(0,0,0);*/
-
-				DrawSomeText(true, s, tx, ty+40, g_colorSet->GetColorRef(COLOR_BLACK), g_colorSet->GetColorRef(COLOR_WHITE));
+			Unit unit = actor->GetUnitID();
+			if (unit.IsValid() && unit.GetArmy().IsValid())
+			{
+				// On a client PLAYER_TYPE_HUMAN can mean the host. A custom
+				// network label belongs to the player occupying this seat.
+				const sint32 owner = unit.GetOwner();
+				if (g_network.IsActive() ? owner == g_network.GetPlayerIndex()
+				                         : g_player[owner] && g_player[owner]->IsHuman())
+				{
+					const sint32 x = actor->GetX() + GetZoomTilePixelWidth() / 2;
+					const sint32 y = actor->GetY() + GetZoomTileHeadroom() + 40;
+					m_armyCaptions.push_back({x, y, MapLabel(unit.GetArmy()->GetName())});
+				}
 			}
 		}
-		//end emod
 
 		if (g_show_ai_dbg || (g_isScenario && g_showUnitLabels) )
 		{
-			char text[80];
-			text[0] = '\0';
-
 			sint32	tx = (sint32)(actor->GetX()+(k_TILE_PIXEL_WIDTH*m_scale)/2),
 					ty = (sint32)(actor->GetY()+(k_TILE_PIXEL_HEIGHT*m_scale));
 
@@ -2897,18 +2870,14 @@ void TiledMap::PaintUnitActor(UnitActor *actor, bool fog)
 
 			if ((city != Unit()) && g_show_ai_dbg)
 			{
-				strcpy(text, city.GetName());
-
-				DrawSomeText(TRUE, text, tx, ty+10,
+				DrawSomeText(TRUE, city.GetName(), tx, ty+10,
 								g_colorSet->GetColorRef(COLOR_YELLOW),
 								g_colorSet->GetColorRef(COLOR_PURPLE));
 			}
 
 			CellUnitList *al = c->UnitArmy();
 			if (al) {
-				strcpy(text, al->Access(0).GetName());
-
-				DrawSomeText(TRUE, text, tx, ty,
+				DrawSomeText(TRUE, al->Access(0).GetName(), tx, ty,
 					g_colorSet->GetColorRef(COLOR_BLACK),
 					g_colorSet->GetColorRef(COLOR_WHITE));
 			}
@@ -3466,6 +3435,13 @@ sint32 TiledMap::RepaintSprites(aui_Surface *surf, const RECT & paintRect, bool 
 		g_spriteEditWindow->DrawSprite();
 
 	g_tiledMap->DrawTerrainOverlay(surf);
+
+	// A second unit on the same tile may paint over the first caption.
+	// Keep snapshots of the labels, not pointers into the actor list.
+	for (const ArmyCaption &label : m_armyCaptions)
+		DrawSomeText(true, label.text.c_str(), label.x, label.y,
+		             g_colorSet->GetColorRef(COLOR_BLACK), g_colorSet->GetColorRef(COLOR_WHITE));
+	m_armyCaptions.clear();
 
 	// Keep the unit status badges above world sprites and their shadows.
 	for (const UnitActor *actor : m_unitShields)

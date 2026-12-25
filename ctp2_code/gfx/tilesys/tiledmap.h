@@ -44,6 +44,7 @@
 #ifndef TILEDMAP_H__
 #define TILEDMAP_H__
 
+#include <string>
 #include <vector>
 
 //----------------------------------------------------------------------------
@@ -104,6 +105,7 @@ class Army;
 class aui_BitmapFont;
 class aui_DirtyList;
 class aui_Surface;
+class ChatText;
 class BaseTile;
 class CellUnitList;
 class CivArchive;
@@ -268,6 +270,8 @@ public:
     );
 
 	void            DrawChatText();
+	sint32          DrawChatLine(aui_Surface *surface, const ChatText &line, sint32 x, sint32 y,
+	                             COLORREF color);
 	void            AddChatDirtyRectToMap();
 
 #ifdef _DEBUG
@@ -650,7 +654,6 @@ protected:
 
 	PLAYER_INDEX    m_oldPlayer;
 	aui_BitmapFont	*m_font;
-	aui_BitmapFont	*m_chatFont;
 	MBCHAR			m_fortifyString[4];
 
 	sint32			m_gridWidth;
@@ -665,6 +668,14 @@ protected:
 
 private:
 	std::vector<const UnitActor *> m_unitShields;
+
+	struct ArmyCaption
+	{
+		sint32 x, y;
+		std::string text;
+	};
+	std::vector<ArmyCaption> m_armyCaptions;
+	std::string MapLabel(const MBCHAR *name) const;
 
 	void DrawUnfinishedPath(aui_Surface & surface, const Army & army);
 	void DrawUnfinishedTurnCount(aui_Surface & surface, const Army & army);

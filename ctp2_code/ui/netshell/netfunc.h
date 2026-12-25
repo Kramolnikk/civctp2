@@ -1212,6 +1212,8 @@ public:
 
 	~GameSetup();
 
+	bool ValidSaveFields() const;
+
 	void WriteToFile(FILE *saveFile) const;
 	void ReadFromFile(FILE *saveFile);
 
@@ -1253,7 +1255,6 @@ friend class GameSetup;
 
 
 class Chat:public MessageHandler, public PlayerList {
-	NETFunc *m_netf;
 public:
 	enum Type {
 		PRIVATE = 'r',
@@ -1263,6 +1264,14 @@ public:
 	};
 
 	typedef char TYPE;
+
+	// The message header, channel and terminating NUL share one packet.
+	enum { TextBytes = dp_MAXLEN_RELIABLE - sizeof(Message::CODE) - sizeof(TYPE) - 1 };
+
+private:
+	STATUS SendLine(TYPE channel, dpid_t id, char *message);
+
+public:
 
 
 	STATUS	Send(Player *p, char *m);

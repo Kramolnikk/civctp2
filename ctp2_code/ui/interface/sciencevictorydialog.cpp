@@ -314,7 +314,7 @@ ctp2_ListItem *ScienceVictoryDialog::CreateMainframeItem(const Unit &city,
 	CityData *cityData = city.GetCityData();
 
 	if(ctp2_Static *column = GetListItemColumn(item, 0)) {
-		column->SetText(cityData->GetName());
+		column->SetFittedText(cityData->GetName());
 	}
 
 	if(ctp2_Static *column = GetListItemColumn(item, 1)) {

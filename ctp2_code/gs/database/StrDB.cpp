@@ -42,11 +42,13 @@
 
 #include "StrRec.h"
 #include "StrDB.h"
+#include "civarchive.h"
+#include "c3errors.h"
 
 #include "Token.h"
+#include <memory>
 
 extern sint32   g_abort_parse;
-extern bool g_load_defaults;
 
 namespace
 {
@@ -71,46 +73,16 @@ namespace
 //----------------------------------------------------------------------------
 size_t ComputeHashIndex(MBCHAR const * id)
 {
-		unsigned short hash;
-#if defined(_MSC_VER) && defined(_X86_)
-		__asm
-		{
-          push eax              ; save registers
-          push ecx
-          push edx
-          xor  edx, edx         ; zero out working registers
-          xor  eax, eax
-          mov  ecx, id          ; get pointer to start of string
-		hashLoop:
-          mov  al, [ecx]        ; get character from string
-          add  dx, ax           ; add it to the running hash
-          rol  dx, 1            ; rotate the hash by one place
-          inc  ecx              ; point to next character in string
-          cmp  al, 0            ; check for end of string
-          jnz  hashLoop
-          mov  hash, dx         ; save the result
-          pop  edx              ; restore registers
-          pop  ecx
-          pop  eax
-		}
-#else
-		hash = 0;
-		const MBCHAR *p = id;
-		while (*p) {
-			// add a character
-			hash += (unsigned char)(*p++);
-			// rotate hash
-			//if ((short)hash >= 0)
-			if((hash&0x8000)) {	//SEB Pandora
-				hash <<= 1;
-				++hash;
-			} else {
-				hash <<= 1;
-			}
-		}
-#endif
-		return static_cast<size_t>(hash % STRDB_NUM_HEADS);
+	// Match the portable algorithm on all platforms. The old x86 loop
+	// rotated once more for the NUL, changing the order of every bucket.
+	unsigned short hash = 0;
+	for (; *id; ++id)
+	{
+		hash += static_cast<unsigned char>(*id);
+		hash = static_cast<unsigned short>((hash << 1) | (hash >> 15));
 	}
+	return hash % STRDB_NUM_HEADS;
+}
 
 } // namespace
 
@@ -402,6 +374,57 @@ void StringDB::AssignIndex(StringRecord * & ptr)
 
 
 
+// A StringId indexes this translation's hash buckets. Even adding one
+// unrelated key can move the index. Only the key can cross a save boundary.
+// Zero length represents the no-string sentinel (including OnClose).
+const char *StringDB::ReferenceKey(StringId index) const
+{
+	if (index == INDEX_INVALID) return "";
+	const char *key = GetIdStr(index);
+	if (!key || !*key || strlen(key) >= k_MAX_NAME_LEN)
+	{
+		c3errors_FatalDialog("Strings", "Invalid string reference %d.", index);
+		return "";
+	}
+	return key;
+}
+
+bool StringDB::ResolveReference(const char *data, size_t length, StringId &index) const
+{
+	index = INDEX_INVALID;
+	if (!length) return true;
+	if (length >= k_MAX_NAME_LEN || memchr(data, 0, length)) return false;
+	char key[k_MAX_NAME_LEN];
+	memcpy(key, data, length);
+	key[length] = 0;
+	return GetStringID(key, index);
+}
+
+void StringDB::SerializeReference(CivArchive &archive, StringId &index) const
+{
+	if (archive.IsStoring())
+	{
+		const char *key = ReferenceKey(index);
+		const uint16 length = static_cast<uint16>(strlen(key));
+		archive.PutUINT16(length);
+		if (length) archive.Store((uint8 *)key, length);
+		return;
+	}
+
+	const uint16 length = archive.GetUINT16();
+	char key[k_MAX_NAME_LEN];
+	if (length >= sizeof(key))
+	{
+		archive.Reject("Invalid string key length %u.", unsigned(length));
+		archive.CheckLoad();
+		return;
+	}
+	if (length) archive.Load((uint8 *)key, length);
+	key[length] = 0;
+	if (!ResolveReference(key, length, index))
+		archive.Reject("This language or mod lacks the saved string key '%s'.", key);
+}
+
 bool StringDB::GetStringID(MBCHAR const * str_id, StringId & index) const
 {
 	return GetIndexNode(GetHead(str_id), str_id, index);
@@ -481,160 +504,65 @@ MBCHAR const * StringDB::GetNameStr(MBCHAR const * s) const
 
 }
 
-//----------------------------------------------------------------------------
-//
-// Name       : StringDB::ParseAStringEntry
-//
-// Description: Parses a string entry from the ID to its actual text velue,
-//              duplicates are added and numbered so that they are unique.
-//
-// Parameters : Token       : strToken string token from the parsed file
-//
-// Globals    : -
-//
-// Returns    : bool        : new string has been added
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool StringDB::ParseAStringEntry(Token *strToken)
+bool StringDB::ReadTable(Token &table, Entries entries)
 {
-	char id[k_MAX_TOKEN_LEN];
-	char text[k_MAX_TEXT_LEN];
-
-	if (strToken->GetType() == TOKEN_EOF) {
-		return false;
-	}
-
-	if (strToken->GetType() != TOKEN_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Missing string id");
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(id);
-	}
-
-	strToken->Next();
-
-	if ( strToken->GetType() == TOKEN_MISSING_QUOTE)  {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find end quote for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else if ( strToken->GetType() != TOKEN_QUOTED_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find text for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(text);
-	}
-
-	strToken->Next();
-
-	if (!InsertStr(id, text)) {
-			c3errors_ErrorDialog (strToken->ErrStr(), "Could not insert string into string db");
+	while (!g_abort_parse && table.GetType() != TOKEN_EOF)
+	{
+		if (table.GetType() != TOKEN_STRING)
+		{
+			c3errors_ErrorDialog(table.ErrStr(), "Missing string id");
 			g_abort_parse = TRUE;
 			return false;
-	}
-
-	return true;
-}
-
-//----------------------------------------------------------------------------
-//
-// Name       : StringDB::ParseAStringEntryNoDuplicate
-//
-// Description: Parses a string entry from the ID to its actual text velue,
-//              are ignored duplicates.
-//
-// Parameters : Token       : strToken string token from the parsed file
-//
-// Globals    : -
-//
-// Returns    : bool        : new string has been added
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool StringDB::ParseAStringEntryNoDuplicates(Token *strToken)
-{
-	char id[k_MAX_TOKEN_LEN];
-	char text[k_MAX_TEXT_LEN];
-
-	if (strToken->GetType() == TOKEN_EOF) {
-		return false;
-	}
-
-	if (strToken->GetType() != TOKEN_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Missing string id");
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(id);
-	}
-
-	strToken->Next();
-
-	if ( strToken->GetType() == TOKEN_MISSING_QUOTE)  {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find end quote for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else if ( strToken->GetType() != TOKEN_QUOTED_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find text for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(text);
-	}
-
-	strToken->Next();
-
-	StringRecord *  newRec;
-	AddStrNode(GetHead(id), id, text, newRec);
-
-	return true;
-}
-
-//----------------------------------------------------------------------------
-//
-// Name       : StringDB::Parse
-//
-// Description: Read the string database from an text file.
-//
-// Parameters : filename	: file to read from
-//
-// Globals    : -
-//
-// Returns    : -
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool StringDB::Parse(MBCHAR * filename)
-{
-	g_load_defaults = true;
-
-	Token *	strToken = new Token(filename, C3DIR_GAMEDATA);
-
-	while (ParseAStringEntry(strToken))
-	{
-		// No action: ParseAStringEntry fills m_head and m_all.
-	}
-
-	delete strToken;	// or make it an auto_ptr
-
-	if(g_load_defaults){
-		strToken = new Token("Strings.txt", C3DIR_GAMEDATA);
-		strToken->SetCheckScenario(false);
-		while (ParseAStringEntryNoDuplicates(strToken))
-		{
-			// No action: ParseAStringEntry fills m_head and m_all.
 		}
-		delete strToken;	// or make it an auto_ptr
+
+		char id[k_MAX_TOKEN_LEN];
+		table.GetString(id);
+		if (table.Next() != TOKEN_QUOTED_STRING)
+		{
+			c3errors_ErrorDialog(table.ErrStr(), table.GetType() == TOKEN_MISSING_QUOTE
+			                     ? "Could not find end quote for id %s" : "Could not find text for id %s", id);
+			g_abort_parse = TRUE;
+			return false;
+		}
+
+		// Store the current value before advancing. Both insertion paths copy it.
+		if (entries == Entries::MissingOnly)
+		{
+			StringRecord *record;
+			AddStrNode(GetHead(id), id, table.GetString(), record);
+		}
+		else if (!InsertStr(id, table.GetString()))
+		{
+			c3errors_ErrorDialog(table.ErrStr(), "Could not insert string into string db");
+			g_abort_parse = TRUE;
+			return false;
+		}
+		table.Next();
+	}
+	return !g_abort_parse;
+}
+
+bool StringDB::Parse(MBCHAR *filename)
+{
+	// Keep numbered duplicates and explicit empty entries in the selected
+	// language. Extra tables only supply keys the previous passes did not set.
+	std::unique_ptr<Token> table(new Token(filename, C3DIR_GAMEDATA, 0, nullptr,
+	                                       Token::Lookup::ScenarioStrings));
+	if (!ReadTable(*table, Entries::KeepAll)) return false;
+
+	const auto defaults = table->ScenarioDefaults();
+	for (const std::string &path : defaults)
+	{
+		if (!table->LoadDefaults()) break;
+		table.reset(new Token(path.c_str(), C3DIR_DIRECT, 0, nullptr, Token::Lookup::DirectText));
+		if (!ReadTable(*table, Entries::MissingOnly)) return false;
 	}
 
-	if (g_abort_parse)
+	if (table->LoadDefaults())
 	{
-		return false;
+		// Even an initial import is consumed by the constructor.
+		table.reset(new Token("Strings.txt", C3DIR_GAMEDATA, 0, nullptr, Token::Lookup::BaseOnly));
+		if (!ReadTable(*table, Entries::MissingOnly)) return false;
 	}
 
 	InsertStr("UNIT_MYSTERY", "???");

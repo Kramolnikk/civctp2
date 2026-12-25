@@ -35,6 +35,8 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include <deque>
+#include <string>
 
 #include "aui_surface.h"
 #include "aui_bitmapfont.h"
@@ -92,6 +94,49 @@ extern Pollution                *g_thePollution;
 
 ChatBox				*g_chatBox = NULL;
 
+// Chat contains arbitrary player input. Keep color separate from text,
+// including when the window is resized and the history is laid out again.
+class ChatHistory : public c3_HyperTextBox
+{
+public:
+	ChatHistory(AUI_ERRCODE *result, uint32 id, const MBCHAR *block)
+	: aui_ImageBase(block), aui_TextBase(block, (const MBCHAR *)NULL),
+	  c3_HyperTextBox(result, id, block) {}
+
+	void Append(const std::string &text, COLORREF color)
+	{
+		m_lines.push_back({text + "\n", color});
+		if (m_lines.size() > k_AUI_HYPERTEXTBOX_LDL_MAXSTATICS)
+			m_lines.pop_front();
+
+		// Keep GetHyperText() in sync with recent messages, including
+		// literal angle brackets. The layout has its own cap on rows.
+		m_hyperText.clear();
+		for (const auto &line : m_lines) m_hyperText += line.text;
+		m_hyperColor = color;
+		LayoutText(m_lines.back().text.c_str(), true);
+		RepositionRanger();
+		m_ranger->SetValue(m_ranger->GetValueX(), m_ranger->GetMaximumY());
+	}
+
+private:
+	AUI_ERRCODE AddHyperStatics(const MBCHAR *) override
+	{
+		RemoveHyperStatics();
+		m_curStaticPos.x = m_curStaticPos.y = m_virtualHeight = 0;
+		for (const auto &line : m_lines)
+		{
+			m_hyperColor = line.color;
+			AUI_ERRCODE result = LayoutText(line.text.c_str(), true);
+			if (!AUI_SUCCESS(result)) return result;
+		}
+		return AUI_ERRCODE_OK;
+	}
+
+	struct Line { std::string text; COLORREF color; };
+	std::deque<Line> m_lines;
+};
+
 void ChatBox::Initialize(void)
 {
 	g_chatBox = new ChatBox;
@@ -127,14 +172,6 @@ ChatBox::~ChatBox()
 	delete m_chatWindow;
 }
 
-void ChatBox::AddText(const MBCHAR *text)
-{
-	m_chatWindow->GetTextBox()->AppendHyperText(text);
-
-	aui_Ranger *ranger = m_chatWindow->GetTextBox()->GetRanger();
-	ranger->SetValue(ranger->GetValueX(), ranger->GetMaximumY());
-}
-
 void ChatBox::SetActive(bool active)
 {
 	if (!m_chatWindow) return;
@@ -152,16 +189,10 @@ void ChatBox::SetActive(bool active)
 	m_active = active;
 }
 
-void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text)
+void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text, const MBCHAR *prefix)
 {
-	COLOR		color = g_colorSet->ComputePlayerColor(playerNum);
-	COLORREF	colorRef = g_colorSet->GetColorRef(color);
-
-	std::string coloredText = m_chatWindow->ColorizeString(text, colorRef) + "\n";
-	m_chatWindow->GetTextBox()->AppendHyperText(coloredText.c_str());
-
-	aui_Ranger *ranger = m_chatWindow->GetTextBox()->GetRanger();
-	ranger->SetValue(ranger->GetValueX(), ranger->GetMaximumY());
+	const COLORREF color = g_colorSet->GetColorRef(g_colorSet->ComputePlayerColor(playerNum));
+	m_chatWindow->GetTextBox()->Append(std::string(prefix ? prefix : "") + text, color);
 
 	if (g_c3ui->GetWindow(m_chatWindow->Id()) == NULL)
 	{
@@ -204,11 +235,11 @@ AUI_ERRCODE ChatWindow::InitCommonLdl(const MBCHAR *ldlBlock)
 	AUI_ERRCODE		errcode = AUI_ERRCODE_OK;
 
 	sprintf(controlBlock, "%s.%s", ldlBlock, "ChatTextBox");
-	m_textBox = new c3_HyperTextBox(&errcode, aui_UniqueId(), controlBlock, NULL, nullptr);
+	m_textBox = new ChatHistory(&errcode, aui_UniqueId(), controlBlock);
 	Assert( AUI_NEWOK(m_textBox, errcode) );
 	if ( !AUI_NEWOK(m_textBox, errcode) ) return AUI_ERRCODE_MEMALLOCFAILED;
 	AddControl(m_textBox);
-	m_textBox->SetHyperTextCodePage(aui_BitmapFont::GetSingleByteAnsiCodePage());
+
 
 	sprintf(controlBlock, "%s.%s", ldlBlock, "ChatTextField");
 	m_textField = new C3TextField(&errcode, aui_UniqueId(), controlBlock,
@@ -228,19 +259,6 @@ AUI_ERRCODE ChatWindow::InitCommonLdl(const MBCHAR *ldlBlock)
 	Move(0, g_radarWindow->Y() - m_height);
 
 	return AUI_ERRCODE_OK;
-}
-
-std::string ChatWindow::ColorizeString(const MBCHAR *srcString, COLORREF colorRef)
-{
-	if (!srcString) return std::string();
-
-	uint32 r = (colorRef & 0x000000FF);
-	uint32 g = (colorRef & 0x0000FF00) >> 8;
-	uint32 b = (colorRef & 0x00FF0000) >> 16;
-
-	MBCHAR		colorString[20];
-	sprintf(colorString, "<c:%u,%u,%u>", r, g, b);
-	return std::string(colorString) + srcString + "<e>";
 }
 
 void ChatWindow::ChatCallback(aui_Control *control, uint32 action, uint32 data, Cookie cookie)
@@ -345,7 +363,7 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 #else
 				// Make it abort if you press for instance the ESC key
 				// Windows code start
-				while (PeekMessage(&msg, gHwnd, 0, 0, PM_REMOVE) && !g_letUIProcess)
+				while (PeekMessageW(&msg, gHwnd, 0, 0, PM_REMOVE) && !g_letUIProcess)
 				{
 					if (msg.message == WM_QUIT)
 						gDone = TRUE;
@@ -354,11 +372,11 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 
 					if (msg.message == WM_CHAR)
 					{
-						if ((MBCHAR)msg.wParam == 0x1B) // The ESC key
+						if (msg.wParam == VK_ESCAPE) // The ESC key
 							i = n;
 					}
 
-					DispatchMessage(&msg);
+					DispatchMessageW(&msg);
 				}
 				// Windows code end
 #endif
@@ -607,7 +625,7 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 				if (g_civApp)
 					g_civApp->Process();
 
-				while (PeekMessage(&msg, gHwnd, 0, 0, PM_REMOVE) )
+				while (PeekMessageW(&msg, gHwnd, 0, 0, PM_REMOVE) )
 				{
 					if (msg.message == WM_QUIT)
 						gDone = TRUE;
@@ -616,11 +634,11 @@ BOOL ChatWindow::CheckForEasterEggs(const MBCHAR *s)
 
 					if (msg.message == WM_CHAR)
 					{
-						if ((MBCHAR)msg.wParam == 0x1B)
+						if (msg.wParam == VK_ESCAPE)
 							i = n;
 					}
 
-					DispatchMessage(&msg);
+					DispatchMessageW(&msg);
 				}
 
 			} while (g_selected_item && !gDone &&

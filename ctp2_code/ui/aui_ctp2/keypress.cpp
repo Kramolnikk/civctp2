@@ -271,6 +271,15 @@ sint32 g_keypress_stop_player;
 
 BOOL	commandMode = FALSE;
 
+// Text commits and key commands must see the same window. Removing only
+// the tooltip keeps modal dialogs ahead of any field underneath them.
+void ui_DismissKeypressTip()
+{
+	aui_Window *top = g_c3ui ? g_c3ui->TopWindow() : NULL;
+	if (top && top->Type() == AUI_WINDOW_TYPE_TIP)
+		g_c3ui->RemoveWindow(top->Id());
+}
+
 sint32 ui_HandleKeypress(WPARAM wParam, LPARAM lParam)
 {
 	WORLD_DIRECTION d;
@@ -315,10 +324,7 @@ sint32 ui_HandleKeypress(WPARAM wParam, LPARAM lParam)
 	}
 #endif
 
-	// If a tooltip is shown, close it to prevent keyboard events being sent to it.
-	if (g_c3ui->TopWindow() && g_c3ui->TopWindow()->Type() == AUI_WINDOW_TYPE_TIP) {
-		g_ui->RemoveWindow(g_c3ui->TopWindow()->Id());
-	}
+	ui_DismissKeypressTip();
 
 	if (wParam == VK_ESCAPE)
 	{

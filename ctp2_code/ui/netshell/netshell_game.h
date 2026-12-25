@@ -30,8 +30,8 @@
 #define __NETSHELL_GAME_H__
 
 // Should match the value in anet.inf
-// Full feat bitmaps must not be decoded as the old guessed snapshot.
-#define GAMEID 1508
+// Private LAN protocol with UTF-8 names and diplomacy keys.
+#define GAMEID 30012
 
 #include "aui_action.h"
 

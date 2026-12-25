@@ -1,4 +1,5 @@
 #include "c3.h"
+#include "Graphemes.h"
 #include "aui_ui.h"
 #include "aui_uniqueid.h"
 #include "aui_static.h"
@@ -128,15 +129,7 @@ AUI_ERRCODE aui_TextBox::AppendText
 	m_curBold = bold;
 	m_curItalic = italic;
 
-	CalculateAppendedItems( text );
-
-	Assert( m_curLength + strlen( text ) <= m_maxLength );
-
-	strncat( m_text, text, m_maxLength - m_curLength );
-
-	m_curLength =  static_cast<sint32>(strlen( m_text ));
-
-	return AUI_ERRCODE_OK;
+	return CalculateAppendedItems(text);
 }
 
 AUI_ERRCODE aui_TextBox::CalculateItems(const MBCHAR * text)
@@ -161,6 +154,7 @@ AUI_ERRCODE aui_TextBox::CalculateItems(const MBCHAR * text)
 
 	if ( cur == stop ) return AUI_ERRCODE_OK;
 
+	const Utf8::Graphemes clusters(text);
 	size_t length = 0;
 	aui_Static **itemPtr = m_items + m_curItem;
 
@@ -180,35 +174,20 @@ AUI_ERRCODE aui_TextBox::CalculateItems(const MBCHAR * text)
 				stop,
 				TRUE);
 
-			length = start - cur;
-
-			if (!length)
-			{
-				const MBCHAR * token = FindNextToken(cur, " \t\n", 1);
-				if (token)
-					length = token - cur + 1;
-				else
-					length = stop - cur;
-			}
-
-			Assert(cur + length <= stop);
-			if (cur + length > stop) length = stop - cur;
-
-			MBCHAR * tempCopy = new MBCHAR[length + 1];
-			std::copy(cur, cur + length, tempCopy);
-			tempCopy[length] = '0';
+			// A narrow rectangle may not fit even one glyph. Make progress
+			// by a whole cluster and let the row fit its visible label.
+			const size_t pos = cur - text;
+			const size_t cut = clusters.Floor(start - text);
+			length = (cut > pos ? cut : clusters.Right(pos)) - pos;
 
 			if (++m_numItems > k_AUI_TEXTBOX_MAXITEMS)
 			{
 				m_numItems = k_AUI_TEXTBOX_MAXITEMS;
 				RemoveItem((*itemPtr)->Id());
-
-				memmove(m_text, m_text + m_maxLength - length, length);
-				memset(m_text + m_maxLength - length, '\0', length + 1);
 			}
 
-			(*itemPtr)->SetText(tempCopy);
-			delete[] tempCopy;
+			const std::string line(cur, length);
+			(*itemPtr)->SetText(line.c_str());
 
 			COLORREF color = m_curColor;
 
@@ -235,6 +214,16 @@ AUI_ERRCODE aui_TextBox::CalculateItems(const MBCHAR * text)
 			}
 		} while ( (cur += length) < stop );
 	}
+
+	// The ring is the source of truth after an old row has scrolled out.
+	// Rebuild only after consuming the input, which may alias m_text.
+	std::string retained;
+	const sint32 first = m_numItems == k_AUI_TEXTBOX_MAXITEMS ? m_curItem : 0;
+	for (sint32 i = 0; i < m_numItems; ++i)
+		retained += m_items[(first + i) % k_AUI_TEXTBOX_MAXITEMS]->GetText();
+	if (retained.size() > m_maxLength)
+		retained.erase(0, Utf8::Graphemes(retained.c_str()).Ceil(retained.size() - m_maxLength));
+	aui_TextBase::SetText(retained.c_str());
 
 	if ( moveToEnd ) rangerValue = m_verticalRanger->GetMaximumY();
 	m_verticalRanger->SetValue( 0, rangerValue );

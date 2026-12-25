@@ -29,6 +29,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "aui_hypertextbase.h"
 
 #include "aui_ui.h"
@@ -76,39 +77,10 @@ AUI_ERRCODE aui_HyperTextBase::InitCommon(
 	const MBCHAR *hyperText,
 	uint32 hyperMaxLen )
 {
-	m_hyperText = NULL,
-	m_hyperMaxLen = hyperMaxLen ?
-		hyperMaxLen :
-		k_AUI_HYPERTEXTBASE_DEFAULT_MAXLEN,
-	m_hyperCurLen = 0;
-
-	if ( hyperText )
-	{
-		m_hyperCurLen = static_cast<uint32>(strlen( hyperText ));
-
-		if ( m_hyperCurLen > m_hyperMaxLen )
-			m_hyperCurLen = m_hyperMaxLen;
-
-		m_hyperText = new MBCHAR[ m_hyperMaxLen + 1 ];
-		Assert( m_hyperText != NULL );
-		if ( !m_hyperText ) return AUI_ERRCODE_MEMALLOCFAILED;
-
-		memset( m_hyperText, '\0', m_hyperMaxLen + 1 );
-
-		strncpy( m_hyperText, hyperText, m_hyperMaxLen );
-	}
-	else
-	{
-		if ( m_hyperMaxLen )
-		{
-
-			m_hyperText = new MBCHAR[ m_hyperMaxLen + 1 ];
-			Assert( m_hyperText != NULL );
-			if ( !m_hyperText ) return AUI_ERRCODE_MEMALLOCFAILED;
-
-			memset( m_hyperText, '\0', m_hyperMaxLen + 1 );
-		}
-	}
+	// Legacy layouts describe buffer capacity in bytes. Use that size as
+	// a hint so a translation cannot truncate a link or its closing tag.
+	m_hyperText.reserve(hyperMaxLen);
+	if (hyperText) m_hyperText.assign(hyperText);
 
 	m_hyperStaticList = new tech_WLList<aui_Static *>;
 	Assert( m_hyperStaticList != NULL );
@@ -125,7 +97,6 @@ AUI_ERRCODE aui_HyperTextBase::InitCommon(
 	m_hyperShadow = FALSE;
 	m_hyperShadowColor = RGB(0,0,0);
 	m_hyperFlags = k_AUI_BITMAPFONT_DRAWFLAG_JUSTLEFT;
-	m_hyperCodePage = 0;
 
 	return AUI_ERRCODE_OK;
 }
@@ -133,8 +104,6 @@ AUI_ERRCODE aui_HyperTextBase::InitCommon(
 
 aui_HyperTextBase::~aui_HyperTextBase()
 {
-	delete [] m_hyperText;
-
 	if (m_hyperStaticList)
 	{
 		RemoveHyperStatics();
@@ -149,33 +118,23 @@ AUI_ERRCODE aui_HyperTextBase::SetHyperText
 	uint32          maxlen
 )
 {
-	memset(m_hyperText, '\0', m_hyperMaxLen + 1);
+	if (!hyperText)
+	{
+		m_hyperText.clear();
+		return AUI_ERRCODE_INVALIDPARAM;
+	}
 
-	if (hyperText)
-    {
-        strncpy(m_hyperText, hyperText, std::min(maxlen, m_hyperMaxLen));
-        m_hyperCurLen = static_cast<uint32>(std::min<size_t>(m_hyperMaxLen, strlen(m_hyperText)));
-    	return AddHyperStatics(NULL);
-    }
-    else
-    {
-        m_hyperCurLen = 0;
-        return AUI_ERRCODE_INVALIDPARAM;
-    }
+	m_hyperText.assign(hyperText, Utf8::Prefix(hyperText, maxlen));
+	return AddHyperStatics(NULL);
 }
-
 
 AUI_ERRCODE aui_HyperTextBase::AppendHyperText( const MBCHAR *hyperText )
 {
-	Assert( hyperText != NULL );
-	if ( !hyperText ) return AUI_ERRCODE_INVALIDPARAM;
+	if (!hyperText) return AUI_ERRCODE_INVALIDPARAM;
 
-
-	strncat( m_hyperText, hyperText, m_hyperMaxLen - m_hyperCurLen );
-
-	m_hyperCurLen = static_cast<uint32>(strlen( m_hyperText ));
-
-	return AddHyperStatics( hyperText );
+	const size_t start = m_hyperText.size();
+	m_hyperText.append(hyperText);
+	return AddHyperStatics(m_hyperText.c_str() + start);
 }
 
 
@@ -184,7 +143,7 @@ AUI_ERRCODE aui_HyperTextBase::AddHyperStatics( const MBCHAR *hyperText )
 	if ( !hyperText )
 	{
 		RemoveHyperStatics();
-		hyperText = m_hyperText;
+		hyperText = GetHyperText();
 	}
 
 	size_t len = strlen( hyperText );
@@ -258,7 +217,6 @@ aui_Static *aui_HyperTextBase::CreateHyperStatic(
 	hs->SetTextShadowColor( shadowColor );
 
 	hs->SetTextFont( ttffile );
-	hs->SetTextFontCodePage(m_hyperCodePage);
 	hs->SetTextFontSize( pointSize );
 	hs->SetTextBold( bold );
 	hs->SetTextItalic( italic );

@@ -73,6 +73,9 @@ public:
 protected:
 	virtual AUI_ERRCODE AddHyperStatics( const MBCHAR *hyperText );
 
+	const MBCHAR *PlaceHyperStatic(aui_Static *item, const MBCHAR *begin,
+	                               const MBCHAR *end, sint32 width);
+
 	AUI_ERRCODE	RepositionRanger( void );
 
 	aui_Ranger	*m_ranger;

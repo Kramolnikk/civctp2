@@ -30,6 +30,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "trademanager.h"
 
 #include "aui.h"
@@ -466,12 +467,7 @@ void TradeManager::UpdateCreateList(const PLAYER_INDEX & player_id)
 
 						if (ctp2_Static * origin = (ctp2_Static *)item->GetChildByIndex(k_CITY_COL_INDEX))
 						{
-							MBCHAR name[k_MAX_NAME_LEN + 1];
-							strncpy(name, city.GetName(), k_MAX_NAME_LEN);
-							name[k_MAX_NAME_LEN] = 0;
-							origin->TextReloadFont();
-							origin->GetTextFont()->TruncateString(name, origin->Width());
-							origin->SetText(name);
+							origin->SetFittedText(city.GetName());
 						}
 
 						if (ctp2_Static * icon = (ctp2_Static *)item->GetChildByIndex(k_GOODICON_COL_INDEX))
@@ -495,12 +491,7 @@ void TradeManager::UpdateCreateList(const PLAYER_INDEX & player_id)
 
 						if (ctp2_Static * dest = (ctp2_Static *)item->GetChildByIndex(k_TOCITY_COL_INDEX))
 						{
-							MBCHAR name[k_MAX_NAME_LEN + 1];
-							strncpy(name, maxCity[i].GetName(), k_MAX_NAME_LEN);
-							name[k_MAX_NAME_LEN] = 0;
-							dest->TextReloadFont();
-							dest->GetTextFont()->TruncateString(name, dest->Width());
-							dest->SetText(name);
+							dest->SetFittedText(maxCity[i].GetName());
 						}
 
 						MBCHAR buf[20];
@@ -708,7 +699,7 @@ void TradeManager::UpdateAdviceText()
 				sc.AddGold(data->m_price);
 				sc.AddInt(data->m_caravans);
 
-				MBCHAR interp[k_MAX_NAME_LEN];
+				MBCHAR interp[k_MAX_INTERP_LEN];
 				interp[0] = 0;
 
 				stringutils_Interpret(g_theStringDB->GetNameStr("SELECTED_TRADE_ADVICE"),
@@ -719,10 +710,11 @@ void TradeManager::UpdateAdviceText()
 						SlicContext sc2;
 						sc2.AddInt(data->m_caravans - (p->m_tradeTransportPoints - p->m_usedTradeTransportPoints));
 
-						strcat(interp + strlen(interp), "  ");
+						size_t used = strlen(interp);
+						used += Utf8::Copy(interp + used, sizeof(interp) - used, "  ");
 
 						stringutils_Interpret(g_theStringDB->GetNameStr("NEED_MORE_CARAVANS"),
-											  sc2, interp + strlen(interp));
+											  sc2, interp + used, sizeof(interp) - used);
 					}
 				}
 
@@ -747,7 +739,7 @@ void TradeManager::UpdateAdviceText()
 						walk.Next();
 					}
 
-					MBCHAR interp[k_MAX_NAME_LEN];
+					MBCHAR interp[k_MAX_INTERP_LEN];
 					interp[0] = 0;
 
 					if(maxData) {
@@ -759,9 +751,9 @@ void TradeManager::UpdateAdviceText()
 						stringutils_Interpret(g_theStringDB->GetNameStr("CREATE_ROUTE_ADVICE"),
 											  sc, interp);
 					} else if(m_createData.GetCount() > 0) {
-						strcpy(interp, g_theStringDB->GetNameStr("BUILD_MORE_CARAVANS"));
+						Utf8::Copy(interp, sizeof(interp), g_theStringDB->GetNameStr("BUILD_MORE_CARAVANS"));
 					} else {
-						strcpy(interp, g_theStringDB->GetNameStr("MAXIMUM_TRADE_EFFICIENCY"));
+						Utf8::Copy(interp, sizeof(interp), g_theStringDB->GetNameStr("MAXIMUM_TRADE_EFFICIENCY"));
 					}
 
 					advice->SetHyperText(interp);
@@ -804,12 +796,7 @@ void TradeManager::UpdateSummaryList(ctp2_ListBox *summaryList, bool source)
 		
 			if (ctp2_Static * origin = (ctp2_Static *)item->GetChildByIndex(k_CITY_COL_SUM_INDEX))
 			{
-				MBCHAR name[k_MAX_NAME_LEN + 1];
-				strncpy(name, route.GetSource().GetName(), k_MAX_NAME_LEN);
-				name[k_MAX_NAME_LEN] = 0;
-				origin->TextReloadFont();
-				origin->GetTextFont()->TruncateString(name, origin->Width());
-				origin->SetText(name);
+				origin->SetFittedText(route.GetSource().GetName());
 			}
 		
 			ROUTE_TYPE rtype;
@@ -846,13 +833,7 @@ void TradeManager::UpdateSummaryList(ctp2_ListBox *summaryList, bool source)
 		
 			if (ctp2_Static * dest = (ctp2_Static *)item->GetChildByIndex(k_TOCITY_COL_SUM_INDEX))
 			{
-				MBCHAR name[k_MAX_NAME_LEN + 1];
-				Unit dCity = route.GetDestination();
-				strncpy(name, dCity.GetName(), k_MAX_NAME_LEN);
-				name[k_MAX_NAME_LEN] = 0;
-				dest->TextReloadFont();
-				dest->GetTextFont()->TruncateString(name, dest->Width());
-				dest->SetText(name);
+				dest->SetFittedText(route.GetDestination().GetName());
 			}
 		
 			if (ctp2_Static * piracy = (ctp2_Static *)item->GetChildByIndex(k_PIRACY_COL_SUM_INDEX))

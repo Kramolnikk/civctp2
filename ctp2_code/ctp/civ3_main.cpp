@@ -105,7 +105,6 @@
 #include "ctp2_listbox.h"
 #include "ctp2_menubar.h"
 #include "ctp2_Window.h"
-#include "ctpregistry.h"
 #include "cursormanager.h"
 #include "DB.h"
 #include "debugmemory.h"
@@ -161,8 +160,15 @@
 #include "workwindow.h"
 #include "World.h"                      // g_theWorld
 
+#include "Utf8.h"
+#include "LaunchOptions.h"
+#include "SavePath.h"
+#ifdef WIN32
+#include <shellapi.h>
+#endif
+
 #if defined(__AUI_USE_SDL__)
-#include <codecvt>
+#include "aui_control.h"
 #endif
 
 #if !defined(__GNUC__) // TODO: replacement needed (wine doesnt have these headers...)
@@ -303,15 +309,40 @@ bool g_autoAltTab = false;
 
 namespace Os
 {
+#if defined(WIN32)
+	std::wstring ExecutablePath()
+	{
+		std::wstring path(MAX_PATH, L'\0');
+		for (;;)
+		{
+			const DWORD size = static_cast<DWORD>(path.size());
+			const DWORD length = GetModuleFileNameW(NULL, &path[0], size);
+			if (!length) return std::wstring();
+			if (length < size)
+			{
+				path.resize(length);
+				return path;
+			}
+			path.resize(path.size() * 2);
+		}
+	}
+
+	HANDLE OpenExecutable()
+	{
+		return CreateFileW(ExecutablePath().c_str(), GENERIC_READ, FILE_SHARE_READ,
+		                   NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	}
+#endif
+
 	/// Get the name of the executable
 	/// \remarks Including the full path
 	std::basic_string<TCHAR> GetExeName(void)
 	{
 #if defined(WIN32)
-		TCHAR   filepath[MAX_PATH];
-		DWORD   filepathLength      = GetModuleFileName(NULL, filepath, MAX_PATH);
-
-		return std::basic_string<TCHAR>(filepath, filepathLength);
+		const std::wstring path = ExecutablePath();
+		std::string name;
+		Utf8::FromWide(path.data(), path.size(), name);
+		return name;
 #elif defined(HAVE_UNISTD_H) && defined(LINUX)
 		char szLink[MAX_PATH] = { 0 };
 		char szTemp[MAX_PATH] = { 0 };
@@ -353,14 +384,7 @@ namespace Os
 		std::basic_stringstream<TCHAR>  exeVersion;
 
 #if defined(WIN32)
-		HANDLE		fileHandle	= CreateFile(Os::GetExeName().c_str(),
-											 GENERIC_READ,
-			                                 FILE_SHARE_READ,
-											 NULL,
-											 OPEN_ALWAYS,
-											 FILE_ATTRIBUTE_NORMAL,
-											 NULL
-											);
+		HANDLE fileHandle = Os::OpenExecutable();
 
 		if (fileHandle != INVALID_HANDLE_VALUE)
 		{
@@ -395,6 +419,19 @@ namespace Os
 		return exeVersion.str();
 	}
 }
+
+#ifdef WIN32
+// Also called during static initialization, before the network identity
+// file is opened. Do not rely on the caller's working directory.
+bool main_SetGameDirectory()
+{
+	std::wstring path = Os::ExecutablePath();
+	const size_t separator = path.rfind(L'\\');
+	if (separator == std::wstring::npos) return false;
+	path.resize(separator + 1);
+	return SetCurrentDirectoryW(path.c_str()) != FALSE;
+}
+#endif
 
 std::basic_string<TCHAR> main_GetExeName()
 {
@@ -1146,7 +1183,7 @@ int radar_Initialize(void)
 
 int main_RestoreGame(const MBCHAR *filename)
 {
-	return g_civApp->LoadSavedGame(filename);
+	return g_civApp->LoadSavedGame(SavePath::FromUtf8(filename));
 }
 
 int main_Restart()
@@ -1217,7 +1254,7 @@ BOOL g_no_timeslice;
 BOOL g_no_shell;
 BOOL g_no_exit_action;
 BOOL g_cmdline_load;
-char g_cmdline_load_filename[160];
+static SavePath g_cmdline_load_filename;
 sint32 g_cheat_age;
 
 BOOL g_launchScenario = FALSE;
@@ -1241,132 +1278,76 @@ void ParseCommandLine(PSTR szCmdLine)
 		exit(0);
 	}
 #endif // _BFR_
-#else // WIN32
-#define k_MAX_CMD_LINE 2048
-	char szCmdLine[k_MAX_CMD_LINE] = { '\0' };
-	char tmp[k_MAX_CMD_LINE] = { '\0' };
-	for (int i=1; i<argc; i++) {
-		strncpy(tmp, szCmdLine, k_MAX_CMD_LINE-1);
-		snprintf(szCmdLine, k_MAX_CMD_LINE-1, "%s %s", tmp, argv[i]);
-	}
-	szCmdLine[k_MAX_CMD_LINE-1]='\0';
-#endif // WIN32
+#endif
 
-	char * archive_file = strstr(szCmdLine, "-l");
-
-	if (NULL == archive_file)
+	std::vector<std::string> arguments;
+#ifdef WIN32
+	// WinMain's narrow command line has already lost characters outside
+	// the system code page. Read the original UTF-16 arguments.
+	int count = 0;
+	wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
+	if (!args) c3errors_FatalDialog("Startup", "Cannot read command line.");
+	for (int i = 1; i < count; ++i)
 	{
-		g_cmdline_load = FALSE;
+		std::string arg;
+		if (!Utf8::FromWide(args[i], wcslen(args[i]), arg))
+			c3errors_FatalDialog("Startup", "Invalid UTF-16 command line.");
+		arguments.push_back(arg);
 	}
-	else
+	LocalFree(args);
+#else
+	for (int i = 1; i < argc; ++i)
+		arguments.push_back(argv[i]);
+#endif
+
+	LaunchOptions options;
+	if (!options.Parse(arguments))
+		c3errors_FatalDialog("Startup", "Supply a single path after -l or a scenario name after -s.");
+
+	g_cmdline_load = !options.save.empty();
+	if (g_cmdline_load)
 	{
-		g_cmdline_load = TRUE;
-		g_useIntroMovie = FALSE;
-		g_no_shell = TRUE;
-
-		archive_file += 2;
-
-		BOOL gotQuote = FALSE;
-		if(*archive_file == '"')
-		{
-			archive_file++;
-			gotQuote = TRUE;
-		}
-
-		sint32 i;
-
-		// space or end of string mark end of the file name
-		for (i=0; i<160 &&  (0 != *archive_file) &&
-		     (((!gotQuote && ' ' != *archive_file)) ||
-		        (gotQuote && '"' != *archive_file)); i++, archive_file++)
-		{
-			g_cmdline_load_filename[i] = *archive_file;
-		}
-
-		if (160 <= i)
-		{
-			g_cmdline_load = FALSE;
-		}
-		else
-		{
-			g_cmdline_load_filename[i] = 0;
-		}
+#ifdef WIN32
+		g_cmdline_load_filename = SavePath::FromUtf8(options.save);
+#else
+		// POSIX file names are native byte sequences.
+		g_cmdline_load_filename = SavePath(options.save.c_str());
+#endif
 	}
-
-	MBCHAR * scenName = strstr(szCmdLine, "-s");
-
-	if (NULL != scenName)
+	g_launchScenario = !options.scenario.empty();
+	if (g_launchScenario)
 	{
-		scenName += 2;
-
-		sint32		i;
-
-		for (i=0; i<k_SCENARIO_NAME_MAX && *scenName != '\0'; i++, scenName++)
-		{
-			g_scenarioName[i] = *scenName;
-		}
-
-		if (i >= k_SCENARIO_NAME_MAX)
-		{
-			g_launchScenario = FALSE;
-			std::fill(g_scenarioName, g_scenarioName + k_SCENARIO_NAME_MAX,'\0');
-		}
-		else
-		{
-			g_launchScenario = TRUE;
-			g_scenarioName[i] = '\0';
-		}
+		if (!Utf8::Valid(options.scenario) || options.scenario.size() >= k_SCENARIO_NAME_MAX)
+			c3errors_FatalDialog("Startup", "Invalid or overlong UTF-8 scenario name.");
+		strcpy(g_scenarioName, options.scenario.c_str());
 	}
 
-	g_no_timeslice = (NULL != strstr(szCmdLine, "notimeslice"));
-	if(!g_cmdline_load)
-		g_no_shell =  (NULL != strstr(szCmdLine, "noshell"));
-	g_no_exit_action = (NULL != strstr(szCmdLine, "noexitaction"));
-	g_exclusiveMode = (NULL != strstr(szCmdLine, "exclusive"));
-	g_hideTaskBar = (NULL != strstr(szCmdLine, "hidetaskbar"));
-	if(!g_cmdline_load)
-		g_useIntroMovie = !(NULL != strstr(szCmdLine, "nointromovie"));
-	g_noAssertDialogs = (NULL != strstr(szCmdLine, "noassertdialogs"));
-	g_runInBackground = (NULL != strstr(szCmdLine, "runinbackground"));
-	g_runSpriteEditor = (NULL != strstr(szCmdLine, "runspriteeditor"));
+	g_no_timeslice = options.Has("notimeslice");
+	g_no_shell = g_cmdline_load || options.Has("noshell");
+	g_no_exit_action = options.Has("noexitaction");
+	g_exclusiveMode = options.Has("exclusive");
+	g_hideTaskBar = options.Has("hidetaskbar");
+	g_useIntroMovie = !g_cmdline_load && !options.Has("nointromovie");
+	g_noAssertDialogs = options.Has("noassertdialogs");
+	g_runInBackground = options.Has("runinbackground");
+	g_runSpriteEditor = options.Has("runspriteeditor");
 
 #if defined(__AUI_USE_SDL__)
-	if (strstr(szCmdLine, "hwsurface")) {
-		printf("SDL2 does not support hwsurface option");
-	}
-	if (strstr(szCmdLine, "openglblit"))
-	{
-		printf("SDL2 uses OpenGL automatically");
-	}
+	if (options.Has("hwsurface")) printf("SDL2 does not support hwsurface option");
+	if (options.Has("openglblit")) printf("SDL2 uses OpenGL automatically");
 #endif
-	
-	g_eventLog = (NULL != strstr(szCmdLine, "eventlog"));
 
-	g_createDirectDrawOnSecondary = (NULL != strstr(szCmdLine, "multimon"));
-	g_autoAltTab = (NULL != strstr(szCmdLine, "autoalttab"));
-
+	g_eventLog = options.Has("eventlog");
+	g_createDirectDrawOnSecondary = options.Has("multimon");
+	g_autoAltTab = options.Has("autoalttab");
 #ifdef _DEBUG
-	if (NULL != strstr(szCmdLine, "age1"))
-	{
-		g_cheat_age = 1;
-	}
-	else if (NULL != strstr(szCmdLine, "age2"))
-	{
-		g_cheat_age = 2;
-	}
-	else if (NULL != strstr(szCmdLine, "age3"))
-	{
-		g_cheat_age = 3;
-	}
-	else if (NULL != strstr(szCmdLine, "age4"))
-	{
-		g_cheat_age = 4;
-	}
-	else if (NULL != strstr(szCmdLine, "age5"))
-	{
-		g_cheat_age = 5;
-	}
-#endif // _DEBUG
+	for (int age = 1; age <= 5; ++age)
+		if (options.Has("age" + std::to_string(age)))
+		{
+			g_cheat_age = age;
+			break;
+		}
+#endif
 
 	if (g_noAssertDialogs)
 	{
@@ -1683,14 +1664,7 @@ void main_InitializeLogs(void)
 
 // Nice to have, but not necessary
 #ifdef WIN32
-	HANDLE fileHandle = CreateFile(Os::GetExeName().c_str(),
-	                               GENERIC_READ,
-	                               FILE_SHARE_READ,
-	                               NULL,
-	                               OPEN_ALWAYS,
-	                               FILE_ATTRIBUTE_NORMAL,
-	                               NULL
-	                              );
+	HANDLE fileHandle = Os::OpenExecutable();
 	if(fileHandle != INVALID_HANDLE_VALUE)
 	{
 		FILETIME	crTime, laTime, lwTime;
@@ -1918,32 +1892,12 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 #endif // __GNUC__
 
 #if defined(WIN32)
-	char exepath[_MAX_PATH];
-	if (GetModuleFileName(NULL, exepath, _MAX_PATH) != 0)
+	// This edition has a separate save format. Starting a test build
+	// must leave the installation that handles legacy .c2g files alone.
+	if (!main_SetGameDirectory())
 	{
-		ctpregistry_SetKeyValue(HKEY_CLASSES_ROOT,
-								".c2g",
-								NULL,
-								"c2gfile");
-
-		ctpregistry_SetKeyValue(HKEY_CLASSES_ROOT,
-								"c2gfile",
-								NULL,
-								"Call to Power 2 saved game");
-
-		char launchcommand[_MAX_PATH];
-		strcpy(launchcommand, exepath);
-		strcat(launchcommand, " -l\"%1\"");
-		ctpregistry_SetKeyValue(HKEY_CLASSES_ROOT,
-								"c2gfile\\Shell\\Open\\command",
-								NULL,
-								launchcommand);
-
-		char * lastbackslash = strrchr(exepath, FILE_SEPC);
-		if(lastbackslash) {
-			*lastbackslash = 0;
-			SetCurrentDirectory(exepath);
-		}
+		c3errors_FatalDialog("Startup", "Cannot open the game directory.");
+		return FALSE;
 	}
 #elif defined(LINUX)
 	char result[PATH_MAX];
@@ -1958,7 +1912,6 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 
 	appstrings_Initialize();
 
-	std::setlocale(LC_COLLATE, appstrings_GetString(APPSTR_LOCALE));
 	std::setlocale(LC_NUMERIC, "C");
 
 #if defined(__AUI_USE_DIRECTX__)
@@ -2000,24 +1953,19 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 
 		if (g_civScenarios->FindScenarioFromSaveFile(g_cmdline_load_filename, &pack, &scen))
 		{
-			g_civPaths->SetCurScenarioPath(scen->m_path);
-
-			g_civPaths->SetCurScenarioPackPath(pack->m_path);
-
-			g_theProfileDB->SetIsScenario(TRUE);
-
-			if (g_civScenarios->ScenarioHasSavedGame(scen))
+			const bool selected = g_civScenarios->SelectScenario(pack, scen);
+			if (selected && g_civScenarios->ScenarioHasSavedGame(scen))
 			{
 				spnewgamescreen_scenarioExitCallback(NULL, 0, 0, nullptr);
 			}
 			else
 			{
-				spnewgamescreen_displayMyWindow();
+				spnewgamescreen_displayMyWindow(selected);
 			}
 		}
 		else
 		{
-			main_RestoreGame(g_cmdline_load_filename);
+			g_civApp->LoadSavedGame(g_cmdline_load_filename);
 		}
 	}
 	else if (g_no_shell)
@@ -2030,22 +1978,24 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 		ScenarioPack	*pack;
 		Scenario		*scen;
 
-		if (g_civScenarios->FindScenario(g_scenarioName, &pack, &scen))
+		if (g_civScenarios->FindScenario(g_scenarioName, &pack, &scen, true))
 		{
-			g_civPaths->SetCurScenarioPath(scen->m_path);
-
-			g_civPaths->SetCurScenarioPackPath(pack->m_path);
-
-			g_theProfileDB->SetIsScenario(TRUE);
-
-			if (g_civScenarios->ScenarioHasSavedGame(scen))
+			const bool selected = g_civScenarios->SelectScenario(pack, scen);
+			if (selected && g_civScenarios->ScenarioHasSavedGame(scen))
 			{
 				spnewgamescreen_scenarioExitCallback(NULL, 0, 0, nullptr);
 			}
 			else
 			{
-				spnewgamescreen_displayMyWindow();
+				spnewgamescreen_displayMyWindow(selected);
 			}
+		}
+		else
+		{
+			c3errors_ErrorDialog("Scenario", "Unknown or ambiguous scenario %s. Use -s PACK/scenNNNN.",
+			                     g_scenarioName);
+			g_scenarioName[0] = 0;
+			spnewgamescreen_displayMyWindow();
 		}
 	}
 	else
@@ -2205,8 +2155,12 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 #elif defined(__AUI_USE_DIRECTX__)
 
 		// Language switching also uses service windows owned by this UI thread.
-		while(PeekMessage(&msg, NULL, 0, 0, PM_REMOVE) && !g_letUIProcess)
+		while (!g_letUIProcess)
 		{
+			// A queued WM_CHAR can target an EDIT after focus has moved.
+			// Keep UTF-16 until dispatch to the actual recipient.
+			if (!PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE))
+				break;
 			if(WM_QUIT == msg.message)
 			{
 				gDone = TRUE;
@@ -2214,7 +2168,7 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 			else
 			{
 				TranslateMessage(&msg);
-				DispatchMessage(&msg);
+				DispatchMessageW(&msg);
 			}
 #else
 #error "Implementation missing for non-SDL and non-DirectX builds"
@@ -2339,6 +2293,10 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 			SDLKCONVSHIFTANDCTRL(SDLK_DOWN, SDLK_DOWN + 256, SDLK_DOWN + 512, SDLK_DOWN + 768, SDLK_DOWN + 1024);
 			SDLKCONVSHIFTANDCTRL(SDLK_LEFT, SDLK_LEFT + 256, SDLK_LEFT + 512, SDLK_LEFT + 768, SDLK_LEFT + 1024);
 			SDLKCONVSHIFTANDCTRL(SDLK_RIGHT, SDLK_RIGHT + 256, SDLK_RIGHT + 512, SDLK_RIGHT + 768, SDLK_RIGHT + 1024);
+			case SDLK_HOME:
+			case SDLK_END:
+				if (SDL_IsTextInputActive()) wp = key + ((mod & KMOD_SHIFT) ? 512 : 256);
+				break;
 			SDLKCONV(SDLK_DELETE, SDLK_DELETE);
 			SDLKCONV(SDLK_KP_PERIOD, SDLK_DELETE);
 			// Windows behaviour: with NumLock on the keypad sends digits, which
@@ -2455,18 +2413,22 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 		}
 		pendingKpDigit = '\0';
 
-		std::string source(event->text.text);
-		std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
-		std::wstring wide_str = converter.from_bytes(source);
+		const char *text = event->text.text;
+		const size_t length = strlen(text);
+		if (!length || !Utf8::Valid(text, length)) break;
 
-		// Unmodified digits 0-9 are already dispatched on SDL_KEYDOWN above,
-		// unless text input is active, in which case SDL_KEYDOWN deferred to
-		// this event instead; discarding here too would drop the digit entirely.
-		if (!SDL_IsTextInputActive() && !wide_str.empty() && wide_str[0] >= L'0' && wide_str[0] <= L'9') {
+		// Send the entire commit (including IME input) to the active editor.
+		// A covered field must not receive text intended for another dialog.
+		ui_DismissKeypressTip();
+		aui_Control *focus = aui_Control::GetKeyboardFocus();
+		if (focus && g_c3ui && focus->GetParentWindow() == g_c3ui->TopWindow()
+		    && focus->HandleText(text))
 			break;
-		}
-		ui_HandleKeypress(wide_str.c_str()[0], 0);
 
+		// Outside an editor only single ASCII keys have shortcut meanings.
+		if (length != 1) break;
+		if (!SDL_IsTextInputActive() && *text >= '0' && *text <= '9') break;
+		ui_HandleKeypress(*text, 0);
 		break;
 	}
 	case SDL_MOUSEWHEEL:

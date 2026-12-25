@@ -1,5 +1,6 @@
 #include "c3.h"
 #include "aui_hypertextbox.h"
+#include "Graphemes.h"
 
 #include "aui_ui.h"
 #include "aui_window.h"
@@ -172,6 +173,59 @@ AUI_ERRCODE aui_HyperTextBox::AppendHyperText( const MBCHAR *hyperText )
 	return RepositionRanger();
 }
 
+// Message text, chat and library links all lay out styled spans. Wrap at
+// words where possible. If one word is wider than a full line, split it
+// into complete graphemes and let the caller create the following span.
+const MBCHAR *aui_HyperTextBox::PlaceHyperStatic(aui_Static *item,
+	const MBCHAR *begin, const MBCHAR *end, sint32 width)
+{
+	Assert(begin < end);
+	const MBCHAR *next = end;
+	if (m_curStaticPos.x + item->Width() > width)
+	{
+		auto fit = [&](sint32 available, bool splitWord) {
+			RECT bounds = {0, 0, available, 0};
+			POINT pen = {0, 0};
+			next = begin;
+			item->GetTextFont()->GetLineInfo(&bounds, &pen, NULL, NULL, &next, end, splitWord);
+			return pen.x <= available && next > begin;
+		};
+
+		if (m_curStaticPos.x && !fit(width - m_curStaticPos.x, false))
+		{
+			m_curStaticPos.x = 0;
+			m_curStaticPos.y = m_virtualHeight;
+		}
+
+		if (!m_curStaticPos.x)
+		{
+			next = end;
+			if (item->Width() > width) fit(width, true);
+		}
+		if (next < end)
+		{
+			const Utf8::Graphemes clusters(item->GetText());
+			const size_t split = clusters.Floor(next - begin);
+			size_t bytes = split ? split : clusters.Right(0);
+			if (!bytes || bytes > size_t(end - begin)) bytes = end - begin;
+			next = begin + bytes;
+			item->SetText(begin, static_cast<uint32>(bytes));
+			item->Resize(item->GetTextFont()->GetStringWidth(item->GetText()), item->Height());
+		}
+	}
+
+	item->Move(m_curStaticPos.x, m_curStaticPos.y);
+	m_curStaticPos.x += item->Width();
+	const sint32 bottom = m_curStaticPos.y + item->Height();
+	if (bottom > m_virtualHeight) m_virtualHeight = bottom;
+	if (next < end || next[-1] == '\n' || m_curStaticPos.x > width)
+	{
+		m_curStaticPos.x = 0;
+		m_curStaticPos.y = m_virtualHeight;
+	}
+	return next;
+}
+
 AUI_ERRCODE aui_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 {
 	if ( !hyperText )
@@ -179,7 +233,7 @@ AUI_ERRCODE aui_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 		RemoveHyperStatics();
 		m_virtualHeight = 0;
 		m_curStaticPos.x = m_curStaticPos.y = 0;
-		hyperText = m_hyperText;
+		hyperText = GetHyperText();
 	}
 
 	size_t len = strlen( hyperText );
@@ -335,7 +389,7 @@ AUI_ERRCODE aui_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 			{
 				aui_Static *hs = CreateHyperStatic(
 					ptr,
-					static_cast<uint32>(len),
+					static_cast<uint32>(subStop - ptr),
 					m_hyperTtffile,
 					m_hyperPointSize,
 					m_hyperBold,
@@ -350,106 +404,7 @@ AUI_ERRCODE aui_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 
 				m_hyperStaticList->AddTail( hs );
 
-				sint32 nextX = m_curStaticPos.x + hs->Width();
-				sint32 nextY = m_curStaticPos.y + hs->Height();
-
-				if ( nextX > m_width )
-				{
-					RECT wrap =
-					{
-						0,
-						0,
-						m_width - m_curStaticPos.x,
-						0
-					};
-
-					POINT penPos = { 0, 0 };
-
-					const MBCHAR *start = ptr;
-					hs->GetTextFont()->GetLineInfo(
-						&wrap,
-						&penPos,
-						NULL,
-						NULL,
-						&ptr,
-						subStop );
-
-					if ( ptr == subStop )
-					{
-						hs->Move(
-							m_curStaticPos.x = 0,
-							m_curStaticPos.y = m_virtualHeight );
-
-						m_virtualHeight += hs->Height();
-
-						if ( hs->Width() > m_width )
-							m_curStaticPos.y = m_virtualHeight;
-						else
-							m_curStaticPos.x = hs->Width();
-					}
-					else
-					{
-						size_t truncLen = ptr - start;
-
-						penPos.x = penPos.y = 0;
-						const MBCHAR *testPtr = start;
-						const MBCHAR *testSubStop = testPtr + truncLen;
-						hs->GetTextFont()->GetLineInfo(
-							&wrap,
-							&penPos,
-							NULL,
-							NULL,
-							&testPtr,
-							testSubStop );
-
-						if ( penPos.x > wrap.right )
-						{
-							hs->Move(
-								m_curStaticPos.x = 0,
-								m_curStaticPos.y = m_virtualHeight );
-
-							m_virtualHeight += hs->Height();
-
-							if ( hs->Width() > m_width  )
-								m_curStaticPos.y = m_virtualHeight;
-							else
-								m_curStaticPos.x = hs->Width();
-
-							ptr = subStop;
-						}
-						else
-						{
-							len -= truncLen;
-							hs->SetText( start, static_cast<uint32>(truncLen) );
-
-							hs->Move( m_curStaticPos.x, m_curStaticPos.y );
-							hs->Resize( penPos.x, hs->Height() );
-
-							if ( nextY > m_virtualHeight )
-								m_virtualHeight = nextY;
-
-							m_curStaticPos.x = 0;
-							m_curStaticPos.y = m_virtualHeight;
-						}
-					}
-				}
-				else
-				{
-					ptr = subStop;
-
-					hs->Move( m_curStaticPos.x, m_curStaticPos.y );
-
-					m_curStaticPos.x = nextX;
-
-					if ( nextY > m_virtualHeight )
-						m_virtualHeight = nextY;
-				}
-
-				if ( *(ptr - 1) == '\n' )
-				{
-					m_curStaticPos.x = 0;
-					m_curStaticPos.y = m_virtualHeight;
-				}
+				ptr = PlaceHyperStatic(hs, ptr, subStop, m_width);
 
 				if (m_hyperStaticList->L() > k_AUI_HYPERTEXTBOX_LDL_MAXSTATICS)
 				{

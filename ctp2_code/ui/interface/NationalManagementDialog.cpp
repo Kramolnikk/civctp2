@@ -744,7 +744,7 @@ void NationalManagementDialog::UpdateResourceItem(ctp2_ListItem * item, const Un
 	}
 
 	if(ctp2_Static *column = GetListItemColumn(item, k_NMD_RES_CITY_NAME)) {
-		column->SetText(cityData->GetName());
+		column->SetFittedText(cityData->GetName());
 		if (cityCritical)
 			column->SetTextColor(colorCritical);
 		else
@@ -795,7 +795,7 @@ void NationalManagementDialog::UpdateStatusItem(ctp2_ListItem *item, const Unit 
 	}
 	CityData * cityData = city.GetCityData();
 	if(ctp2_Static *column = GetListItemColumn(item, k_NMD_STAT_CITY_NAME)) {
-		column->SetText(cityData->GetName());
+		column->SetFittedText(cityData->GetName());
 	}
 
 	if(ctp2_Static *column = GetListItemColumn(item, k_NMD_STAT_MAYOR)) {
@@ -966,7 +966,7 @@ void NationalManagementDialog::UpdateSpecialistItem(ctp2_ListItem * item, const 
 	}
 
 	if(ctp2_Static *column = GetListItemColumn(item, k_NMD_SPEC_CITY_NAME)) {
-		column->SetText(cityData->GetName());
+		column->SetFittedText(cityData->GetName());
 		if (cityCritical)
 			column->SetTextColor(colorCritical);
 		else

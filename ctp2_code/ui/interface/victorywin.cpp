@@ -794,7 +794,6 @@ sint32 victorywin_LoadGraphData( void )
 {
 	AUI_ERRCODE	retval;
 	MBCHAR ldlBlock[ k_AUI_LDL_MAXBLOCK + 1 ];
-	MBCHAR strbuf[256];
 
 	double		**graphData;
 	sint32		xCount, yCount;
@@ -827,13 +826,9 @@ sint32 victorywin_LoadGraphData( void )
 
 			p = g_player[i];
 			civ = p->GetCivilisation();
-			if(g_theCivilisationPool->IsValid(civ->m_id)) {
-				civ->GetSingularCivName(strbuf);
-			} else {
-				strbuf[0] = 0;
-			}
+			const MBCHAR *name = g_theCivilisationPool->IsValid(civ->m_id) ? civ->GetSingularCivName() : "";
 
-			pItem = new InfoPlayerListItem(&retval, strbuf, color, ldlBlock);
+			pItem = new InfoPlayerListItem(&retval, name, color, ldlBlock);
 			s_graphList->AddItem((ctp2_ListItem *)pItem);
 		}
 	}
@@ -848,13 +843,9 @@ sint32 victorywin_LoadGraphData( void )
 
 		p = walk.GetObj();
 		civ = p->GetCivilisation();
-		if(g_theCivilisationPool->IsValid(civ->m_id)) {
-			civ->GetSingularCivName(strbuf);
-		} else {
-			strbuf[0] = 0;
-		}
+		const MBCHAR *name = g_theCivilisationPool->IsValid(civ->m_id) ? civ->GetSingularCivName() : "";
 
-		pItem = new InfoPlayerListItem(&retval, strbuf, color, ldlBlock);
+		pItem = new InfoPlayerListItem(&retval, name, color, ldlBlock);
 		s_graphList->AddItem((ctp2_ListItem *)pItem);
 		walk.Next();
 	}

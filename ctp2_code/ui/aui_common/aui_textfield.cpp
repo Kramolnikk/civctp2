@@ -1,4 +1,7 @@
 #include "c3.h"
+#include "Utf8.h"
+#include "Graphemes.h"
+#include "textutils.h"
 #include "aui_textfield.h"
 
 #include "aui_ui.h"
@@ -12,15 +15,23 @@
 #include "chatbox.h"
 
 #include "ldl_data.hpp"
+#include <string>
 
 #if defined(__AUI_USE_SDL__)
+#include "aui_sdl.h"
 #include "aui_sdlsurface.h"
-#include <string>
-#include <codecvt>
-#include <locale>
+#include <algorithm>
 #endif
 
-WNDPROC aui_TextField::m_windowProc = NULL;
+#if defined(__AUI_USE_DIRECTX__)
+static WNDPROC SetFieldWindowProc(HWND hwnd, WNDPROC proc)
+{
+	LONG_PTR value = reinterpret_cast<LONG_PTR>(proc);
+	return reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, value));
+}
+
+#endif
+
 extern aui_Win* g_winFocus;
 
 aui_TextField::aui_TextField(
@@ -127,7 +138,10 @@ AUI_ERRCODE aui_TextField::InitCommon(
 	m_blinkThisFrame = FALSE;
 	m_multiLine = multiLine;
 	m_isFileName = isfilename;
-	m_maxFieldLen = maxFieldLen;
+	m_maxFieldLen = std::max<size_t>(1, maxFieldLen);
+	if (!text) text = "";
+	const size_t initialLength = Utf8::Prefix(text, m_maxFieldLen - 1);
+	if (!Utf8::Valid(text, initialLength)) return AUI_ERRCODE_INVALIDPARAM;
 	m_passwordReady = passwordReady;
 #if defined(__AUI_USE_DIRECTX__)
 	m_textHeight = 0;
@@ -164,35 +178,20 @@ AUI_ERRCODE aui_TextField::InitCommon(
 	if ( m_passwordReady )
 		style |= ES_PASSWORD;
 
-	m_hwnd = CreateWindowEx(
-		0,
-		"EDIT",
-		text ? text : "",
-		style,
-		m_offscreen.x,
-		m_offscreen.y,
-		m_width,
-		m_height,
-		g_ui->TheHWND(),
-		NULL,
-		g_ui->TheHINSTANCE(),
-		NULL );
+	std::wstring initial;
+	if (!Utf8::ToWide(text, initialLength, initial)) return AUI_ERRCODE_INVALIDPARAM;
+	m_hwnd = CreateWindowExW(0, L"EDIT", initial.c_str(),
+		style, m_offscreen.x, m_offscreen.y, m_width, m_height,
+		g_ui->TheHWND(), NULL, g_ui->TheHINSTANCE(), NULL);
 	Assert( m_hwnd != NULL );
 	if ( !m_hwnd ) return AUI_ERRCODE_MEMALLOCFAILED;
 
 	g_ui->AddWin( m_hwnd );
 
-#if defined(_WIN64)
-	if ( !m_windowProc )
-		m_windowProc = (WNDPROC)GetWindowLongPtr( m_hwnd, GWLP_WNDPROC );
-
-	SetWindowLongPtr( m_hwnd, GWLP_WNDPROC, (LONG_PTR)TextFieldWindowProc );
-#else
-	if (!m_windowProc)
-		m_windowProc = (WNDPROC)GetWindowLong(m_hwnd, GWL_WNDPROC);
-
-	SetWindowLong(m_hwnd, GWL_WNDPROC, (LONG)TextFieldWindowProc);
-#endif
+	SetWindowLongPtr(m_hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+	m_windowProc = SetFieldWindowProc(m_hwnd, TextFieldWindowProc);
+	if (m_maxFieldLen > 1)
+		SendMessage(m_hwnd, EM_SETLIMITTEXT, m_maxFieldLen - 1, 0);
 
 	UpdateWindow( m_hwnd );
 
@@ -222,28 +221,15 @@ AUI_ERRCODE aui_TextField::InitCommon(
 
 	ReleaseDC( m_hwnd, hdc );
 #else
-	m_Text=new MBCHAR[m_maxFieldLen+1];
-	m_Text[m_maxFieldLen] = '\0';
-	if (text == NULL)
-		*m_Text = '\0';
-	else
-		strncpy(m_Text, text, m_maxFieldLen);
-
-	// select nothing, move insertion point to end
-	m_selStart = m_selEnd = static_cast<sint32>(strlen(m_Text));
+	m_Text = new MBCHAR[m_maxFieldLen];
+	memcpy(m_Text, text, initialLength);
+	m_Text[initialLength] = '\0';
+	m_selStart = m_selEnd = initialLength;
 	m_viewStart = 0;
 
-	// This supposed to set the font size as far as I understand it. However,
-	// it doesn't do it without SetPointSize. At least it fixes an assert.
 	m_Font = g_ui->LoadBitmapFont(m_desiredFont, k_AUI_TEXTBASE_DEFAULT_FONTSIZE);
 	Assert(m_Font);
-	// FIXME: HACK: I'm setting the font size here because it doesn't seem to be
-	// being set anywhere else, which was causing textboxes to display no text.
-	// With this fix they do display text, but it's usually of the wrong size.
-	// More needs to be done on this problem
-
-	// m_Font->SetMaxHeight(m_textHeight); //adjusting font to boxhight does not work
-	m_Font->SetPointSize(k_AUI_TEXTBASE_DEFAULT_FONTSIZE);
+	if (!m_Font) return AUI_ERRCODE_MEMALLOCFAILED;
 	if (fontheight)
 		m_textHeight = fontheight;
 	else
@@ -270,12 +256,11 @@ aui_TextField::~aui_TextField()
 		m_hfont = NULL;
 	}
 
-	if ( m_winRefCount == 1 && m_windowProc )
-#if defined(_WIN64)
-		SetWindowLongPtr(m_hwnd, GWLP_WNDPROC, (LONG_PTR)m_windowProc);
-#else
-		SetWindowLong(m_hwnd, GWL_WNDPROC, (LONG)m_windowProc);
-#endif
+	if (m_windowProc)
+	{
+		SetFieldWindowProc(m_hwnd, m_windowProc);
+		SetWindowLongPtr(m_hwnd, GWLP_USERDATA, 0);
+	}
 
 	g_ui->RemoveWin(m_hwnd);
 #else
@@ -289,17 +274,32 @@ aui_TextField::~aui_TextField()
 #endif
 }
 
-size_t aui_TextField::GetFieldText( MBCHAR *text, size_t maxCount )
+#ifdef __AUI_USE_DIRECTX__
+std::wstring aui_TextField::WideText() const
+{
+	std::wstring text(GetWindowTextLengthW(m_hwnd) + 1, L'\0');
+	const int count = GetWindowTextW(m_hwnd, &text[0], static_cast<int>(text.size()));
+	text.resize(count);
+	return text;
+}
+#endif
+
+std::string aui_TextField::GetFieldText()
 {
 #ifdef __AUI_USE_DIRECTX__
-	return GetWindowText(m_hwnd, text, std::min(m_maxFieldLen, maxCount));
+	const std::wstring value = WideText();
+	std::string bytes;
+	Utf8::FromWide(value.data(), value.size(), bytes);
+	return bytes;
 #else
-	size_t n = std::min(m_maxFieldLen, maxCount);
-
-	strncpy(text, m_Text, n-1);
-	text[n-1] = '\0';
-	return strlen(text);
+	return m_Text;
 #endif
+}
+
+size_t aui_TextField::GetFieldText(MBCHAR *text, size_t maxCount)
+{
+	if (!text || !maxCount) return 0;
+	return Utf8::Copy(text, maxCount, GetFieldText().c_str());
 }
 
 BOOL aui_TextField::SetFieldText(const MBCHAR *text, size_t caretPos)
@@ -307,24 +307,19 @@ BOOL aui_TextField::SetFieldText(const MBCHAR *text, size_t caretPos)
 	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
 
 #ifdef __AUI_USE_DIRECTX__
-	BOOL success = SetWindowText( m_hwnd, text );
-
+	std::wstring value;
+	if (!text || !Utf8::ToWide(text, Utf8::Prefix(text, m_maxFieldLen - 1), value))
+		return FALSE;
+	const BOOL success = SetWindowTextW(m_hwnd, value.c_str());
 	if ( GetKeyboardFocus() == this ) SetFocus( m_hwnd );
-
 	return success;
 #else
-	strncpy(m_Text, text, m_maxFieldLen);
-	m_Text[m_maxFieldLen-1] = '\0'; // strncpy does not append '\0' if text is longer than m_maxFieldLen
-
-	if (caretPos < 0 || caretPos > GetTextLength())
-	{
-		// select nothing, move insertion point to end
-		m_selStart = m_selEnd = GetTextLength();
-	}
-	else
-	{
-		m_selStart = m_selEnd = caretPos;
-	}
+	if (!text || !Utf8::Valid(text, strlen(text))) return FALSE;
+	CancelPreview();
+	const size_t length = Utf8::Copy(m_Text, m_maxFieldLen, text);
+	// Inserting a joiner or a mark can merge adjacent clusters.
+	m_selStart = m_selEnd = Utf8::Graphemes(m_Text).Ceil(std::min(caretPos, length));
+	m_viewStart = 0;
 
 	if ( GetKeyboardFocus() == this ) g_winFocus = this;
 
@@ -379,16 +374,23 @@ size_t aui_TextField::SetMaxFieldLen( size_t maxFieldLen )
 {
 	size_t prevMaxFieldLen = m_maxFieldLen;
 
+	if (!maxFieldLen) return prevMaxFieldLen;
 	m_maxFieldLen = maxFieldLen;
 
 	if (m_maxFieldLen != prevMaxFieldLen)
 	{
-#if !defined(__AUI_USE_DIRECTX__)
-		char* newText = new char[maxFieldLen + 1];
-		strncpy(newText, m_Text, maxFieldLen);
-		newText[maxFieldLen] = '\0';
+#if defined(__AUI_USE_DIRECTX__)
+		if (maxFieldLen > 1)
+			SendMessage(m_hwnd, EM_SETLIMITTEXT, maxFieldLen - 1, 0);
+#else
+		CancelPreview();
+		char *newText = new char[maxFieldLen];
+		const size_t length = Utf8::Copy(newText, maxFieldLen, m_Text);
 		delete[] m_Text;
 		m_Text = newText;
+		m_selStart = m_selEnd = length;
+		m_viewStart = 0;
+		UpdateView();
 #endif
 	}
 
@@ -408,6 +410,9 @@ aui_Control *aui_TextField::SetKeyboardFocus( void )
 
 AUI_ERRCODE aui_TextField::ReleaseKeyboardFocus( void )
 {
+#ifdef __AUI_USE_SDL__
+	CancelPreview();
+#endif
 	m_blink = FALSE;
 	m_blinkThisFrame = FALSE;
 	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
@@ -415,54 +420,16 @@ AUI_ERRCODE aui_TextField::ReleaseKeyboardFocus( void )
 	return aui_Win::ReleaseKeyboardFocus();
 }
 
-#ifdef __AUI_USE_DIRECTX__
-void aui_TextField::HitEnter( HWND hwnd )
-#else
-void aui_TextField::HitEnter() // Is this ; intended?
-#endif // __AUI_USE_DIRECTX__
+void aui_TextField::HitEnter()
 {
 #ifdef __AUI_USE_DIRECTX__
-	aui_TextField *textfield = (aui_TextField *)GetWinFromHWND( hwnd );
-	Assert( textfield != NULL );
-	if ( !textfield ) return;
-
-	if ( textfield->IsMultiLine() ) return;
-#else
-	aui_TextField *textfield = this;
+	if (IsMultiLine()) return;
 #endif
-
-	if ( textfield->GetActionFunc() )
-		textfield->GetActionFunc()(
-			textfield,
-			AUI_TEXTFIELD_ACTION_EXECUTE,
-			0,
-			textfield->GetCookie() );
-	else if ( textfield->GetAction() )
-		textfield->GetAction()->Execute(
-			textfield,
-			AUI_TEXTFIELD_ACTION_EXECUTE,
-			0 );
+	if (GetActionFunc())
+		GetActionFunc()(this, AUI_TEXTFIELD_ACTION_EXECUTE, 0, GetCookie());
+	else if (GetAction())
+		GetAction()->Execute(this, AUI_TEXTFIELD_ACTION_EXECUTE, 0);
 }
-
-#if defined(__AUI_USE_DIRECTX__)
-BOOL aui_TextField::IsFileName( HWND hwnd )
-{
-	aui_TextField *textfield = (aui_TextField *)GetWinFromHWND( hwnd );
-	Assert( textfield != NULL );
-	if ( !textfield ) return FALSE;
-
-	return textfield->IsFileName();
-}
-
-sint32 aui_TextField::GetMaxFieldLen( HWND hwnd )
-{
-	aui_TextField *textfield = (aui_TextField *)GetWinFromHWND( hwnd );
-	Assert( textfield != NULL );
-	if ( !textfield ) return FALSE;
-
-	return textfield->GetMaxFieldLen();
-}
-#endif // __AUI_USE_DIRECTX__
 
 AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 {
@@ -547,9 +514,29 @@ AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 
 	SDL_Surface* SDLsurf = static_cast<aui_SDLSurface*>(surface)->DDS();
 
-	MBCHAR* text     =  m_Text     + m_viewStart;
-	size_t  selStart = (m_selStart > m_viewStart) ? m_selStart - m_viewStart : 0;
-	size_t  selEnd   = (m_selEnd   > m_viewStart) ? m_selEnd   - m_viewStart : 0;
+	// The input method temporarily draws over the selection. Only a
+	// committed SDL_TEXTINPUT changes the field, its selection or clipboard.
+	const bool composing = !m_preedit.empty() && GetKeyboardFocus() == this;
+	std::string preview;
+	const char *text = m_Text;
+	size_t view = m_viewStart;
+	size_t begin = m_selStart;
+	size_t end = m_selEnd;
+	size_t caret = end;
+	if (composing)
+	{
+		if (begin > end) std::swap(begin, end);
+		preview.assign(m_Text).replace(begin, end - begin, m_preedit);
+		text = preview.c_str();
+		const Utf8::Graphemes stops(text);
+		caret = stops.Ceil(begin + m_preeditCaret);
+		end = stops.Ceil(begin + m_preedit.size());
+		begin = stops.Floor(begin);
+		view = VisibleStart(text, std::min(view, begin), caret);
+	}
+	text += view;
+	const size_t selStart = begin > view ? begin - view : 0;
+	const size_t selEnd = end > view ? end - view : 0;
 
 	// Fill background
 	SDL_Rect r1 = { rect.left, rect.top, rect.right-rect.left, rect.bottom-rect.top };
@@ -559,12 +546,12 @@ AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 		k_AUI_BITMAPFONT_DRAWFLAG_JUSTLEFT,
 		winTextColor, 0, selStart, selEnd, winHighLightTextColor, winHighLightColor);
 
-	// Calculate caret position
-	// ToDo: Implement multiline
-	char save    = text[selEnd];
-	text[selEnd] = '\0';
-	int offset   = m_Font->GetStringWidth(text);
-	text[selEnd] = save;
+	const int offset = m_Font->GetStringWidth(std::string(text, caret - view).c_str());
+	if (GetKeyboardFocus() == this)
+	{
+		SDL_Rect input = { m_window->X() + rect.left + offset, m_window->Y() + rect.top, 1, m_height };
+		SDL_SetTextInputRect(&input);
+	}
 
 	// Draw blinking caret
 	if (m_blink && GetKeyboardFocus() == this)
@@ -581,34 +568,26 @@ AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 }
 
 #if defined(__AUI_USE_SDL__)
-size_t aui_TextField::GetInvisibleNumToSelStart()
+size_t aui_TextField::VisibleStart(const char *text, size_t view, size_t caret) const
 {
-	RECT  rect   = { 0, 0, m_width, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + m_selEnd;
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	return stop - start;
+	if (view >= caret) return caret;
+	const char *end = text + caret;
+	const Utf8::Graphemes stops(text);
+	while (view < caret)
+	{
+		const char *visible = text + view;
+		RECT rect = { 0, 0, m_width - 1, m_height };
+		POINT pen = { 0, 0 };
+		m_Font->GetLineInfo(&rect, &pen, NULL, NULL, &visible, end, true, true);
+		if (visible == end) break;
+		view = stops.Right(view);
+	}
+	return view;
 }
 
 void aui_TextField::UpdateView()
 {
-	if(m_selEnd <= m_viewStart)
-	{
-		m_viewStart = m_selEnd;
-	}
-	else
-	{
-		size_t invisibleNum = GetInvisibleNumToSelStart();
-		if(invisibleNum > 0)
-		{
-			m_viewStart += invisibleNum;
-		}
-	}
-
+	m_viewStart = VisibleStart(m_Text, m_viewStart, m_selEnd);
 	m_blink = TRUE;
 }
 #endif
@@ -637,22 +616,39 @@ void aui_TextField::PostChildrenCallback( aui_MouseEvent *mouseData )
 }
 
 #if defined(__AUI_USE_SDL__)
+size_t aui_TextField::MouseOffset(const aui_MouseEvent &mouse, bool nearest)
+{
+	// HandleMouseEvent has already subtracted every parent origin.
+	// Use a width measured from the first visible character, just as Draw does.
+	const sint32 x = mouse.position.x - m_x;
+	const Utf8::Graphemes stops(m_Text);
+	if (x < 0) return stops.Left(m_viewStart);
+
+	RECT bounds = { 0, 0, x, m_height };
+	POINT pen = { 0, 0 };
+	const char *visible = m_Text + m_viewStart;
+	const char *hit = visible;
+	const char *end = m_Text + GetTextLength();
+	m_Font->GetLineInfo(&bounds, &pen, NULL, NULL, &hit, end, true, true);
+	const size_t left = stops.Floor(hit - m_Text);
+	if (!nearest || hit == end) return left;
+
+	// For a click/drag choose the nearest caret. A double click instead
+	// selects the word under the pointer, even on its last glyph.
+	const size_t right = stops.Right(left);
+	const std::string prefix(visible, m_Text + left - visible);
+	const std::string through(visible, m_Text + right - visible);
+	const sint32 first = m_Font->GetStringWidth(prefix.c_str());
+	const sint32 last = m_Font->GetStringWidth(through.c_str());
+	return x - first < last - x ? left : right;
+}
+
 void aui_TextField::MouseLDragInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
 	aui_Win::MouseLDragInside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
 
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	m_selEnd = start - m_Text;
+	m_selEnd = MouseOffset(*mouseData, true);
 
 	UpdateView();
 }
@@ -661,18 +657,8 @@ void aui_TextField::MouseLDragOutside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
 	aui_Win::MouseLDragOutside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
 
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	m_selEnd = start - m_Text;
+	m_selEnd = MouseOffset(*mouseData, true);
 
 	UpdateView();
 }
@@ -680,19 +666,10 @@ void aui_TextField::MouseLDragOutside(aui_MouseEvent * mouseData)
 void aui_TextField::MouseLGrabInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
+	CancelPreview();
 	aui_Win::MouseLGrabInside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
 
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	m_selEnd = start - m_Text;
+	m_selEnd = MouseOffset(*mouseData, true);
 
 	if(!mouseData->IsSetLeftShift()
 	&& !mouseData->IsSetRightShift())
@@ -703,117 +680,33 @@ void aui_TextField::MouseLGrabInside(aui_MouseEvent * mouseData)
 	UpdateView();
 }
 
+size_t aui_TextField::FindBoundary(size_t offset, TextStep step) const
+{
+	const bool left = step == TextStep::Left || step == TextStep::WordLeft;
+	const bool word = step == TextStep::WordLeft || step == TextStep::WordRight;
+	const Utf8::Graphemes stops(m_Text);
+	return left ? stops.Left(offset, word) : stops.Right(offset, word);
+}
+
 void aui_TextField::MouseLDoubleClickInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
+	CancelPreview();
 	aui_Win::MouseLGrabInside(mouseData);
-	POINT mousePos = mouseData->position;
-	ToWindow(&mousePos);
 
-	RECT  rect   = { 0, 0, mousePos.x, m_height };
-	POINT penPos = { 0, 0 };
-
-	const MBCHAR* start = m_Text + m_viewStart;
-	const MBCHAR*  stop = m_Text + GetTextLength();
-
-	m_Font->GetLineInfo(&rect, &penPos, NULL, NULL, &start, stop, true, true);
-
-	// Get the system preferred locale
-	SDL_Locale* locales = SDL_GetPreferredLocales();
-
-	std::locale loc;
-	try
+	const Utf8::Graphemes stops(m_Text);
+	m_selStart = MouseOffset(*mouseData, false);
+	if (m_selStart == GetTextLength()) m_selStart = stops.Left(m_selStart);
+	m_selEnd = stops.Right(m_selStart);
+	if (stops.IsWord(m_selStart))
 	{
-		loc = std::locale(locales[0].language);
-	}
-	catch(std::runtime_error&)
-	{
-		// Nothing to do here we have a valid locale, just not the one we want
+		m_selEnd = stops.Right(m_selStart, true);
+		m_selStart = stops.Left(m_selEnd, true);
 	}
 
-	SDL_free(locales);
-
-	const MBCHAR* wordStart = start;
-	for(; wordStart > m_Text && std::isalnum(*wordStart, loc); wordStart--)
-	{
-		// Nothing to do
-	}
-
-	// If we are at the beginning and it is a word character, we don't add if space or something else we must add one
-	m_selStart = wordStart - m_Text + (std::isalnum(*wordStart, loc) ? 0 : 1);
-
-	if(m_selStart < m_viewStart)
+	if (m_selStart < m_viewStart)
 		m_viewStart = m_selStart;
-
-	const MBCHAR* wordEnd = start;
-	for(; wordEnd < stop && std::isalnum(*wordEnd, loc); wordEnd++)
-	{
-		// Nothing to do
-	}
-
-	m_selEnd = wordEnd - m_Text;
-
 	UpdateView();
-}
-
-void aui_TextField::SelectWordStart()
-{
-	// Get the system preferred locale
-	SDL_Locale* locales = SDL_GetPreferredLocales();
-
-	std::locale loc;
-	try
-	{
-		loc = std::locale(locales[0].language);
-	}
-	catch(std::runtime_error&)
-	{
-		// Nothing to do here we have a valid locale, just not the one we want
-	}
-
-	SDL_free(locales);
-
-	const MBCHAR* wordStart = m_Text + m_selEnd;
-	const MBCHAR*      stop = m_Text + GetTextLength();
-
-	bool isNotAlphaNum = true;
-	for(; wordStart > m_Text && (std::isalnum(*wordStart, loc) || isNotAlphaNum); wordStart--)
-	{
-		if(isNotAlphaNum)
-			isNotAlphaNum = !std::isalnum(*wordStart, loc);
-
-		m_selEnd--;
-	}
-}
-
-void aui_TextField::SelectWordEnd()
-{
-	// Get the system preferred locale
-	SDL_Locale* locales = SDL_GetPreferredLocales();
-
-	std::locale loc;
-	try
-	{
-		loc = std::locale(locales[0].language);
-	}
-	catch(std::runtime_error&)
-	{
-		// Nothing to do here we have a valid locale, just not the one we want
-	}
-
-	SDL_free(locales);
-
-	const MBCHAR* wordEnd = m_Text + m_selEnd;
-	const MBCHAR*    stop = m_Text + GetTextLength();
-
-	bool isNotAlphaNum = true;
-	for(; wordEnd < stop && (std::isalnum(*wordEnd, loc) || isNotAlphaNum); wordEnd++)
-	{
-		if(isNotAlphaNum)
-			isNotAlphaNum = !std::isalnum(*wordEnd, loc);
-
-		m_selEnd++;
-	}
 }
 
 #endif
@@ -842,17 +735,23 @@ void aui_TextField::SetSelection(size_t start, size_t end)
 	SendMessage( m_hwnd, EM_SETSEL, (WPARAM)start, (LPARAM)end);
 	UpdateWindow( m_hwnd );
 #else
-	size_t textLength = GetTextLength();
-
-	m_selStart = std::min(start, textLength);
-	m_selEnd   = std::min(end,   textLength);
+	CancelPreview();
+	const Utf8::Graphemes stops(m_Text);
+	m_selStart = stops.Floor(start);
+	m_selEnd = stops.Floor(end);
+	UpdateView();
 #endif
 }
 
 void aui_TextField::GetSelection(size_t *start, size_t *end)
 {
 #ifdef __AUI_USE_DIRECTX__
-	SendMessage(m_hwnd, EM_GETSEL, (WPARAM)start, (LPARAM)end);
+	// Native selection offsets are UTF-16 units. EM_GETSEL writes DWORDs,
+	// even on platforms where size_t is wider.
+	DWORD first = 0, last = 0;
+	SendMessageW(m_hwnd, EM_GETSEL, (WPARAM)&first, (LPARAM)&last);
+	*start = first;
+	*end = last;
 #else
 	*start = m_selStart;
 	*end = m_selEnd;
@@ -862,7 +761,7 @@ void aui_TextField::GetSelection(size_t *start, size_t *end)
 size_t aui_TextField::GetTextLength()
 {
 #ifdef __AUI_USE_DIRECTX__
-	return GetWindowTextLength(m_hwnd);
+	return GetWindowTextLengthW(m_hwnd);
 #else
 	return strlen(m_Text);
 #endif
@@ -873,39 +772,116 @@ void aui_TextField::SelectAll(void)
 	SetSelection(0, GetTextLength());
 }
 
-#ifdef __AUI_USE_DIRECTX__
-LRESULT CALLBACK TextFieldWindowProc( HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam )
+bool aui_TextField::AllowsCharacter(uint32 codePoint) const
 {
-	switch ( message )
+	if (!m_multiLine && (codePoint == '\r' || codePoint == '\n')) return false;
+	return !m_isFileName || (codePoint >= ' ' &&
+		(codePoint >= 128 || !strchr("\\*\"/:|?<>", static_cast<int>(codePoint))));
+}
+
+#ifdef __AUI_USE_DIRECTX__
+// Build the candidate in the native coordinate space, then test the byte
+// budget of the whole result before the control discards its selection.
+bool aui_TextField::AllowsInsertion(const wchar_t *text, size_t count)
+{
+	if (!count || count >= m_maxFieldLen) return false;
+	for (size_t i = 0; i < count; ++i)
+		if (!AllowsCharacter(text[i])) return false;
+
+	std::wstring value = WideText();
+	size_t start, end;
+	GetSelection(&start, &end);
+	if (start > end || end > value.size()) return false;
+	value.replace(start, end - start, text, count);
+	std::string bytes;
+	return Utf8::FromWide(value.data(), value.size(), bytes) && bytes.size() < m_maxFieldLen;
+}
+
+bool aui_TextField::AcceptsPaste()
+{
+	if (!OpenClipboard(m_hwnd)) return false;
+	HANDLE data = GetClipboardData(CF_UNICODETEXT);
+	const WCHAR *text = data ? static_cast<const WCHAR *>(GlobalLock(data)) : NULL;
+	bool valid = text != NULL;
+	if (text)
+	{
+		const size_t count = wcslen(text);
+		valid = AllowsInsertion(text, count);
+		GlobalUnlock(data);
+	}
+	CloseClipboard();
+	return valid;
+}
+
+LRESULT CALLBACK aui_TextField::TextFieldWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+	aui_TextField *field = reinterpret_cast<aui_TextField *>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
+	WNDPROC original = field->m_windowProc;
+
+	// Keep native undo, repeat, mouse selection and shortcuts. Select the
+	// whole cluster for the EDIT control's normal deletion operation.
+	const bool backspace = message == WM_CHAR && wParam == VK_BACK;
+	const bool forward = message == WM_KEYDOWN && wParam == VK_DELETE;
+	if ((backspace || forward) && !(GetKeyState(VK_CONTROL) & 0x8000))
+	{
+		size_t start, end;
+		field->GetSelection(&start, &end);
+		const Utf8::Graphemes stops(field->WideText());
+		if (start == end && stops.Floor(start) == start)
+		{
+			if (backspace) start = stops.Left(start);
+			else end = stops.Right(end);
+		}
+		if (start != end || stops.Floor(start) != start)
+			field->SetSelection(stops.Floor(start), stops.Ceil(end));
+	}
+
+	if (message == WM_KEYDOWN && (wParam == VK_LEFT || wParam == VK_RIGHT))
+	{
+		size_t before, last;
+		field->GetSelection(&before, &last);
+		const LRESULT ret = CallWindowProcW(original, hwnd, message, wParam, lParam);
+		size_t start, end;
+		field->GetSelection(&start, &end);
+		const Utf8::Graphemes stops(field->WideText());
+		const bool movingStart = start != before && end == last;
+		const size_t caret = movingStart ? start : end;
+		const size_t snap = wParam == VK_LEFT ? stops.Floor(caret) : stops.Ceil(caret);
+		if (snap != caret)
+			field->SetSelection(start == end ? snap : (movingStart ? end : start), snap);
+		return ret;
+	}
+
+	switch (message)
 	{
 	case WM_CHAR:
+		// Native WM_CHAR supplies one UTF-16 code unit. Commit both halves
+		// of a pair together, including when replacing a selection.
+		if (wParam >= 0xd800 && wParam <= 0xdbff)
 		{
-		MBCHAR	ch = (MBCHAR)wParam;
-		if ( aui_TextField::IsFileName( hwnd ) ) {
-
-			switch (ch) {
-			case VK_RETURN: // HitEnter handles this key on WM_KEYDOWN.
-				return 0;
-			case '\\':
-			case '*':
-			case '"':
-			case '/':
-			case ':':
-			case '|':
-			case '?':
-			case '<':
-			case '>':
-				return 0;
-			}
+			field->m_highSurrogate = static_cast<wchar_t>(wParam);
+			return 0;
 		}
-
-		// Don't let any more characters in if you're at the max.
-		// Backspace is ok.  FIXME - are there any other legal characters here?
-		static MBCHAR text[ 1025 ];
-		GetWindowText( hwnd, text, 1024 );
-		if ( (sint32)strlen( text ) >= aui_TextField::GetMaxFieldLen( hwnd )
-			&& ch != VK_BACK ) return 0;
+		if (wParam >= 0xdc00 && wParam <= 0xdfff)
+		{
+			const wchar_t pair[] = {field->m_highSurrogate, static_cast<wchar_t>(wParam), 0};
+			field->m_highSurrogate = 0;
+			if (pair[0] && field->AllowsInsertion(pair, 2))
+				SendMessageW(hwnd, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(pair));
+			return 0;
 		}
+		field->m_highSurrogate = 0;
+		if (wParam >= ' ' || wParam == VK_RETURN)
+		{
+			const wchar_t character = static_cast<wchar_t>(wParam);
+			if (!field->AllowsInsertion(&character, 1)) return 0;
+		}
+		break;
+	case WM_KILLFOCUS:
+		field->m_highSurrogate = 0;
+		break;
+	case WM_PASTE:
+		if (!field->AcceptsPaste()) return 0;
 		break;
 	case WM_KEYDOWN:
 		switch ( wParam )
@@ -913,7 +889,7 @@ LRESULT CALLBACK TextFieldWindowProc( HWND hwnd, UINT message, WPARAM wParam, LP
 		// Have to handle the enter key here so that buffered input will
 		// be handled correctly with the Windows message queue.
 		case VK_RETURN:
-			aui_TextField::HitEnter( hwnd );
+			field->HitEnter();
 			break;
 		// No tags allowed, they are for "tabbing focus" between controls.
 		case VK_TAB:
@@ -930,15 +906,7 @@ LRESULT CALLBACK TextFieldWindowProc( HWND hwnd, UINT message, WPARAM wParam, LP
 		return 0;
 	}
 
-#if defined(_WIN64)
-	return CallWindowProc(
-		(__int64(__stdcall *)(HWND, unsigned int, unsigned __int64, __int64))aui_TextField::m_windowProc,
-		hwnd, message, wParam, lParam);
-#else
-	return CallWindowProc(
-		(long(__stdcall *)(HWND, unsigned int, unsigned int, long))aui_TextField::m_windowProc,
-		hwnd, message, wParam, lParam );
-#endif
+	return CallWindowProcW(original, hwnd, message, wParam, lParam);
 }
 
 // Font enumeration proc
@@ -963,6 +931,7 @@ int CALLBACK EnumTextFontsProc( LOGFONT *lplf, TEXTMETRIC *lptm, DWORD dwType, L
 		fraction = (double)tf->m_textHeight / (double)lplf->lfHeight;
 		lplf->lfHeight = tf->m_textHeight;
 		lplf->lfWidth = LONG(lplf->lfWidth * fraction);
+		lplf->lfCharSet = textutils_GetFontCharset(lplf->lfCharSet);
 		tf->m_hfont = CreateFontIndirect( lplf );
 		tf->m_textHeight = lplf->lfHeight;
 		return 0;
@@ -971,19 +940,66 @@ int CALLBACK EnumTextFontsProc( LOGFONT *lplf, TEXTMETRIC *lptm, DWORD dwType, L
 	return TRUE;
 }
 #elif defined(__AUI_USE_SDL__)
-/* 
-Handling key input for text field with SDL
+void aui_TextField::PreviewText(const char *text, int start, int length)
+{
+	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
+	m_preedit.clear();
+	if (!text || IsDisabled() || m_passwordReady) return;
 
-while it seems that directx/windows can provide a callback function (TextFieldWindowProc) to the window manager input callback (CallWindowProc)
-SDL needs basic key handling (or use GUI lib), see e.g.:
-http://lazyfoo.net/tutorials/SDL/32_text_input_and_clipboard_handling/index.php
-https://wiki.libsdl.org/Tutorials/TextInput
+	const char *end = text + strlen(text);
+	if (!Utf8::Valid(text, end - text)) return;
+	m_preedit.assign(text, end);
 
-civ3_main.cpp has the SDLMessageHandler which extracts the char from the key pressed from SDL_Event &event and converts to wParam
-this is then processed by ui_HandleKeypress (keypress.cpp)
-where first HandleKey of the topWindow is called, which passes HandleKey to child elements of aui_control, as is aui_win and parent of aui_textfield
-here in aui_TextField HandleKey of aui_control is overwritten such that the keys are appended to the current text field string
- */
+	// SDL describes a cursor or selection in characters, not UTF-8 bytes.
+	// An unspecified position means the end of the pending text.
+	const char *cursor = start < 0 ? end : text;
+	size_t count = size_t(std::max(0, start)) + size_t(std::max(0, length));
+	uint32_t code;
+	while (cursor < end && count)
+	{
+		Utf8::Read(cursor, end, code);
+		--count;
+	}
+	m_preeditCaret = cursor - text;
+}
+
+void aui_TextField::CancelPreview()
+{
+	if (m_preedit.empty()) return;
+	m_preedit.clear();
+	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
+	if (GetKeyboardFocus() == this) aui_SDL::CancelComposition();
+}
+
+bool aui_TextField::HandleText(const char *text)
+{
+	if (GetKeyboardFocus() != this || IsDisabled()) return false;
+	PreviewText(NULL, 0, 0);
+	const size_t start = std::min(m_selStart, m_selEnd);
+	const size_t end = std::max(m_selStart, m_selEnd);
+	const size_t count = strlen(text);
+	if (!count || count >= m_maxFieldLen - (GetTextLength() - (end - start)))
+		return true;
+
+	const char *cursor = text;
+	const char *stop = text + count;
+	while (cursor < stop)
+	{
+		uint32_t code;
+		if (!Utf8::Read(cursor, stop, code) || !AllowsCharacter(code)) return true;
+	}
+	if (ReplaceRange(start, end, text))
+		g_soundManager->AddGameSound(GAMESOUNDS_EDIT_TEXT);
+	return true;
+}
+
+bool aui_TextField::ReplaceRange(size_t start, size_t end, const std::string &bytes)
+{
+	std::string result(m_Text);
+	result.replace(start, end - start, bytes);
+	return SetFieldText(result.c_str(), start + bytes.size()) != FALSE;
+}
+
 bool aui_TextField::HandleKey(uint32 wParam)
 {
 	if ( GetKeyboardFocus() == this )
@@ -1026,268 +1042,99 @@ bool aui_TextField::HandleKey(uint32 wParam)
 			//	fprintf(stderr, "%s L%d: Tab ignored in TextField!\n", __FILE__, __LINE__);
 				return false;
 			case VK_BACK:
-			{
-				std::string str(m_Text); // char array to c++ string
-				if (m_selStart == m_selEnd)
-				{
-					if (str.length() > 0 && m_selStart > 0)
-					{
-						if (str.length() <= m_selStart)
-						{
-							str.pop_back(); //lop off character
-							SetFieldText(str.c_str()); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-						}
-						else
-						{
-							m_selStart--;
-							m_selEnd--;
-							str.erase(m_selStart, 1);
-							SetFieldText(str.c_str(), m_selStart); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-						}
-					}
-				}
-				else if(m_selEnd > m_selStart)
-				{
-					str.erase(m_selStart, m_selEnd - m_selStart);
-					SetFieldText(str.c_str(), m_selStart); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-					m_selEnd = m_selStart;
-				}
-				else if(m_selEnd < m_selStart)
-				{
-					str.erase(m_selEnd, m_selStart - m_selEnd);
-					SetFieldText(str.c_str(), m_selEnd); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-					m_selStart = m_selEnd;
-				}
-				else
-				{
-					Assert(0);
-				}
-				break;
-			}
 			case SDLK_DELETE:
 			{
-				std::string str(m_Text); // char array to c++ string
-				if(m_selStart == m_selEnd)
+				size_t start = std::min(m_selStart, m_selEnd);
+				size_t end = std::max(m_selStart, m_selEnd);
+				if (start == end)
 				{
-					if (str.length() > 0 && static_cast<size_t>(m_selStart) < str.length())
-					{
-						str.erase(m_selStart, 1);
-						SetFieldText(str.c_str(), m_selStart); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-					}
+					if (wParam == VK_BACK)
+						start = FindBoundary(start, TextStep::Left);
+					else
+						end = FindBoundary(end, TextStep::Right);
 				}
-				else if(m_selEnd > m_selStart)
-				{
-					str.erase(m_selStart, m_selEnd - m_selStart);
-					SetFieldText(str.c_str(), m_selStart); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-					m_selEnd = m_selStart;
-				}
-				else if(m_selEnd < m_selStart)
-				{
-					str.erase(m_selEnd, m_selStart - m_selEnd);
-					SetFieldText(str.c_str(), m_selEnd); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-					m_selStart = m_selEnd;
-				}
-				else
-				{
-					Assert(0);
-				}
+				if (start != end)
+					ReplaceRange(start, end, "");
 				break;
 			}
 			case SDLK_UP    + 256:
-		//		if(m_multiLine) /* ToDo: Implement multiline */;
-				break;
 			case SDLK_DOWN  + 256:
-		//		if (m_multiLine) /* ToDo: Implement multiline */;
+			case SDLK_UP    + 512:
+			case SDLK_DOWN  + 512:
+			case SDLK_UP    + 768:
+			case SDLK_DOWN  + 768:
+			case SDLK_UP    + 1024:
+			case SDLK_DOWN  + 1024:
+				break; // Multiline editing is not implemented.
+			case SDLK_HOME + 256:
+			case SDLK_HOME + 512:
+			case SDLK_END + 256:
+			case SDLK_END + 512:
+				m_selEnd = (wParam == SDLK_HOME + 256 || wParam == SDLK_HOME + 512)
+				           ? 0 : GetTextLength();
+				if (wParam == SDLK_HOME + 256 || wParam == SDLK_END + 256)
+					m_selStart = m_selEnd;
+				UpdateView();
 				break;
 			case SDLK_LEFT  + 256:
-				if(m_selStart == m_selEnd)
-				{
-					if(m_selEnd > 0) m_selEnd--;
-
-					m_selStart = m_selEnd;
-				}
-				else if(m_selEnd > m_selStart)
-				{
-					m_selEnd = m_selStart;
-				}
-				else if(m_selEnd < m_selStart)
-				{
-					m_selStart = m_selEnd;
-				}
-
+				m_selEnd = m_selStart == m_selEnd ? FindBoundary(m_selEnd, TextStep::Left)
+				                                  : std::min(m_selStart, m_selEnd);
+				m_selStart = m_selEnd;
 				UpdateView();
 				break;
 			case SDLK_RIGHT + 256:
-				if(m_selStart == m_selEnd)
-				{
-					if(strlen(m_Text) > m_selEnd) m_selEnd++;
-					m_selStart = m_selEnd;
-				}
-				else if(m_selEnd > m_selStart)
-				{
-					m_selStart = m_selEnd;
-				}
-				else if(m_selEnd < m_selStart)
-				{
-					m_selEnd = m_selStart;
-				}
-
+				m_selEnd = m_selStart == m_selEnd ? FindBoundary(m_selEnd, TextStep::Right)
+				                                  : std::max(m_selStart, m_selEnd);
+				m_selStart = m_selEnd;
 				UpdateView();
-				break;
-			case SDLK_UP    + 512:
-				//		if(m_multiLine) /* ToDo: Implement multiline */;
-				break;
-			case SDLK_DOWN  + 512:
-				//		if (m_multiLine) /* ToDo: Implement multiline */;
 				break;
 			case SDLK_LEFT  + 512:
-				if(m_selEnd > 0) m_selEnd--;
-				UpdateView();
-				break;
 			case SDLK_RIGHT + 512:
-				if(strlen(m_Text) > m_selEnd) m_selEnd++;
+				m_selEnd = FindBoundary(m_selEnd, wParam == SDLK_LEFT + 512 ? TextStep::Left : TextStep::Right);
 				UpdateView();
-				break;
-			case SDLK_UP    + 768:
-				//		if(m_multiLine) /* ToDo: Implement multiline */;
-				break;
-			case SDLK_DOWN  + 768:
-				//		if (m_multiLine) /* ToDo: Implement multiline */;
 				break;
 			case SDLK_LEFT  + 768:
-				SelectWordStart();
-				m_selStart = m_selEnd;
+			case SDLK_LEFT  + 1024:
+				m_selEnd = FindBoundary(m_selEnd, TextStep::WordLeft);
+				if (wParam == SDLK_LEFT + 768) m_selStart = m_selEnd;
 				UpdateView();
 				break;
 			case SDLK_RIGHT + 768:
-				SelectWordEnd();
-				m_selStart = m_selEnd;
-				UpdateView();
-				break;
-			case SDLK_UP    + 1024:
-				//		if(m_multiLine) /* ToDo: Implement multiline */;
-				break;
-			case SDLK_DOWN  + 1024:
-				//		if (m_multiLine) /* ToDo: Implement multiline */;
-				break;
-			case SDLK_LEFT  + 1024:
-				SelectWordStart();
-				UpdateView();
-				break;
 			case SDLK_RIGHT + 1024:
-				SelectWordEnd();
+				m_selEnd = FindBoundary(m_selEnd, TextStep::WordRight);
+				if (wParam == SDLK_RIGHT + 768) m_selStart = m_selEnd;
 				UpdateView();
 				break;
 			case SDLK_SELECT:
 				SelectAll();
 				break;
 			case SDLK_COPY:
-			{
-				if(m_selStart != m_selEnd)
-				{
-					size_t start  = (m_selStart < m_selEnd) ? m_selStart : m_selEnd;
-					size_t end    = (m_selStart < m_selEnd) ? m_selEnd : m_selStart;
-					size_t length = end - start;
-
-					std::string str(m_Text);
-					SDL_SetClipboardText(str.substr(start, length).c_str());
-				}
-
-				break;
-			}
 			case SDLK_CUT:
 			{
-				if(m_selStart != m_selEnd)
-				{
-					size_t start  = (m_selStart < m_selEnd) ? m_selStart : m_selEnd;
-					size_t end    = (m_selStart < m_selEnd) ? m_selEnd : m_selStart;
-					size_t length = end - start;
-
-					std::string str(m_Text);
-					SDL_SetClipboardText(str.substr(start, length).c_str());
-
-					str.erase(start, length);
-					SetFieldText(str.c_str(), start); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-					m_selStart = start;
-					m_selEnd = start;
-				}
-
+				const size_t start = std::min(m_selStart, m_selEnd);
+				const size_t end = std::max(m_selStart, m_selEnd);
+				if (start == end || SDL_SetClipboardText(std::string(m_Text + start, end - start).c_str()) != 0)
+					break;
+				if (wParam == SDLK_CUT)
+					ReplaceRange(start, end, "");
 				break;
 			}
 			case SDLK_PASTE:
 			{
-				if(!SDL_HasClipboardText())
-					break;
-
-				char* clipboardText = SDL_GetClipboardText();
-
-				size_t selLength = (m_selStart < m_selEnd) ? m_selEnd - m_selStart: m_selStart - m_selEnd;
-
-				if(GetTextLength() + strlen(clipboardText) - selLength >= GetMaxFieldLen() - 1)
-				{
-					SDL_free(clipboardText);
-					break;
-				}
-
-				std::string str(m_Text);
-
-				if(m_selStart != m_selEnd)
-				{
-					size_t start  = (m_selStart < m_selEnd) ? m_selStart : m_selEnd;
-					size_t end    = (m_selStart < m_selEnd) ? m_selEnd : m_selStart;
-					size_t length = end - start;
-
-					str.erase(start, length);
-					m_selStart = start;
-					m_selEnd = start;
-				}
-
-				str.insert(m_selStart, clipboardText);
-				SetFieldText(str.c_str(), m_selStart + strlen(clipboardText)); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-
-				SDL_free(clipboardText);
-
+				CancelPreview();
+				char *pasted = SDL_GetClipboardText();
+				if (pasted) HandleText(pasted);
+				SDL_free(pasted);
 				break;
 			}
-			case ' ':
-			// fprintf(stderr, "%s L%d: space!\n", __FILE__, __LINE__);
 			default:
-			{ // append char to char array, apparently easiest with std::string
-
-				size_t selLength = (m_selStart < m_selEnd) ? m_selEnd - m_selStart: m_selStart - m_selEnd;
-				// Don't let any more characters in if you're at the max.
-				if ( (sint32)strlen( m_Text ) - selLength >= GetMaxFieldLen() - 1) break;
-
-#if 0
-				// Attempt to put unicode characters in, but does not work
-				// Maybe the whole thing has to be converted
-				std::string source(m_Text); // char array to c++ string
-				std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
-				std::wstring wide_str = converter.from_bytes(source);
-
-				wide_str += static_cast<wchar_t>(wParam); // Append wide char to wide string
-				std::string str = converter.to_bytes(wide_str);
-#else
-				std::string str(m_Text); // char array to c++ string
-
-				if (m_selEnd > m_selStart)
+			{
+				// Keypad digits can arrive through the key dispatcher.
+				if (wParam >= 32 && wParam < 127)
 				{
-					str.erase(m_selStart, m_selEnd - m_selStart);
-					m_selEnd = m_selStart;
+					const char key[] = { static_cast<char>(wParam), 0 };
+					HandleText(key);
 				}
-				else if(m_selEnd < m_selStart)
-				{
-					str.erase(m_selEnd, m_selStart - m_selEnd);
-					m_selStart = m_selEnd;
-				}
-
-
-				str.insert(m_selStart, 1, static_cast<char>(wParam));
-				m_selStart++;
-				m_selEnd++;
-#endif
-				SetFieldText(str.c_str(), m_selStart); // c++ string to char array, use SetFieldText (not just modify m_Text) to cause re-drawing
-				g_soundManager->AddGameSound(GAMESOUNDS_EDIT_TEXT);// play key sound ;-)
 				break;
 			}
 		}

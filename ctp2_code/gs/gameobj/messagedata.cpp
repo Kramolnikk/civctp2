@@ -29,6 +29,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "ArchiveText.h"
 #include "MessageData.h"
 
 #include "c3errors.h"
@@ -329,24 +330,9 @@ void MessageData::Serialize(CivArchive &archive)
 
 		archive.StoreChunk((uint8 *)&m_owner, ((uint8 *)&m_caption)+sizeof(m_caption));
 
-		if(m_text) {
-			count = static_cast<sint32>(strlen(m_text) + 1);
-			archive << count;
-			archive.Store((uint8*)m_text, count * sizeof(MBCHAR));
-		} else {
-			count = 0;
-			archive << count;
-		}
+		ArchiveText::Store(archive, m_text, k_MAX_TEXT_LEN, "message", ArchiveText::ZeroIfAbsent);
+		ArchiveText::Store(archive, m_title, k_MAX_TEXT_LEN, "title", ArchiveText::ZeroIfAbsent);
 
-		if(m_title) {
-			count = static_cast<sint32>(strlen(m_title) + 1);
-		} else {
-			count = 0;
-		}
-		archive << count;
-		if(count > 0) {
-			archive.Store((uint8*)m_title, count * sizeof(MBCHAR));
-		}
 		count = m_buttonList->GetCount();
 		archive << count;
 		PointerList<SlicButton>::Walker bwalk(m_buttonList);
@@ -378,21 +364,14 @@ void MessageData::Serialize(CivArchive &archive)
 
 		archive.LoadChunk((uint8 *)&m_owner, ((uint8 *)&m_caption)+sizeof(m_caption));
 
-		archive >> count;
-		if(count > 0) {
-			m_text = new MBCHAR[count];
-			archive.Load((uint8*)m_text, count * sizeof(MBCHAR));
-		} else {
-			m_text = NULL;
+		if (!memchr(m_caption, 0, sizeof(m_caption)) || !Utf8::Valid(m_caption, strlen(m_caption)))
+		{
+			archive.Reject("Invalid UTF-8 message caption.");
+			m_caption[0] = 0;
 		}
 
-		archive >> count;
-		if(count <= 0) {
-			m_title = NULL;
-		} else {
-			m_title = new MBCHAR[count];
-			archive.Load((uint8*)m_title, count * sizeof(MBCHAR));
-		}
+		m_text = ArchiveText::Load(archive, k_MAX_TEXT_LEN, "message", ArchiveText::ZeroIfAbsent);
+		m_title = ArchiveText::Load(archive, k_MAX_TEXT_LEN, "title", ArchiveText::ZeroIfAbsent);
 
 		archive >> count;
 		for(i = 0; i < count; i++) {
@@ -659,7 +638,14 @@ AdvanceType MessageData::GetSelectedAdvance() const
 
 void MessageData::SetMsgCaption(const MBCHAR *caption)
 {
-	strcpy(m_caption, caption);
+	if (!caption || strlen(caption) >= sizeof(m_caption))
+	{
+		c3errors_FatalDialog("SLIC", "Caption requires at most %u UTF-8 bytes.",
+		                     static_cast<unsigned>(sizeof(m_caption) - 1));
+		return;
+	}
+	memset(m_caption, 0, sizeof(m_caption));
+	memcpy(m_caption, caption, strlen(caption));
 }
 
 void MessageData::SetDuration(sint32 duration)

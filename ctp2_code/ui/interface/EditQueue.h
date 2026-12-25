@@ -34,6 +34,7 @@
 #define EDIT_QUEUE_H__
 
 #include "pointerlist.h"
+#include "QueueFile.h"
 #include "Unit.h"
 
 class ctp2_ListBox;
@@ -65,15 +66,11 @@ enum EDIT_QUEUE_MULTI_ACTION {
 
 class EditItemInfo {
 public:
-	static EditItemInfo * Construct(const char * string);
-
 	EditItemInfo(sint32 category, sint32 type) {
 		m_category = category;
 		m_type = type;
 	}
 
-	const char * GetCategory() const;
-	const char * GetID()   const;
 	const char * GetName() const;
 	sint32       GetCost() const;
 
@@ -117,14 +114,11 @@ private:
 	static AUI_ERRCODE Display();
 	static bool        IsShown();
 
-	static const MBCHAR * GetSelectedQueueName();
 
 	static void ShowSelectedInfo();
 	static void ClearChoiceList(ctp2_ListBox * choiceList);
 	static bool EditingCity(const Unit & city);
 
-	static void Save(const MBCHAR * saveFileName);
-	static void LoadCustom(const MBCHAR * loadFileName);
 
 	static void SetMode(EDIT_QUEUE_MODE mode);
 	static void SetCity(const Unit & city);
@@ -182,7 +176,7 @@ private:
 
 	ctp2_ListBox * GetVisibleItemList();
 
-	void DisplayQueueContents(const MBCHAR * queueName);
+	void DisplayQueueContents();
 
 	void AddChoiceItem(const MBCHAR * text, EditItemInfo * info, sint32 time, ctp2_ListBox * list);
 	void Update();
@@ -251,7 +245,7 @@ private:
 
 	PointerList<EditItemInfo>      m_customBuildList;
 	PointerList<EditQueueCityInfo> m_multiCities;
-	PointerList<MBCHAR>            m_queueFileNames;
+	std::vector<SavePath>          m_queueFiles;
 
 	bool m_updating;
 	Unit m_city;
@@ -262,7 +256,9 @@ private:
 
 	EDIT_QUEUE_MODE m_mode, m_oldMode;
 
-	MBCHAR m_queueFileName[_MAX_PATH];
+	SavePath m_queueTarget;
+	SavePath::Stamp m_queueStamp;
+	QueueFile m_preview;
 };
 
 #endif
