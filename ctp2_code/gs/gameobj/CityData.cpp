@@ -216,6 +216,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "ArchiveText.h"
 #include "Utf8.h"
 #include "citydata.h"
 
@@ -959,25 +960,15 @@ void CityData::Serialize(CivArchive &archive)
 	m_happy->Serialize(archive);
 
 	g_theStringDB->SerializeReference(archive, m_nameSource);
-	sint32 len; // Must be sint32, otherwise it breaks the savegame format
 	if(archive.IsStoring())
 	{
-		len = static_cast<sint32>(strlen(m_name) + 1);
-		archive << len;
-		archive.Store((uint8*)m_name, len * sizeof(MBCHAR));
-
+		ArchiveText::Store(archive, m_name, k_MAX_NAME_LEN, "city name");
 		archive.Store((uint8*)m_distanceToGood, sizeof(sint32) * g_theResourceDB->NumRecords());
 		archive.Store((uint8*)&m_defensiveBonus, sizeof(double)); // Should be PutDOUBLE
 	}
 	else
 	{
-		archive >> len;
-		if (len < 1 || len > k_MAX_NAME_LEN)
-			c3errors_FatalDialog("Save", "Invalid city name length %d", len);
-		m_name = new MBCHAR[len];
-		archive.Load((uint8*)m_name, len * sizeof(MBCHAR));
-		if (m_name[len - 1] || !Utf8::Valid(m_name, len - 1))
-			c3errors_FatalDialog("Save", "Invalid UTF-8 city name");
+		m_name = ArchiveText::Load(archive, k_MAX_NAME_LEN, "city name");
 
 		sint32 const    ressourceNum    = m_collectingResources.GetNum();
 
