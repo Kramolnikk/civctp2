@@ -4825,6 +4825,9 @@
     <ClInclude Include="..\ai\diplomacy\DiplomatTypes.h">
       <Filter>ai\Diplomacy</Filter>
     </ClInclude>
+    <ClInclude Include="..\ai\diplomacy\diplomacyarchive.h">
+      <Filter>ai\Diplomacy</Filter>
+    </ClInclude>
     <ClInclude Include="..\ai\diplomacy\Foreigner.h">
       <Filter>ai\Diplomacy</Filter>
     </ClInclude>

@@ -19730,6 +19730,7 @@
     <ClInclude Include="..\ai\diplomacy\diplomacyutil.h" />
     <ClInclude Include="..\ai\diplomacy\Diplomat.h" />
     <ClInclude Include="..\ai\diplomacy\DiplomatTypes.h" />
+    <ClInclude Include="..\ai\diplomacy\diplomacyarchive.h" />
     <ClInclude Include="..\ai\diplomacy\DStateEvent.h" />
     <ClInclude Include="..\ai\diplomacy\excesscitygift.h" />
     <ClInclude Include="..\ai\diplomacy\Foreigner.h" />
