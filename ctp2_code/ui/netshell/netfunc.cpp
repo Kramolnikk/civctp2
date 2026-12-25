@@ -1373,7 +1373,7 @@ char *NETFunc::PlayerSetup::GetDescription(void) {
 }
 
 void NETFunc::PlayerSetup::SetDescription(char *d) {
-	strncpy(m_description, d, nf_PLAYERDESCLEN);
+	Utf8::Copy(m_description, sizeof(m_description), d);
 }
 
 void NETFunc::PlayerSetup::SetGroup(char group) {
@@ -1638,7 +1638,11 @@ void NETFunc::Packet::WriteToFile(FILE *saveFile) const
 	c3files_fwrite(&space, sizeof(space), 1, saveFile);
 
 	c3files_fwrite(&m_size, sizeof(m_size), 1, saveFile);
-	c3files_fwrite(&m_body, sizeof(m_body), 1, saveFile);
+	// Only the first m_size bytes belong to this packet. Preserve the
+	// fixed on-disk size without saving unrelated bytes from earlier uses.
+	char payload[sizeof(m_body)] = {};
+	if (m_size <= sizeof(payload)) memcpy(payload, m_body, m_size);
+	c3files_fwrite(payload, sizeof(payload), 1, saveFile);
 
 	sint8 littleSpace = 0;
 	c3files_fwrite(&littleSpace, sizeof(littleSpace), 1, saveFile);
@@ -1667,7 +1671,7 @@ void NETFunc::Packet::ReadFromFile(FILE *saveFile)
 	sint32 replace = 0;
 	c3files_fread(&replace, sizeof(replace), 1, saveFile); // Problem
 
-	m_first = m_body + m_size;
+	m_first = m_size <= sizeof(m_body) ? m_body + m_size : m_body;
 }
 
 
@@ -1847,6 +1851,12 @@ NETFunc::GameSetup::GameSetup(Game *g):Game(*g), Packet() {
 NETFunc::GameSetup::~GameSetup() {
 }
 
+bool NETFunc::GameSetup::ValidSaveFields() const
+{
+	const char *end = static_cast<const char *>(memchr(m_description, 0, sizeof(m_description)));
+	return m_size <= sizeof(m_body) && end && Utf8::Valid(m_description, end - m_description);
+}
+
 void NETFunc::GameSetup::WriteToFile(FILE *saveFile) const
 {
 	NETFunc::Game::WriteToFile(saveFile);
@@ -1855,7 +1865,9 @@ void NETFunc::GameSetup::WriteToFile(FILE *saveFile) const
 	c3files_fwrite(&space, sizeof(space), 1, saveFile);
 	c3files_fwrite(&space, sizeof(space), 1, saveFile);
 	NETFunc::Packet::WriteToFile(saveFile);
-	c3files_fwrite(&m_description, sizeof(m_description), 1, saveFile);
+	char description[sizeof(m_description)] = {};
+	Utf8::Copy(description, sizeof(description), m_description);
+	c3files_fwrite(description, sizeof(description), 1, saveFile);
 }
 
 void NETFunc::GameSetup::ReadFromFile(FILE *saveFile)
@@ -1874,7 +1886,7 @@ char *NETFunc::GameSetup::GetDescription(void) {
 }
 
 void NETFunc::GameSetup::SetDescription(char *d) {
-	strncpy(m_description, d, nf_GAMEDESCLEN);
+	Utf8::Copy(m_description, sizeof(m_description), d);
 }
 
 void NETFunc::GameSetup::SetGroups(char groups) {

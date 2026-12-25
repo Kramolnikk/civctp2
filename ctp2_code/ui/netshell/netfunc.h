@@ -1212,6 +1212,8 @@ public:
 
 	~GameSetup();
 
+	bool ValidSaveFields() const;
+
 	void WriteToFile(FILE *saveFile) const;
 	void ReadFromFile(FILE *saveFile);
 

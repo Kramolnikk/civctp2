@@ -176,21 +176,29 @@ GameFile::GameFile(void)
 {
 }
 
-static uint32 CompressData(uint8 *inbuf, size_t insize,
-                           uint8 **outbuf, size_t *outsize)
-{
-	uLong tsize = (uLong)(((double)insize * 1.01) + 12.5);
-
-	*outbuf = new uint8[tsize];
-
-	int err = compress2(*outbuf, &tsize, inbuf, static_cast<uLong>(insize), Z_DEFAULT_COMPRESSION);
-	*outsize = tsize;
-
-	return (err == Z_OK);
-}
-
 namespace
 {
+	template<typename T>
+	bool WriteField(FILE *file, const T &value)
+	{
+		return c3files_fwrite(&value, sizeof(value), 1, file) == 1;
+	}
+
+	bool WriteBody(FILE *file, CivArchive &archive)
+	{
+		if (archive.StreamLen() > UINT32_MAX) return false;
+		const uint32 length = static_cast<uint32>(archive.StreamLen());
+		uLongf bound = compressBound(length);
+		if (bound < length) return false;
+		std::unique_ptr<uint8[]> compressed(new (std::nothrow) uint8[bound]);
+		if (!compressed || compress2(compressed.get(), &bound, archive.GetStream(),
+		                             length, Z_DEFAULT_COMPRESSION) != Z_OK ||
+		    bound > UINT32_MAX) return false;
+		const uint32 size = static_cast<uint32>(bound);
+		return WriteField(file, length) && WriteField(file, size) &&
+		       c3files_fwrite(compressed.get(), 1, size, file) == size;
+	}
+
 	// A fixed-size field is text only up to the first zero. Reject a
 	// malformed value before any consumer tries to interpret or display it.
 	template<size_t N>
@@ -472,119 +480,31 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 
 	PROGRESS( 360 );
 
-	SavePath temporary;
-	FILE *fpSave = CanSaveAt(filepath) && (!previous || CanSaveAt(*previous))
-	             ? filepath.OpenTemporary(temporary) : NULL;
-	if (!fpSave)
+	std::unique_ptr<SaveInfo> automatic;
+	if (!info)
 	{
-		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
-
-		if(showProgress) {
-			ProgressWindow::EndProgress( g_theProgressWindow );
-		}
-		return GAMEFILE_ERR_STORE_FAILED;
-	}
-
-	PROGRESS( 370 );
-
-	MBCHAR	sHeader[_MAX_PATH];
-	strcpy(sHeader, k_GAME_MAGIC_VALUE);
-	size_t n = c3files_fwrite(sHeader, sizeof(uint8), sizeof(k_GAME_MAGIC_VALUE), fpSave);
-	if (n!=sizeof(k_GAME_MAGIC_VALUE))
-	{
-		c3files_fclose(fpSave);
-		temporary.Remove();
-		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
-
-		return GAMEFILE_ERR_STORE_FAILED;
-	}
-
-	bool createInfo = (info == NULL);
-	if (createInfo)
-	{
-		info = new SaveInfo();
-		GetExtendedInfoFromProfile(info);
+		automatic.reset(new SaveInfo());
+		info = automatic.get();
 	}
 
 	PROGRESS( 380 );
 
-	if (!PrepareSaveText(info->gameName) || !PrepareSaveText(info->leaderName) ||
-	    !PrepareSaveText(info->civName) || !PrepareSaveText(info->note))
+	SavePath temporary;
+	FILE *fpSave = CanSaveAt(filepath) && (!previous || CanSaveAt(*previous))
+	             ? filepath.OpenTemporary(temporary) : NULL;
+	bool saved = false;
+	if (fpSave)
 	{
-		if (createInfo) delete info;
-		c3files_fclose(fpSave);
-		temporary.Remove();
-		if (showProgress) ProgressWindow::EndProgress(g_theProgressWindow);
-		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
-		return GAMEFILE_ERR_STORE_FAILED;
+		saved = WriteField(fpSave, k_GAME_MAGIC_VALUE) && SaveExtendedGameInfo(fpSave, info);
+		PROGRESS( 390 );
+		saved = saved && WriteBody(fpSave, archive) && !ferror(fpSave);
+		saved = c3files_fclose(fpSave) == 0 && saved;
+		PROGRESS( 520 );
 	}
-	SaveExtendedGameInfo(fpSave, info);
-
-	PROGRESS( 390 );
-
-	if (createInfo)
-		delete info;
-
-	size_t       realSize = archive.StreamLen();
-	Assert(realSize <= 0xffffffffu);
-	/// \todo Generate error when file is too large
-	uint32       ulLen    = static_cast<uint32>(realSize);
-	n = c3files_fwrite(&ulLen, sizeof(ulLen), 1, fpSave);
-	if (n!=1)
-	{
-		c3files_fclose(fpSave);
-		temporary.Remove();
-		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
-
-		return GAMEFILE_ERR_STORE_FAILED;
-	}
-
-	PROGRESS( 500 );
-
-	size_t      compressedSize = 0;
-	uint8	*   compressedData = NULL;
-
-	if (!CompressData(archive.GetStream(), ulLen,
-					  &compressedData, &compressedSize))
-	{
-		c3files_fclose(fpSave);
-		temporary.Remove();
-		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
-
-		return GAMEFILE_ERR_STORE_FAILED;
-	}
-
-	PROGRESS( 510 );
-
-	uint32      saveSize = static_cast<uint32>(compressedSize);
-	n = c3files_fwrite(&saveSize, sizeof(saveSize), 1, fpSave);
-	if (n!=1)
-		{
-		c3files_fclose(fpSave);
-		temporary.Remove();
-		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
-
-		return GAMEFILE_ERR_STORE_FAILED;
-		}
-
-	PROGRESS( 520 );
-
-	n = c3files_fwrite(compressedData, sizeof(uint8), compressedSize, fpSave);
-	if (n != compressedSize)
-		{
-		c3files_fclose(fpSave);
-		temporary.Remove();
-		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
-
-		return GAMEFILE_ERR_STORE_FAILED;
-		}
-
-	delete [] compressedData;
+#undef PROGRESS
 
 	// Complete the new file before moving either checkpoint. Keep the old
 	// save available even if a flush, close or rename fails.
-	const bool error = ferror(fpSave) != 0;
-	bool saved = c3files_fclose(fpSave) == 0 && !error;
 	saved = saved && filepath.Matches(target) && (!previous || previous->Matches(backup));
 	bool rotated = false;
 	if (saved && previous && target.present)
@@ -594,7 +514,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 	if (!saved)
 	{
 		if (rotated) previous->Replace(filepath);
-		temporary.Remove();
+		if (fpSave) temporary.Remove();
 		if (showProgress) ProgressWindow::EndProgress(g_theProgressWindow);
 		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
 		return GAMEFILE_ERR_STORE_FAILED;
@@ -731,6 +651,7 @@ static bool ReadGameInfo(FILE *saveFile, SaveInfo *info, bool previews, sint32 v
 	}
 
 	info->gameSetup.ReadFromFile(saveFile);
+	if (!info->gameSetup.ValidSaveFields()) return false;
 
 	NETFunc::Session *  s       = (NETFunc::Session *) &info->gameSetup;
 	dp_session_t *      sess    =
@@ -804,229 +725,77 @@ static bool ReadGameInfo(FILE *saveFile, SaveInfo *info, bool previews, sint32 v
 	       info->startingPlayer >= -1 && info->startingPlayer < k_MAX_PLAYERS;
 }
 
-void GameFile::SaveExtendedGameInfo(FILE *saveFile, SaveInfo *info)
+static bool WritePreview(FILE *file, sint32 width, sint32 height, const Pixel16 *data)
 {
-	const MBCHAR		*functionName = "GameFile::SaveExtendedGameInfo";
-	const MBCHAR		*errorString  = "Unable to write save file.";
+	if (width < 0 || height < 0 || !WriteField(file, width) || !WriteField(file, height))
+		return false;
+	if (width == 0 || height == 0) return true;
+	if (!data || width > (INT32_MAX / static_cast<sint32>(sizeof(Pixel16))) / height)
+		return false;
+	size_t count = width * height;
+	if (g_is565Format)
+		return c3files_fwrite(data, sizeof(Pixel16), count, file) == count;
 
-	size_t n = c3files_fwrite(info->gameName, sizeof(MBCHAR), _MAX_PATH, saveFile);
-	if (n != _MAX_PATH)
+	// Don't mutate the live preview. A retry must not convert it twice.
+	Pixel16 block[1024];
+	while (count)
 	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
+		const size_t n = std::min<size_t>(count, sizeof(block) / sizeof(*block));
+		for (size_t i = 0; i < n; ++i)
+			block[i] = ((data[i] & 0x7FE0) << 1) | (data[i] & 0x001F);
+		if (c3files_fwrite(block, sizeof(Pixel16), n, file) != n) return false;
+		data += n;
+		count -= n;
 	}
+	return true;
+}
 
-	n = c3files_fwrite(info->leaderName, sizeof(MBCHAR), k_MAX_NAME_LEN, saveFile);
-	if (n != k_MAX_NAME_LEN)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
+bool GameFile::SaveExtendedGameInfo(FILE *file, SaveInfo *info)
+{
+	if (!PrepareSaveText(info->gameName) || !PrepareSaveText(info->leaderName) ||
+	    !PrepareSaveText(info->civName) || !PrepareSaveText(info->note) ||
+	    !WriteField(file, info->gameName) || !WriteField(file, info->leaderName) ||
+	    !WriteField(file, info->civName) || !WriteField(file, info->note) ||
+	    !WritePreview(file, info->radarMapWidth, info->radarMapHeight, info->radarMapData) ||
+	    !WritePreview(file, info->powerGraphWidth, info->powerGraphHeight, info->powerGraphData))
+		return false;
 
-	n = c3files_fwrite(info->civName, sizeof(MBCHAR), k_MAX_NAME_LEN, saveFile);
-	if (n != k_MAX_NAME_LEN)
+	const sint32 slots = k_MAX_PLAYERS;
+	if (!WriteField(file, slots)) return false;
+	for (sint32 i = 0; i < slots; ++i)
 	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(info->note, sizeof(MBCHAR), _MAX_PATH, saveFile);
-	if (n != _MAX_PATH)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(&info->radarMapWidth, sizeof(uint8), sizeof(info->radarMapWidth), saveFile);
-	if (n != sizeof(info->radarMapWidth))
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-	n = c3files_fwrite(&info->radarMapHeight, sizeof(uint8), sizeof(info->radarMapHeight), saveFile);
-	if (n != sizeof(info->radarMapHeight))
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-	if (info->radarMapWidth > 0 && info->radarMapHeight > 0)
-	{
-		if (!g_is565Format)
+		const sint32 present = g_player[i] ? 1 : 0;
+		if (!WriteField(file, present)) return false;
+		GUID guid = {};
+		sint32 civ = -1;
+		if (present)
 		{
-			for (sint32 i=0; i<info->radarMapWidth * info->radarMapHeight; i++)
-			{
-				Pixel16		pixel = info->radarMapData[i];
-				info->radarMapData[i] = ((pixel & 0x7FE0) << 1) | (pixel & 0x001F);
-			}
-		}
-
-		n = c3files_fwrite(info->radarMapData, sizeof(uint8),
-							sizeof(Pixel16) * info->radarMapHeight * info->radarMapWidth,
-							saveFile);
-		if (n != sizeof(Pixel16) * info->radarMapHeight * info->radarMapWidth)
-		{
-			c3errors_FatalDialog(functionName, errorString);
-			return;
-		}
-	}
-
-	n = c3files_fwrite(&info->powerGraphWidth, sizeof(uint8), sizeof(info->powerGraphWidth), saveFile);
-	if (n != sizeof(info->powerGraphWidth))
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-	n = c3files_fwrite(&info->powerGraphHeight, sizeof(uint8), sizeof(info->powerGraphHeight), saveFile);
-	if (n != sizeof(info->powerGraphHeight))
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	if (info->powerGraphHeight > 0 && info->powerGraphWidth > 0)
-	{
-		if (!g_is565Format)
-		{
-			for (sint32 i=0; i<info->powerGraphWidth * info->powerGraphHeight; i++)
-			{
-				Pixel16		pixel = info->powerGraphData[i];
-				info->powerGraphData[i] = ((pixel & 0x7FE0) << 1) | (pixel & 0x001F);
-			}
-		}
-
-		n = c3files_fwrite(info->powerGraphData, sizeof(uint8),
-							sizeof(Pixel16) * info->powerGraphHeight * info->powerGraphWidth,
-							saveFile);
-		if (n != sizeof(Pixel16) * info->powerGraphHeight * info->powerGraphWidth)
-		{
-			c3errors_FatalDialog(functionName, errorString);
-			return;
-		}
-	}
-
-	sint32		numPlayers = k_MAX_PLAYERS;
-
-	n = c3files_fwrite(&numPlayers, sizeof(uint8), sizeof(sint32), saveFile);
-	if (n != sizeof(sint32))
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	for (sint32 i=0; i<k_MAX_PLAYERS; i++)
-	{
-		MBCHAR civName[k_MAX_NAME_LEN];
-		memset(civName, 0, k_MAX_NAME_LEN);
-
-		sint32 has_player;
-		GUID guid;
-		sint32 civindex;
-		if (g_player[i])
-		{
-			has_player = 1;
-			c3files_fwrite(&has_player, sizeof(uint8), sizeof(sint32), saveFile);
-
-			g_player[i]->GetPluralCivName(civName);
-
-			n = c3files_fwrite(civName, sizeof(MBCHAR), k_MAX_NAME_LEN, saveFile);
-			if (n != k_MAX_NAME_LEN) {
-				c3errors_FatalDialog(functionName, errorString);
-				return;
-			}
+			MBCHAR name[k_MAX_NAME_LEN] = {};
+			g_player[i]->GetPluralCivName(name);
+			if (!PrepareSaveText(name) || !WriteField(file, name)) return false;
 			guid = g_player[i]->m_networkGuid;
-			civindex = g_player[i]->m_civilisation->GetCivilisation();
+			civ = g_player[i]->m_civilisation->GetCivilisation();
 		}
-		else
-		{
-			has_player = 0;
-			c3files_fwrite(&has_player, sizeof(uint8), sizeof(sint32), saveFile);
-			memset(&guid, 0, sizeof(guid));
-			civindex = -1;
-		}
-		c3files_fwrite(&civindex, 1, sizeof(sint32), saveFile);
-		c3files_fwrite(&guid, 1, sizeof(GUID), saveFile); // Check Linux implementation, should have 16 bytes
+		if (!WriteField(file, civ) || !WriteField(file, guid)) return false;
 	}
 
-	info->gameSetup.WriteToFile(saveFile);
-
-	n = c3files_fwrite(&info->options, sizeof(SaveInfo::OptionScreenSettings), 1, saveFile);
-	if (n != 1)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(&info->isScenario, sizeof(info->isScenario), 1, saveFile);
-	if(n != 1)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(&info->startInfoType, sizeof(info->startInfoType), 1, saveFile);
-	if(n != 1)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(&info->numPositions, sizeof(info->numPositions), 1, saveFile);
-	if(n != 1)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
+	if (!info->gameSetup.ValidSaveFields()) return false;
+	info->gameSetup.WriteToFile(file);
 #if USE_FORMAT_67
-	StartingPositionDisk positionsOnDisk[k_MAX_START_POINTS];
-	StartingPosition_ToDisk(positionsOnDisk, info->positions, k_MAX_START_POINTS);
-	n = c3files_fwrite(positionsOnDisk, sizeof(StartingPositionDisk), k_MAX_START_POINTS, saveFile);
+	StartingPositionDisk positions[k_MAX_START_POINTS];
+	StartingPosition_ToDisk(positions, info->positions, k_MAX_START_POINTS);
 #else
-	StartingPositionDiskV66 positionsOnDisk[k_MAX_START_POINTS];
-	StartingPosition_ToDiskV66(positionsOnDisk, info->positions, k_MAX_START_POINTS);
-	n = c3files_fwrite(positionsOnDisk, sizeof(StartingPositionDiskV66), k_MAX_START_POINTS, saveFile);
+	StartingPositionDiskV66 positions[k_MAX_START_POINTS];
+	StartingPosition_ToDiskV66(positions, info->positions, k_MAX_START_POINTS);
 #endif
-	if(n != k_MAX_START_POINTS)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
 	MBCHAR name[k_SCENARIO_NAME_MAX];
-	memset(name, 0, k_SCENARIO_NAME_MAX);
-
-	if(strlen(g_scenarioName) > 0)
-	{
-		strcpy(name, g_scenarioName);
-	}
-
-	n = c3files_fwrite(name, sizeof(MBCHAR), k_SCENARIO_NAME_MAX, saveFile);
-	if(n != k_SCENARIO_NAME_MAX)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(info->playerCivIndexList, sizeof(sint32), k_MAX_PLAYERS, saveFile);
-	if(n != k_MAX_PLAYERS)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(&info->showLabels, sizeof(info->showLabels), 1, saveFile);
-	if(n != 1)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
-
-	n = c3files_fwrite(&info->startingPlayer, sizeof(info->startingPlayer), 1, saveFile);
-	if(n != 1)
-	{
-		c3errors_FatalDialog(functionName, errorString);
-		return;
-	}
+	memcpy(name, g_scenarioName, sizeof(name));
+	return !ferror(file) && PrepareSaveText(name) &&
+	       WriteField(file, info->options) && WriteField(file, info->isScenario) &&
+	       WriteField(file, info->startInfoType) && WriteField(file, info->numPositions) &&
+	       WriteField(file, positions) && WriteField(file, name) &&
+	       WriteField(file, info->playerCivIndexList) && WriteField(file, info->showLabels) &&
+	       WriteField(file, info->startingPlayer);
 }
 
 void GameFile::SetProfileFromExtendedInfo(SaveInfo *info)
@@ -1344,8 +1113,7 @@ SaveInfo::SaveInfo()
 	powerGraphHeight    (0),
 	powerGraphData      (0),
 	numCivs             (0),
-// nf_GameSetup gameSetup;
-// struct OptionScreenSettings options
+	options             (),
 	isScenario          (false),
 	startInfoType       (STARTINFOTYPE_NONE),
 	numPositions        (0),

@@ -179,7 +179,7 @@ public:
 	static bool PrepareRestore(SaveInfo &info, CivArchive &archive, sint32 &version);
 	static bool RestoreGame(SaveInfo &info, CivArchive &archive, sint32 version);
 
-	static void SaveExtendedGameInfo(FILE *saveFile, SaveInfo *info);
+	static bool SaveExtendedGameInfo(FILE *saveFile, SaveInfo *info);
 
 	static void SetProfileFromExtendedInfo(SaveInfo *info);
 	static void GetExtendedInfoFromProfile(SaveInfo *info);
