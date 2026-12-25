@@ -15,4 +15,3 @@
 - [The Great Library can close the game when searching for words with national characters](AE-268.md)
 - [Select a character set for Windows fonts](IDEA-026.md)
 - [Console help and messages in the selected language](IDEA-072.md)
-- [Scenario titles and descriptions in the selected language](IDEA-073.md)

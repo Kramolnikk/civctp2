@@ -43,7 +43,6 @@ Inside the game ß still takes one byte `DF`. On the SDL clipboard it takes two,
 | [Word boundaries](AE-255.md) | Caret movement and selection recognize the letters inside `Große`. |
 | [Help background](AE-256.md) | SDL console text stays legible over unexplored tiles. |
 | [Build queue](AE-257.md) | The map reads “Pusto” in Polish and “Prázdno” in Czech. |
-| [Scenarios](IDEA-073.md) | Five packs and six scenarios have localized titles and descriptions. Loading still uses the original names. |
 | [Great Library search](AE-268.md) | Search uses the language’s case mapping and handles “Электричество” without closing the game. |
 
 ## Checks and compatibility
