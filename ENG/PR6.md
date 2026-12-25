@@ -36,7 +36,7 @@ Inside the game ß still takes one byte `DF`. On the SDL clipboard it takes two,
 | [SDL labels](AE-247.md) | Centered labels in the command window use the game’s bitmap font. |
 | [DirectX fields](AE-248.md) | Names and search queries pass through Unicode Windows controls. |
 | [Chat](AE-249.md) | The name and message are drawn separately in the history and above the map. |
-| [Save names](AE-250.md) | Loading, overwriting and deleting use the selected entry’s exact path even when two labels look alike. |
+| [Save names](AE-250.md) | Loading, overwriting and deleting use the selected entry’s exact path even when two labels look alike. Ctrl+L also opens older quicksaves. On Linux a scenario can also start from `SaveGame.C2G`. |
 | [Diplomacy](AE-252.md) | Tribute and technology sale reports name both parties. |
 | [Trade](AE-253.md) | The alert names the city at its route limit. |
 | [System language](AE-254.md) | Word selection works even when SDL returns no preferred languages. |
