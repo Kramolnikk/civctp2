@@ -2860,9 +2860,6 @@ void TiledMap::PaintUnitActor(UnitActor *actor, bool fog)
 
 		if (g_show_ai_dbg || (g_isScenario && g_showUnitLabels) )
 		{
-			char text[80];
-			text[0] = '\0';
-
 			sint32	tx = (sint32)(actor->GetX()+(k_TILE_PIXEL_WIDTH*m_scale)/2),
 					ty = (sint32)(actor->GetY()+(k_TILE_PIXEL_HEIGHT*m_scale));
 
@@ -2871,18 +2868,14 @@ void TiledMap::PaintUnitActor(UnitActor *actor, bool fog)
 
 			if ((city != Unit()) && g_show_ai_dbg)
 			{
-				strcpy(text, city.GetName());
-
-				DrawSomeText(TRUE, text, tx, ty+10,
+				DrawSomeText(TRUE, city.GetName(), tx, ty+10,
 								g_colorSet->GetColorRef(COLOR_YELLOW),
 								g_colorSet->GetColorRef(COLOR_PURPLE));
 			}
 
 			CellUnitList *al = c->UnitArmy();
 			if (al) {
-				strcpy(text, al->Access(0).GetName());
-
-				DrawSomeText(TRUE, text, tx, ty,
+				DrawSomeText(TRUE, al->Access(0).GetName(), tx, ty,
 					g_colorSet->GetColorRef(COLOR_BLACK),
 					g_colorSet->GetColorRef(COLOR_WHITE));
 			}

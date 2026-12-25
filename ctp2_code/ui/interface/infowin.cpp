@@ -1677,30 +1677,17 @@ void InfoWonderListItem::Update(void)
 
 	c3_Static *subItem;
 
-	MBCHAR strbuf[256];
-	MBCHAR civName[256];
-
+	MBCHAR strbuf[k_MAX_NAME_LEN];
 	subItem = (c3_Static *)GetChildByIndex(0);
-	strcpy(strbuf,g_theStringDB->GetNameStr(g_theWonderDB->Get(m_index)->m_name));
-	subItem->SetText(strbuf);
+	subItem->SetText(g_theStringDB->GetNameStr(g_theWonderDB->Get(m_index)->m_name));
 
-	Player *p = g_player[m_player];
-	Civilisation *civ = p->GetCivilisation();
-
-	civ->GetSingularCivName(strbuf);
-	sprintf(civName,"%s", strbuf);
-
+	g_player[m_player]->GetCivilisation()->GetSingularCivName(strbuf);
 	subItem = (c3_Static *)GetChildByIndex(1);
-
-	subItem->SetText(civName);
-
-
-
+	subItem->SetText(strbuf);
 
 	subItem = (c3_Static *)GetChildByIndex(2);
 	infowin_GetWonderCityName(m_index, strbuf);
 	subItem->SetText(strbuf);
-
 }
 
 sint32 InfoWonderListItem::Compare(c3_ListItem *item2, uint32 column)

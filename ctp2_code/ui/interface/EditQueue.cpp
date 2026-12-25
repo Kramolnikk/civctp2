@@ -46,6 +46,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFormat.h"
 #include "EditQueue.h"
 
 #include "aui_ldl.h"
@@ -2344,25 +2345,23 @@ void EditQueue::LoadCallback(aui_Control *control, uint32 action, uint32 data, C
 
 	if (s_editQueue->m_city.IsValid())
 	{
-		MBCHAR buffer[k_MAX_NAME_LEN];
 		const MBCHAR * format = g_theStringDB->GetNameStr("str_ldl_EditQueueReallyLoad");
 		if (!format) {
 			format = "Load queue %s, for city %s?";
 		}
-		sprintf(buffer, format, loadName, s_editQueue->m_city.GetCityData()->GetName());
+		const std::string buffer = TextFormat::Format(format, loadName, s_editQueue->m_city.GetCityData()->GetName());
 
-		MessageBoxDialog::Query(buffer, "QueryLoadQueue", LoadQueryCallback, (void *)loadName);
+		MessageBoxDialog::Query(buffer.c_str(), "QueryLoadQueue", LoadQueryCallback, (void *)loadName);
 	}
 	else if (s_editQueue->m_mode == EDIT_QUEUE_MODE_MULTI)
 	{
-		MBCHAR buffer[k_MAX_NAME_LEN];
 		const MBCHAR * format = g_theStringDB->GetNameStr("str_ldl_EditQueueReallyLoadMulti");
 		if (!format) {
 			format = "Load Queue %s into all selected cities?";
 		}
-		sprintf(buffer, format, loadName);
+		const std::string buffer = TextFormat::Format(format, loadName);
 
-		MessageBoxDialog::Query(buffer, "QueryLoadQueueMulti", LoadQueryCallback, (void *)loadName);
+		MessageBoxDialog::Query(buffer.c_str(), "QueryLoadQueueMulti", LoadQueryCallback, (void *)loadName);
 	}
 	else
 	{
@@ -2536,14 +2535,13 @@ void EditQueue::DeleteCallback(aui_Control * control, uint32 action, uint32 data
 		return;
 	}
 
-	char buffer[k_MAX_NAME_LEN];
 	const MBCHAR * format = g_theStringDB->GetNameStr("str_ldl_EditQueueReallyDelete");
 	if (!format) {
 		format = "Permanently delete Queue %s?";
 	}
-	sprintf(buffer, format, queueName);
+	const std::string buffer = TextFormat::Format(format, queueName);
 
-	MessageBoxDialog::Query(buffer, "QueryDeleteQueue", DeleteQueryCallback, (void *)queueName);
+	MessageBoxDialog::Query(buffer.c_str(), "QueryDeleteQueue", DeleteQueryCallback, (void *)queueName);
 }
 
 void EditQueue::DeleteQueryCallback(bool response, Cookie data)
@@ -2729,14 +2727,13 @@ private:
 
 void ConfirmOverwriteQueueAction::Execute(aui_Control * control, uint32 action, uint32 data)
 {
-	MBCHAR buffer[k_MAX_NAME_LEN];
 	const MBCHAR * format = g_theStringDB->GetNameStr("str_ldl_EditQueueReallyOverwrite");
 	if (!format) {
 		format = "Overwrite queue %s?";
 	}
-	sprintf(buffer, format, m_text);
+	const std::string buffer = TextFormat::Format(format, m_text);
 
-	MessageBoxDialog::Query(buffer, "QueryOverwriteQueue", EditQueue::SaveQueryCallback);
+	MessageBoxDialog::Query(buffer.c_str(), "QueryOverwriteQueue", EditQueue::SaveQueryCallback);
 };
 
 AUI_ACTION_BASIC(MustEnterNameAction);

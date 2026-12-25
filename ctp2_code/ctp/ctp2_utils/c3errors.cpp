@@ -35,6 +35,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFormat.h"
 #include "c3errors.h"
 
 #include <cstdio>
@@ -44,21 +45,6 @@
 #include "StrDB.h"      // g_theStringDB
 
 extern aui_UI *g_ui;
-
-static std::string FormatErrorText(const char *format, va_list args)
-{
-	va_list measure;
-	va_copy(measure, args);
-	int length = std::vsnprintf(nullptr, 0, format, measure);
-	va_end(measure);
-	if (length < 0)
-		return format;
-
-	std::string message(static_cast<size_t>(length) + 1, '\0');
-	std::vsnprintf(&message[0], message.size(), format, args);
-	message.resize(length);
-	return message;
-}
 
 #if defined(WIN32)
 static std::wstring DisplayText(const std::string &text)
@@ -95,7 +81,7 @@ void c3errors_FatalDialog(const char *module, const char *fmt, ...)
 {
 	va_list args;
 	va_start(args, fmt);
-	std::string message = FormatErrorText(fmt, args);
+	std::string message = TextFormat::VFormat(fmt, args);
 	va_end(args);
 
 	std::string title = std::string(module ? module : "CTP 2") + " Error";
@@ -114,7 +100,7 @@ void c3errors_FatalDialogFromDB(const char *module, const char *err, ...)
 
 	va_list args;
 	va_start(args, err);
-	std::string message = FormatErrorText(dbError, args);
+	std::string message = TextFormat::VFormat(dbError, args);
 	va_end(args);
 
 	ShowFatalDialog(dbTitle, message);
@@ -132,7 +118,7 @@ void c3errors_ErrorDialogFromDB(const char *module, const char *err, ...)
 
 	va_list args;
 	va_start(args, err);
-	const std::string text = FormatErrorText(dbError, args);
+	const std::string text = TextFormat::VFormat(dbError, args);
 	va_end(args);
 	ShowErrorMessage(dbTitle, text, MB_OK | MB_ICONEXCLAMATION);
 }
@@ -141,7 +127,7 @@ void c3errors_ErrorDialog(const char *module, const char *fmt, ...)
 {
 	va_list args;
 	va_start(args, fmt);
-	const std::string text = FormatErrorText(fmt, args);
+	const std::string text = TextFormat::VFormat(fmt, args);
 	va_end(args);
 
 	const std::string title = std::string(module ? module : "CTP 2") + " Error";

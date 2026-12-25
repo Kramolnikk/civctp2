@@ -216,6 +216,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "citydata.h"
 
 #include "AdvanceRecord.h"
@@ -970,8 +971,12 @@ void CityData::Serialize(CivArchive &archive)
 	else
 	{
 		archive >> len;
+		if (len < 1 || len > k_MAX_NAME_LEN)
+			c3errors_FatalDialog("Save", "Invalid city name length %d", len);
 		m_name = new MBCHAR[len];
 		archive.Load((uint8*)m_name, len * sizeof(MBCHAR));
+		if (m_name[len - 1] || !Utf8::Valid(m_name, len - 1))
+			c3errors_FatalDialog("Save", "Invalid UTF-8 city name");
 
 		sint32 const    ressourceNum    = m_collectingResources.GetNum();
 
@@ -1144,7 +1149,7 @@ void CityData::Initialize(sint32 settlerType)
 	}
 	else
 	{
-		SetName(GetName());
+		SetName(GetName() ? GetName() : "");
 	}
 
 	FindBestSpecialists();
@@ -7090,9 +7095,19 @@ void CityData::ResetCityOwner(sint32 owner)
 
 void CityData::SetNameLocal(const MBCHAR *name)
 {
+	if (!name) return;
+	const size_t length = strlen(name);
+	if (length >= k_MAX_NAME_LEN || !Utf8::Valid(name, length))
+	{
+		c3errors_ErrorDialog("City", "Expected a UTF-8 name of at most %d bytes.", k_MAX_NAME_LEN - 1);
+		return;
+	}
+
+	// The caller can pass the current name.
+	MBCHAR *copy = new MBCHAR[length + 1];
+	memcpy(copy, name, length + 1);
 	delete[] m_name;
-	m_name = new MBCHAR[strlen(name) + 1];
-	strncpy(m_name, name, strlen(name) + 1);
+	m_name = copy;
 }
 
 void CityData::SetName(const MBCHAR *name)

@@ -9,6 +9,7 @@
 #include "patternbase.h"
 
 #include "c3_listitem.h"
+#include "UIUtils.h"
 #include "c3_static.h"
 
 c3_ListItem::c3_ListItem(AUI_ERRCODE *retval, MBCHAR const * ldlBlock)
@@ -51,7 +52,7 @@ SingleListItem::SingleListItem(AUI_ERRCODE *retval, MBCHAR const *name, sint32 v
 
 AUI_ERRCODE SingleListItem::InitCommonLdl(MBCHAR const *name, sint32 value, MBCHAR const * ldlBlock)
 {
-	strcpy(m_name, name);
+	m_name = name;
 	m_value = value;
 
 	MBCHAR			block[ k_AUI_LDL_MAXBLOCK + 1 ];
@@ -68,37 +69,11 @@ void SingleListItem::Update(void)
 {
 	c3_Static * subItem = (c3_Static *)GetChildByIndex(0);
 
-	MBCHAR name[ 256 + 1 ];
-	strncpy( name, m_name, 256 );
-
-	if ( !subItem->GetTextFont() )
-		subItem->TextReloadFont();
-
-	subItem->GetTextFont()->TruncateString(
-		name,
-		subItem->Width() );
-
-	subItem->SetText(name);
+	ui_TruncateString(subItem, m_name.c_str());
 }
 
 sint32 SingleListItem::Compare(c3_ListItem *item2, uint32 column)
 {
-	c3_Static		*i1, *i2;
-	MBCHAR			strbuf1[256];
-	MBCHAR			strbuf2[256];
-
-	if (column < 0) return 0;
-
-	switch (column)
-    {
-	case 0:
-		i1 = (c3_Static *)this->GetChildByIndex(column);
-		i2 = (c3_Static *)item2->GetChildByIndex(column);
-		strcpy(strbuf1,i1->GetText());
-		strcpy(strbuf2,i2->GetText());
-
-		return (strbuf1[0] - strbuf2[0]);
-	}
-
-	return 0;
+	if (column != 0) return 0;
+	return m_name.compare(static_cast<SingleListItem *>(item2)->GetName());
 }

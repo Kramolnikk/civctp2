@@ -33,6 +33,8 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "c3errors.h"
+#include <string>
 #include "Globals.h"
 #include "CivilisationRecord.h"
 #include "CivilisationData.h"
@@ -255,10 +257,13 @@ void CivilisationData::GetCityName(const sint32 name, MBCHAR *s) const
 	Assert(name >= 0);
 	Assert(name < g_theCivilisationDB->Get(m_civ)->GetNumCityName());
 	strId = g_theCivilisationDB->Get(m_civ)->GetCityName(name);
+	std::string result(g_theStringDB->GetNameStr(strId));
 	if (m_cityname_count[name] > 0)
-		sprintf(s, "%s%d", g_theStringDB->GetNameStr(strId), m_cityname_count[name]);
-	else
-		strcpy(s, g_theStringDB->GetNameStr(strId));
+		result += std::to_string(m_cityname_count[name]);
+	if (result.size() >= k_MAX_NAME_LEN)
+		c3errors_FatalDialog("City", "City name %s exceeds %d UTF-8 bytes.",
+		                     g_theStringDB->GetIdStr(strId), k_MAX_NAME_LEN - 1);
+	memcpy(s, result.c_str(), result.size() + 1);
 }
 
 
@@ -281,16 +286,8 @@ void CivilisationData::UseCityName(const sint32 name)
 
 #ifdef _DEBUG
 	{
-		StringId	strId;
-
-		MBCHAR	s[k_MAX_NAME_LEN];
-
-		strId = g_theCivilisationDB->Get(m_civ)->GetCityName(name);
-		if (m_cityname_count[name] > 0)
-			sprintf(s, "%s%d", g_theStringDB->GetNameStr(strId), m_cityname_count[name]);
-		else
-			strcpy(s, g_theStringDB->GetNameStr(strId));
-
+		MBCHAR s[k_MAX_NAME_LEN];
+		GetCityName(name, s);
 		DPRINTF(k_DBG_INFO, ("City Name %s used\n", s));
 	}
 
@@ -315,16 +312,8 @@ void CivilisationData::ReleaseCityName(const sint32 name)
 
 #ifdef _DEBUG
 		{
-		StringId	strId;
-
-		MBCHAR	s[k_MAX_NAME_LEN];
-
-		strId = g_theCivilisationDB->Get(m_civ)->GetCityName(name);
-		if (m_cityname_count[name] > 0)
-			sprintf(s, "%s%d", g_theStringDB->GetNameStr(strId), m_cityname_count[name]);
-		else
-			strcpy(s, g_theStringDB->GetNameStr(strId));
-
+		MBCHAR s[k_MAX_NAME_LEN];
+		GetCityName(name, s);
 		DPRINTF(k_DBG_INFO, ("City Name %s release\n", s));
 		}
 

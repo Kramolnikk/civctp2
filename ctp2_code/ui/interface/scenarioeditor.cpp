@@ -424,6 +424,11 @@ ScenarioEditor::ScenarioEditor(AUI_ERRCODE *err)  //called by intialize does sam
 
 	aui_Ldl::SetActionFuncAndCookie(s_scenarioEditorBlock, "UniversalControls.FogButton", FogButton, nullptr);
 
+	for (const char *field : {"CityExtraControls.CityField", "CivExtraControls.LeaderField"})
+	{
+		ctp2_TextField *input = static_cast<ctp2_TextField *>(aui_Ldl::GetObject(s_scenarioEditorBlock, field));
+		if (input) input->SetMaxFieldLen(k_MAX_NAME_LEN);
+	}
 	aui_Ldl::SetActionFuncAndCookie(s_scenarioEditorBlock, "CityExtraControls.CityField", CityName, nullptr);
 	aui_Ldl::SetActionFuncAndCookie(s_scenarioEditorBlock, "CivExtraControls.LeaderField", LeaderName, nullptr);
 
@@ -3083,8 +3088,8 @@ void ScenarioEditor::CityName(aui_Control *control, uint32 action, uint32 data, 
 
 	ctp2_TextField *tf = (ctp2_TextField *)control;
 
-	MBCHAR newName[_MAX_PATH];
-	tf->GetFieldText(newName, _MAX_PATH);
+	MBCHAR newName[k_MAX_NAME_LEN];
+	tf->GetFieldText(newName, sizeof(newName));
 	if(newName[0] != 0) {
 		Unit city;
 		if(g_selected_item->GetSelectedCity(city)) {
@@ -3101,8 +3106,8 @@ void ScenarioEditor::LeaderName(aui_Control *control, uint32 action, uint32 data
 
 	ctp2_TextField *tf = (ctp2_TextField *)control;
 
-	MBCHAR newName[_MAX_PATH];
-	tf->GetFieldText(newName, _MAX_PATH);
+	MBCHAR newName[k_MAX_NAME_LEN];
+	tf->GetFieldText(newName, sizeof(newName));
 
 	if(g_player[g_selected_item->GetVisiblePlayer()]
 	&& newName[0] != 0
