@@ -957,11 +957,13 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 
 		switch(GetType())
 		{
+			case SLIC_SYM_SVAR:
+				g_theStringDB->SerializeReference(archive, m_val.m_string_value);
+				break;
 			case SLIC_SYM_IVAR:
 #ifdef SLIC_DOUBLES
 			case SLIC_SYM_DVAR:
 #endif
-			case SLIC_SYM_SVAR:
 			case SLIC_SYM_CITY:
 			case SLIC_SYM_UNIT:
 			case SLIC_SYM_ARMY:
@@ -1046,11 +1048,13 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 		m_type = (SLIC_SYM)archive.GetUINT8();
 		switch (GetType() == SLIC_SYM_UNDEFINED ? m_type : GetType())
 		{
+			case SLIC_SYM_SVAR:
+				g_theStringDB->SerializeReference(archive, m_val.m_string_value);
+				break;
 			case SLIC_SYM_IVAR:
 #ifdef SLIC_DOUBLES
 			case SLIC_SYM_DVAR:
 #endif
-			case SLIC_SYM_SVAR:
 			case SLIC_SYM_CITY:
 			case SLIC_SYM_UNIT:
 			case SLIC_SYM_ARMY:

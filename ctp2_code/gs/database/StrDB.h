@@ -70,6 +70,8 @@
 // Class declarations
 //----------------------------------------------------------------------------
 
+class CivArchive;
+
 class StringDB final
 {
 public:
@@ -102,6 +104,7 @@ public:
 		MBCHAR **				new_text
 	) const;
 
+	void SerializeReference(CivArchive &archive, StringId &index) const;
 	void Export(MBCHAR * file);
 
 private:

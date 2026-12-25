@@ -105,8 +105,8 @@ void SlicButton::Serialize(CivArchive &archive)
 {
 	sint32 l;
 
+	g_theStringDB->SerializeReference(archive, m_name);
 	if(archive.IsStoring()) {
-		archive << m_name;
 		archive << m_codeOffset;
 		archive << m_isCloseEvent;
 
@@ -121,7 +121,6 @@ void SlicButton::Serialize(CivArchive &archive)
 		}
 		m_context->Serialize(archive);
 	} else {
-		archive >> m_name;
 		archive >> m_codeOffset;
 		archive >> m_isCloseEvent;
 

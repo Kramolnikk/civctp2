@@ -169,17 +169,13 @@ void CivArchive::Load(uint8 *pbData, size_t ulLen)
 	TypeCheck(TYPE_CHECK_ARRAY);
 #endif // ARCHIVE_TYPE_CHECK
 
-#ifdef _DEBUG
 	Assert(!m_bIsStoring);
-	if (((m_pbInsert - m_pbBaseMemory) + ulLen) > m_ulLength)
+	const size_t offset = m_pbInsert - m_pbBaseMemory;
+	if (offset > m_ulLength || ulLen > m_ulLength - offset)
 	{
-		{
-			BOOL ARCHIVE_LOAD_MEMORY_ERROR=0;
-			Assert(ARCHIVE_LOAD_MEMORY_ERROR);
-		}
-		exit(0);
+		c3errors_FatalDialog("Archive", "Unexpected end of saved data.");
+		return;
 	}
-#endif
 	if (ulLen == 0) return;
 	Assert(pbData);
 	memcpy(pbData, m_pbInsert, ulLen) ;

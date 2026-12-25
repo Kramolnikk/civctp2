@@ -452,7 +452,6 @@ void SlicEngine::Serialize(CivArchive &archive)
 
 void SlicEngine::PostSerialize()
 {
-	m_symTab->PostSerialize();
 	m_segmentHash->LinkTriggerSymbols(m_uiHash);
 
 	AddModFuncs();

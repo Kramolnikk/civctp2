@@ -42,6 +42,8 @@
 
 #include "StrRec.h"
 #include "StrDB.h"
+#include "civarchive.h"
+#include "c3errors.h"
 
 #include "Token.h"
 
@@ -401,6 +403,47 @@ void StringDB::AssignIndex(StringRecord * & ptr)
 
 
 
+
+// A StringId indexes this translation's hash buckets. Even adding one
+// unrelated key can move the index. Only the key can cross a save boundary.
+// Zero length represents the no-string sentinel (including OnClose).
+void StringDB::SerializeReference(CivArchive &archive, StringId &index) const
+{
+	if (archive.IsStoring())
+	{
+		if (index == INDEX_INVALID)
+		{
+			archive.PutUINT16(0);
+			return;
+		}
+
+		const char *key = GetIdStr(index);
+		const size_t length = key ? strlen(key) : 0;
+		if (!length || length >= k_MAX_NAME_LEN)
+		{
+			c3errors_FatalDialog("Save", "Invalid string reference %d.", index);
+			return;
+		}
+		archive.PutUINT16(static_cast<uint16>(length));
+		archive.Store((uint8 *)key, length);
+		return;
+	}
+
+	index = INDEX_INVALID;
+	const uint16 length = archive.GetUINT16();
+	if (!length) return;
+
+	char key[k_MAX_NAME_LEN];
+	if (length >= sizeof(key))
+	{
+		c3errors_FatalDialog("Load", "Invalid string key length %u.", unsigned(length));
+		return;
+	}
+	archive.Load((uint8 *)key, length);
+	key[length] = 0;
+	if (memchr(key, 0, length) || !GetStringID(key, index))
+		c3errors_FatalDialog("Load", "This language or mod lacks the saved string key '%s'.", key);
+}
 
 bool StringDB::GetStringID(MBCHAR const * str_id, StringId & index) const
 {
