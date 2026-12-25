@@ -35,7 +35,7 @@
 #include "civapp.h"
 #include "profileDB.h"
 #include "c3errors.h"
-#include "Utf8.h"
+#include "ScenarioDisplay.h"
 #include "SavePath.h"
 #include <algorithm>
 
@@ -81,62 +81,26 @@ CivScenarios::~CivScenarios()
 }
 
 
-static bool ReadScenarioLine(FILE *file, MBCHAR *line, size_t capacity)
+bool ScenarioText::LoadDisplay(const MBCHAR *directory, const MBCHAR *fileName)
 {
-	size_t length = 0;
-	int ch;
-	while ((ch = fgetc(file)) != EOF && ch != '\n') {
-		if (ch == '\r')
-			continue;
-		if (ch == 0 || length + 1 >= capacity)
-			return false;
-		line[length++] = static_cast<MBCHAR>(ch);
-	}
-	line[length] = '\0';
-	return length != 0 && !ferror(file) && Utf8::Valid(line, length)
-	    && (length < 3 || memcmp(line, "\xef\xbb\xbf", 3) != 0);
-}
-
-bool ScenarioText::LoadLocalized(const MBCHAR *directory, const MBCHAR *fileName)
-{
-	const MBCHAR *language = g_civPaths->GetLocalizedPath();
-	if (!language || !*language)
-		return false;
-
-	MBCHAR path[_MAX_PATH];
-	const int length = snprintf(path, sizeof(path), "%s%s%s%s%s",
-	                            directory, FILE_SEP, language, FILE_SEP, fileName);
-	if (length < 0 || static_cast<size_t>(length) >= sizeof(path))
-		return false;
-
-	FILE *file = fopen(path, "r");
-	if (!file)
-		return false;
-
-	const bool valid = ReadScenarioLine(file, name, sizeof(name))
-	                && ReadScenarioLine(file, description, sizeof(description));
-	fclose(file);
-	return valid;
+	name[0] = description[0] = 0;
+	if (!directory || !*directory) return false;
+	const auto source = ScenarioDisplay::Load(SavePath(directory), g_civPaths->GetLocalizedPath(),
+		fileName, [this](FILE *file) { return ScenarioDisplay::ReadCaption(file, name, description); });
+	return source == ScenarioDisplay::Source::Localized || source == ScenarioDisplay::Source::Original;
 }
 
 void CivScenarios::LoadScenarioData(Scenario *scenario, MBCHAR *scenPath)
 {
 	scenario->m_name[0] = scenario->m_description[0] = 0;
-	const SavePath path = SavePath(scenPath).Child(k_SCENARIO_INFO_FILENAME);
-	FILE *file = path.Open();
+	FILE *file = SavePath(scenPath).Child(k_SCENARIO_INFO_FILENAME).Open();
 	if (!file) return;
-	const bool ok = ReadScenarioLine(file, scenario->m_name, sizeof(scenario->m_name))
-	             && ReadScenarioLine(file, scenario->m_description, sizeof(scenario->m_description));
+	ScenarioDisplay::ReadCaption(file, scenario->m_name, scenario->m_description);
 	fclose(file);
-	if (!ok) scenario->m_name[0] = scenario->m_description[0] = 0;
-
 }
-
 
 void CivScenarios::LoadScenarioPackData(ScenarioPack *pack, MBCHAR *packPath)
 {
-	FILE				*listFile;
-	MBCHAR				listFileName[_MAX_PATH];
 	sint32				i;
 #ifdef WIN32
 	struct _stat		tmpstat;
@@ -149,13 +113,10 @@ void CivScenarios::LoadScenarioPackData(ScenarioPack *pack, MBCHAR *packPath)
 	pack->m_name[0] = '\0';
 	pack->m_description[0] = '\0';
 
-	sprintf(listFileName, "%s%s%s", packPath, FILE_SEP, k_SCENARIO_PACK_LIST_FILENAME);
-
-	listFile = fopen(listFileName, "r");
+	FILE *listFile = SavePath(packPath).Child(k_SCENARIO_PACK_LIST_FILENAME).Open();
 	if (!listFile) return;
 
-	const bool valid = ReadScenarioLine(listFile, pack->m_name, sizeof(pack->m_name))
-	                && ReadScenarioLine(listFile, pack->m_description, sizeof(pack->m_description));
+	const bool valid = ScenarioDisplay::ReadCaption(listFile, pack->m_name, pack->m_description);
 	sint32 numScenarios = 0;
 	if (!valid || fscanf(listFile, "%d", &numScenarios) != 1)
 	{

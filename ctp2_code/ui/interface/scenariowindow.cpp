@@ -140,7 +140,7 @@ static void SetScenarioText(ctp2_Static *box, const MBCHAR *directory, const MBC
                             const MBCHAR *name, const MBCHAR *description)
 {
 	ScenarioText text;
-	if (text.LoadLocalized(directory, fileName)) {
+	if (text.LoadDisplay(directory, fileName)) {
 		name = text.name;
 		description = text.description;
 	}

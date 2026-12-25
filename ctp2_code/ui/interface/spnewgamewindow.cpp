@@ -273,11 +273,11 @@ void SPNewGameWindow::Update( void )
 
 		if (strlen(g_scenarioName) > 0) {
 			ScenarioText text;
-			const bool localized = text.LoadLocalized(g_civPaths->GetCurScenarioPath(),
+			const bool haveText = text.LoadDisplay(g_civPaths->GetCurScenarioPath(),
 			                                          k_SCENARIO_INFO_FILENAME);
 			ScenarioPack *pack;
 			Scenario *entry;
-			if (localized)
+			if (haveText)
 				m_scenarioName->SetText(text.name);
 			else if (g_civScenarios->FindScenario(g_scenarioName, &pack, &entry))
 				m_scenarioName->SetText(entry->m_name);

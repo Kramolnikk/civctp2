@@ -22,7 +22,7 @@ struct ScenarioText {
 	MBCHAR name[k_SCENARIO_NAME_MAX];
 	MBCHAR description[k_SCENARIO_DESC_MAX];
 
-	bool LoadLocalized(const MBCHAR *directory, const MBCHAR *fileName);
+	bool LoadDisplay(const MBCHAR *directory, const MBCHAR *fileName);
 };
 
 struct Scenario {
