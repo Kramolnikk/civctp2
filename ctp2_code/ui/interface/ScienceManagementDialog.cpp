@@ -32,6 +32,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFit.h"
 #include "ScienceManagementDialog.h"
 
 #include "AdvanceRecord.h"
@@ -433,10 +434,7 @@ void ScienceManagementDialog::UpdateScience()
 		return;
 	}
 
-	MBCHAR tempStr[257];
-	strncpy(tempStr, currentAdvanceRecord->GetNameText(), 256);
-	m_scienceLabel->GetTextFont()->TruncateString(tempStr, m_scienceLabel->Width());
-	m_scienceLabel->SetText(tempStr);
+	ui_TruncateString(m_scienceLabel, currentAdvanceRecord->GetNameText());
 
 	const MBCHAR *scienceIconName =
 		currentAdvanceRecord->GetIcon()->GetIcon();
