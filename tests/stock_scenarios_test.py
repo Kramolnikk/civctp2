@@ -35,7 +35,26 @@ def refuses_unknown(name, blob):
     raise AssertionError(f"accepted unrecognized {name} file")
 
 
+def check_portraits():
+    # The stock pictures archive has updp023.rim, etc. A translated
+    # scenario overriding the key with upd023.tga blocks a peace offer.
+    root = TOOLS.parent
+    photos = re.compile(rb'(?m)^[ \t]*(\w+_PHOTO)[ \t]+"([^"]+)"')
+    base = root / "ctp2_data"
+    expected = dict(photos.findall((base / "english/gamedata/civ_str.txt").read_bytes()))
+    assert expected[b"GREEK_DIPLOMAT_PHOTO"] == b"updp023.tga"
+    assert expected[b"AFRICAN_MAN_PHOTO"] == b"updp050.tga"
+    for path in base.glob("*/gamedata/civ_str.txt"):
+        table = dict(photos.findall(path.read_bytes()))
+        for key in expected:
+            assert key in table, (path, key)
+    for path in (root / "Scenarios").glob("*/scen0000/*/gamedata/civ_str.txt"):
+        for key, name in photos.findall(path.read_bytes()):
+            assert not re.fullmatch(rb"upd\d{3}\.tga", name, re.I), (path, key, name)
+
+
 def examples():
+    check_portraits()
     # Keep retired keys even if their text is identical in an older table.
     old = 'UNIT "Gunner"\nCANADIANS_CITY_1 "Ottawa"\nLEADER "Old"\n'
     base = old.replace("CANADIANS_", "CANADIAN_")
