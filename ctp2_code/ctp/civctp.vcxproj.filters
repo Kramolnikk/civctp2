@@ -4561,7 +4561,7 @@
     <ClInclude Include="..\ui\interface\String_Search.h">
       <Filter>ui\interface\Etc</Filter>
     </ClInclude>
-    <ClInclude Include="..\ui\interface\Text_Hasher.h">
+    <ClInclude Include="..\ui\interface\GreatLibraryText.h">
       <Filter>ui\interface\Etc</Filter>
     </ClInclude>
     <ClInclude Include="..\ui\interface\tileimptracker.h">

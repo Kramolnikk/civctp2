@@ -20430,7 +20430,7 @@
     <ClInclude Include="..\ui\interface\statswindow.h" />
     <ClInclude Include="..\ui\interface\StatusBar.h" />
     <ClInclude Include="..\ui\interface\String_Search.h" />
-    <ClInclude Include="..\ui\interface\Text_Hasher.h" />
+    <ClInclude Include="..\ui\interface\GreatLibraryText.h" />
     <ClInclude Include="..\ui\interface\tileimptracker.h" />
     <ClInclude Include="..\ui\interface\TilesControlPanel.h" />
     <ClInclude Include="..\ui\interface\timelinetab.h" />

@@ -115,7 +115,6 @@ class ctp2_ListBox;
 
 class GreatLibraryWindow;
 class ctp2_Window;
-template <class DATA_TYPE> class Text_Hasher;
 class SlicContext;
 
 //----------------------------------------------------------------------------
@@ -164,7 +163,7 @@ public:
 
 	static void Initialize_Great_Library_Data();
 	static void Shutdown_Great_Library_Data();
-	static void Load_Great_Library();
+	static const char *Lookup(const char *key);
 
 	static int Get_Database_From_Name
 	(
@@ -176,8 +175,6 @@ public:
 		int             which_database,
 		char const *    object_name
 	);
-
-	static Text_Hasher<char *> * s_great_library_info;
 
 	void Back();
 	void Forward();
