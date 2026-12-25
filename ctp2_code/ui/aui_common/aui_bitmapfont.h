@@ -76,7 +76,7 @@ class aui_BitmapFont;
 #include "ctp2_inttypes.h"  // uint8, uint16, sint32
 #include "freetype.h"       // TT_...
 #include "tech_wllist.h"
-#include "TextEncoding.h"
+#include <unordered_map>
 // AUI_ERRCODE, COLORREF, MBCHAR, POINT, RECT
 
 //----------------------------------------------------------------------------
@@ -97,15 +97,13 @@ public:
 		const MBCHAR * ttffile,
 		sint32 pointSize,
 		sint32 bold,
-		sint32 italic,
-		uint32 codePage = 0 );
+		sint32 italic );
 	static void DescriptorToAttributes(
 		const MBCHAR * in,
 		MBCHAR ttffile[ MAX_PATH + 1 ],
 		sint32 *pointSize,
 		sint32 *bold,
-		sint32 *italic,
-		uint32 *codePage = NULL );
+		sint32 *italic );
 
 protected:
 	aui_BitmapFont() : aui_Base() {}
@@ -160,10 +158,7 @@ public:
 
 	struct GlyphInfo
 	{
-		MBCHAR		c;
-#if defined(_JAPANESE)
-		uint16		c2;
-#endif
+		uint32		c;
 		aui_Surface	*surface;
 		RECT		bbox;
 		sint16		bearingX;
@@ -172,10 +167,7 @@ public:
 	};
 
 
-	GlyphInfo *GetGlyphInfo( MBCHAR c );
-#if defined(_JAPANESE)
-	GlyphInfo *GetGlyphInfo( const MBCHAR *c );
-#endif
+	GlyphInfo *GetGlyphInfo(uint32 codePoint);
 
 	AUI_ERRCODE RenderLine(
 		aui_Surface *surface,
@@ -239,35 +231,16 @@ public:
 
 protected:
 
-#if !defined(_JAPANESE)
-	bool IsCached( MBCHAR c ) const
-	{ return m_glyphs[ (uint16)uint8(c) ].surface != NULL; }
-#else
-	bool IsCached( MBCHAR c ) const
-	{ return IsCached( (uint16)uint8(c) ); }
-	bool IsCached( uint16 c ) const
-	{ return m_glyphs[ c ].surface != NULL; }
-#endif
-
-
-	// Cache slots belong to input bytes, not to Unicode code points.
-	GlyphInfo *GetGlyphInfo(MBCHAR slot, uint32 codePoint);
-
 	MBCHAR m_descriptor[ k_AUI_BITMAPFONT_MAXDESCLEN + 1 ];
 
 	MBCHAR		m_ttffile[ MAX_PATH + 1 ];
 	sint32		m_pointSize;
 	sint32		m_bold;
 	sint32		m_italic;
-	TextEncoding m_encoding;
 
 	tech_WLList<aui_Surface *> *m_surfaceList;
 
-#if !defined(_JAPANESE)
-	GlyphInfo m_glyphs[ 256 ];
-#else
-	GlyphInfo m_glyphs[ 65536 ];
-#endif
+	std::unordered_map<uint32, GlyphInfo> m_glyphs;
 
 	sint32 m_curOffset;
 	sint32 m_maxHeight;

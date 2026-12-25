@@ -30,7 +30,6 @@ public:
 	void DrawWrapped(HDC dc, RECT *bounds) const;
 
 private:
-	const char *m_bytes;
 	std::wstring m_text;
 };
 #endif

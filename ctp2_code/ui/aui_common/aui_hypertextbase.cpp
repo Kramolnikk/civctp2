@@ -29,6 +29,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "aui_hypertextbase.h"
 
 #include "aui_ui.h"
@@ -84,18 +85,13 @@ AUI_ERRCODE aui_HyperTextBase::InitCommon(
 
 	if ( hyperText )
 	{
-		m_hyperCurLen = static_cast<uint32>(strlen( hyperText ));
-
-		if ( m_hyperCurLen > m_hyperMaxLen )
-			m_hyperCurLen = m_hyperMaxLen;
-
 		m_hyperText = new MBCHAR[ m_hyperMaxLen + 1 ];
 		Assert( m_hyperText != NULL );
 		if ( !m_hyperText ) return AUI_ERRCODE_MEMALLOCFAILED;
 
 		memset( m_hyperText, '\0', m_hyperMaxLen + 1 );
 
-		strncpy( m_hyperText, hyperText, m_hyperMaxLen );
+		m_hyperCurLen = static_cast<uint32>(Utf8::Copy(m_hyperText, m_hyperMaxLen + 1, hyperText));
 	}
 	else
 	{
@@ -125,7 +121,6 @@ AUI_ERRCODE aui_HyperTextBase::InitCommon(
 	m_hyperShadow = FALSE;
 	m_hyperShadowColor = RGB(0,0,0);
 	m_hyperFlags = k_AUI_BITMAPFONT_DRAWFLAG_JUSTLEFT;
-	m_hyperCodePage = TextEncoding::Language().CodePage();
 
 	return AUI_ERRCODE_OK;
 }
@@ -153,7 +148,7 @@ AUI_ERRCODE aui_HyperTextBase::SetHyperText
 
 	if (hyperText)
     {
-        strncpy(m_hyperText, hyperText, std::min(maxlen, m_hyperMaxLen));
+        Utf8::Copy(m_hyperText, std::min(maxlen, m_hyperMaxLen) + 1, hyperText);
         m_hyperCurLen = static_cast<uint32>(std::min<size_t>(m_hyperMaxLen, strlen(m_hyperText)));
     	return AddHyperStatics(NULL);
     }
@@ -171,7 +166,7 @@ AUI_ERRCODE aui_HyperTextBase::AppendHyperText( const MBCHAR *hyperText )
 	if ( !hyperText ) return AUI_ERRCODE_INVALIDPARAM;
 
 
-	strncat( m_hyperText, hyperText, m_hyperMaxLen - m_hyperCurLen );
+	Utf8::Copy(m_hyperText + m_hyperCurLen, m_hyperMaxLen - m_hyperCurLen + 1, hyperText);
 
 	m_hyperCurLen = static_cast<uint32>(strlen( m_hyperText ));
 
@@ -258,7 +253,6 @@ aui_Static *aui_HyperTextBase::CreateHyperStatic(
 	hs->SetTextShadowColor( shadowColor );
 
 	hs->SetTextFont( ttffile );
-	hs->SetTextFontCodePage(m_hyperCodePage);
 	hs->SetTextFontSize( pointSize );
 	hs->SetTextBold( bold );
 	hs->SetTextItalic( italic );

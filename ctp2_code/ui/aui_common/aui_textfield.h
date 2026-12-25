@@ -66,8 +66,7 @@ public:
 		uint32 id,
 		const MBCHAR *ldlBlock,
 		ControlActionCallback *ActionFunc = NULL,
-		Cookie cookie = nullptr,
-		const TextEncoding &encoding = TextEncoding::Language() );
+		Cookie cookie = nullptr );
 	aui_TextField(
 		AUI_ERRCODE *retval,
 		uint32 id,
@@ -131,15 +130,16 @@ public:
 	void SelectAll(void);
 
 protected:
-	TextEncoding m_fieldEncoding = TextEncoding::Language();
 	bool AllowsCharacter(uint32 codePoint) const;
-	bool AllowsInsertion(const wchar_t *text, size_t count);
 #ifdef __AUI_USE_DIRECTX__
+	std::wstring WideText() const;
+	bool AllowsInsertion(const wchar_t *text, size_t count);
+	wchar_t m_highSurrogate = 0;
 	static LRESULT CALLBACK TextFieldWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 	bool AcceptsPaste();
 	WNDPROC m_windowProc = NULL;
 #else
-	bool InsertText(const wchar_t *text, size_t count);
+	bool HandleText(const char *text) override;
 	enum class TextStep { Left, Right, WordLeft, WordRight };
 	size_t FindBoundary(size_t offset, TextStep step) const;
 	bool ReplaceRange(size_t start, size_t end, const std::string &bytes);
@@ -153,14 +153,13 @@ protected:
 
 	BOOL	m_isFileName;
 
-	size_t	m_maxFieldLen;
+	size_t	m_maxFieldLen; // UTF-8 bytes including NUL, on both backends
 	MBCHAR *m_Text;
 	size_t  m_selStart;
 	size_t  m_selEnd;
 	size_t  m_viewStart;
 
 #if defined(__AUI_USE_SDL__)
-	size_t GetInvisibleNumToSelStart();
 	void UpdateView();
 #endif
 

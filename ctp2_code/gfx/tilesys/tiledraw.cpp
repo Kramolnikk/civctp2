@@ -4837,9 +4837,7 @@ sint32 TiledMap::DrawChatLine(aui_Surface *surface, const ChatText &line, sint32
 {
 	if (!m_font) return x;
 
-	// Both runs use the same point size. Measure each with its own glyphs.
-	aui_BitmapFont *messageFont = m_chatFont && !line.IsSystem() ? m_chatFont : m_font;
-	const sint32 height = std::max(m_font->GetMaxHeight(), messageFont->GetMaxHeight());
+	const sint32 height = m_font->GetMaxHeight();
 	auto draw = [&](aui_BitmapFont *font, const std::string &text) {
 		RECT rect = { x, y, x + font->GetStringWidth(text.c_str()), y + height };
 		x = rect.right;
@@ -4848,7 +4846,7 @@ sint32 TiledMap::DrawChatLine(aui_Surface *surface, const ChatText &line, sint32
 		font->DrawString(surface, &rect, &rect, text.c_str(), 0, color, 0);
 	};
 	draw(m_font, line.m_prefix);
-	draw(messageFont, line.m_text);
+	draw(m_font, line.m_text);
 	return x;
 }
 
@@ -4858,8 +4856,7 @@ void TiledMap::DrawChatText()
 	{
 		if(m_font)
 		{
-			aui_BitmapFont *chatFont = m_chatFont ? m_chatFont : m_font;
-			sint32 height = std::max(m_font->GetMaxHeight(), chatFont->GetMaxHeight());
+			sint32 height = m_font->GetMaxHeight();
 			sint32 x = 150;
 			sint32 y = k_NUM_CHAT_LINES * height + 100;
 			RECT rect;

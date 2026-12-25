@@ -123,10 +123,12 @@ extern sint32                       g_isGridOn;
 extern ProgressWindow *             g_theProgressWindow;
 extern PointerList<Player> *        g_deadPlayer;
 
+// Separate the text contract from the binary layout revision. A different
+// layout number would change the starting-position and city deserializers.
 #if USE_FORMAT_67
-#define k_GAME_MAGIC_VALUE		"CTP0067"
+#define k_GAME_MAGIC_VALUE		"CTPU067"
 #else
-#define k_GAME_MAGIC_VALUE		"CTP0066"
+#define k_GAME_MAGIC_VALUE		"CTPU066"
 #endif
 
 struct MagicValue
@@ -135,35 +137,17 @@ struct MagicValue
 	sint32 version;
 };
 
+// Legacy save headers do not record the language or the source code page.
 #if USE_FORMAT_67
-#define k_NUM_MAGIC_VALUES 19
+#define k_NUM_MAGIC_VALUES 2
 #else
-#define k_NUM_MAGIC_VALUES 18
+#define k_NUM_MAGIC_VALUES 1
 #endif
-MagicValue s_magicValue[k_NUM_MAGIC_VALUES] =
+static const MagicValue s_magicValue[k_NUM_MAGIC_VALUES] =
 {
-	{ "CTP0049", 49},
-	{ "CTP0050", 50},
-	{ "CTP0051", 51},
-	{ "CTP0052", 52},
-	{ "CTP0053", 53},
-	{ "CTP0054", 54},
-	{ "CTP0055", 55},
-	{ "CTP0056", 56},
-	{ "CTP0057", 57},
-	{ "CTP0058", 58},
-	{ "CTP0059", 59},
-	{ "CTP0060", 60},
-	{ "CTP0061", 61},
-	{ "CTP0062", 62},
-	{ "CTP0063", 63},   // Activision Alexander the Great scenario
-	{ "CTP0064", 64},
-	{ "CTP0065", 65},   // Activision CTP2 unpatched
+	{ "CTPU066", 66 }
 #if USE_FORMAT_67
-	{ "CTP0066", 66},   // Activision CTP2 patched
-	{ "CTP0067", 67},   // Apolyton
-#else
-	{ "CTP0066", 66}
+	, { "CTPU067", 67 }
 #endif
 };
 

@@ -223,7 +223,6 @@ TiledMap::TiledMap(MapPoint &size)
 	m_nextPlayer            (false),
 	m_oldPlayer             (PLAYER_INDEX_INVALID),
 	m_font                  (NULL),
-	m_chatFont              (NULL),
 	m_gridWidth             (0),
 	m_gridHeight            (0),
 	m_one_over_gridWidth    (1.0f),
@@ -265,22 +264,8 @@ TiledMap::TiledMap(MapPoint &size)
 		const MBCHAR *    fontNameString  = stringTable->GetString(0);
 		const MBCHAR *    fontSizeString  = stringTable->GetString(1);
 
-		// Keep city labels and chat in distinct font cache entries when
-		// the language pack and the player's input use different encodings.
-		const uint32 languagePage = TextEncoding::Language().CodePage();
-		const uint32 chatPage = TextEncoding::Chat().CodePage();
-		const sint32 pointSize = atoi(fontSizeString);
-		m_font = g_c3ui->LoadBitmapFont(fontNameString, pointSize, languagePage);
+		m_font = g_c3ui->LoadBitmapFont(fontNameString, atoi(fontSizeString));
 		Assert(m_font);
-
-		if (chatPage != languagePage)
-		{
-			m_chatFont = g_c3ui->LoadBitmapFont(fontNameString, pointSize, chatPage);
-			Assert(m_chatFont);
-		}
-
-		const MBCHAR *    fString         = stringTable->GetString(2);
-		strncpy(m_fortifyString, fString, 3);
 	}
 
 	delete stringTable;
@@ -329,10 +314,6 @@ TiledMap::~TiledMap()
 {
 	DeleteGrid();
 
-	if (g_c3ui && m_chatFont)
-	{
-		g_c3ui->UnloadBitmapFont(m_chatFont);
-	}
 	if (g_c3ui && m_font)
 	{
 		g_c3ui->UnloadBitmapFont(m_font);

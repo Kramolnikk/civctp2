@@ -30,6 +30,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "aui_textbase.h"
 
 #include "aui_ui.h"
@@ -233,22 +234,17 @@ AUI_ERRCODE aui_TextBase::InitCommon(
 	m_textpointsize = fontsize;
 	m_textbold = bold;
 	m_textitalic = italic;
-	m_textCodePage = TextEncoding::Language().CodePage();
+
 
 	if ( text )
 	{
-		m_curLength = static_cast<uint32>(strlen( text ));
-
-		if ( m_curLength > m_maxLength )
-			m_curLength = m_maxLength;
-
 		m_text = new MBCHAR[ m_maxLength + 1 ];
 		Assert( m_text != NULL );
 		if ( !m_text ) return AUI_ERRCODE_MEMALLOCFAILED;
 
 		memset( m_text, '\0', m_maxLength + 1 );
 
-		strncpy( m_text, text, m_maxLength );
+		m_curLength = static_cast<uint32>(Utf8::Copy(m_text, m_maxLength + 1, text));
 	}
 	else
 	{
@@ -286,7 +282,7 @@ AUI_ERRCODE aui_TextBase::SetText(
 	memset( m_text, '\0', m_maxLength + 1 );
 
 	if ( maxlen > m_maxLength ) maxlen = m_maxLength;
-	strncpy( m_text, text, maxlen );
+	Utf8::Copy(m_text, maxlen + 1, text);
 
 	m_curLength = static_cast<uint32>(strlen( m_text ));
 
@@ -324,7 +320,7 @@ AUI_ERRCODE aui_TextBase::AppendText(MBCHAR const * text)
 	if ( !text ) return AUI_ERRCODE_INVALIDPARAM;
 
 	Assert( m_curLength + strlen( text ) <= m_maxLength );
-	strncat( m_text, text, m_maxLength - m_curLength );
+	Utf8::Copy(m_text + m_curLength, m_maxLength - m_curLength + 1, text);
 
 	m_curLength = static_cast<uint32>(strlen( m_text ));
 
@@ -343,13 +339,6 @@ void aui_TextBase::SetTextFont(MBCHAR const * ttffile)
 void aui_TextBase::SetTextFontSize( sint32 pointSize )
 {
 	m_textpointsize = pointSize;
-	m_textreload = TRUE;
-}
-
-
-void aui_TextBase::SetTextFontCodePage(uint32 codePage)
-{
-	m_textCodePage = codePage;
 	m_textreload = TRUE;
 }
 
@@ -380,8 +369,7 @@ void aui_TextBase::TextReloadFont( void )
 		m_textttffile,
 		m_textpointsize,
 		m_textbold,
-		m_textitalic,
-		m_textCodePage );
+		m_textitalic );
 
 	m_textfont = g_ui->LoadBitmapFont( descriptor );
 	Assert( m_textfont != NULL );

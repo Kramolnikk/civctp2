@@ -150,7 +150,6 @@ public:
 
 	virtual void SetTextFont(const MBCHAR * ttffile);
 	virtual void SetTextFontSize( sint32 pointSize );
-	void SetTextFontCodePage(uint32 codePage);
 	void SetTextBold( sint32 bold );
 	void SetTextItalic( sint32 italic );
 
@@ -187,7 +186,6 @@ protected:
 	sint32		m_textpointsize;
 	sint32		m_textbold;
 	sint32		m_textitalic;
-	uint32		m_textCodePage;
 };
 
 #endif

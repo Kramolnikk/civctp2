@@ -1,7 +1,7 @@
 #include "c3.h"
 #include "SavePath.h"
 
-#include "TextEncoding.h"
+#include "Utf8.h"
 #include "c3files.h"
 
 #ifndef WIN32
@@ -55,11 +55,16 @@ SavePath SavePath::Join(const Native &name) const
 
 SavePath SavePath::Child(const char *gameName) const
 {
-	const TextEncoding &encoding = TextEncoding::Language();
+	if (!gameName || !*gameName || !Utf8::Valid(gameName, strlen(gameName)) ||
+	    strchr(gameName, '/') || strchr(gameName, '\\') ||
+	    !strcmp(gameName, ".") || !strcmp(gameName, ".."))
+		return SavePath();
 #ifdef WIN32
-	return Join(encoding.CodePage() ? encoding.Decode(gameName) : FromSystem(gameName));
+	Native name;
+	if (!Utf8::ToWide(gameName, strlen(gameName), name)) return SavePath();
+	return Join(name);
 #else
-	return Join(encoding.CodePage() ? encoding.ToUtf8(gameName) : gameName);
+	return Join(gameName);
 #endif
 }
 
@@ -79,22 +84,15 @@ SavePath SavePath::ChildWithNameOf(const SavePath &file) const
 
 std::string SavePath::DisplayName() const
 {
-	const TextEncoding &encoding = TextEncoding::Language();
-#ifdef WIN32
+	// Listed files retain their native path even when a label cannot be decoded.
 	const Native name = FileName();
-	if (!encoding.CodePage()) return ToSystem(name);
+#ifdef WIN32
+	std::string label;
+	if (Utf8::FromWide(name.data(), name.size(), label)) return label;
 #else
-	const Native bytes = FileName();
-	std::wstring name;
-	if (!encoding.CodePage() || !TextEncoding::DecodeUtf8(bytes, name)) return bytes;
+	if (Utf8::Valid(name)) return name;
 #endif
-
-	// A save from a different language may contain unrepresentable letters.
-	// Only the label is lossy. Never derive the path of a listed save from it.
-	std::string label(name.size(), '?');
-	for (size_t i = 0; i < name.size(); ++i)
-		encoding.Encode(name[i], label[i]);
-	return label;
+	return "[invalid name]";
 }
 
 std::string SavePath::SystemPath() const

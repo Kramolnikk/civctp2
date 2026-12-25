@@ -162,7 +162,8 @@
 #include "World.h"                      // g_theWorld
 
 #if defined(__AUI_USE_SDL__)
-#include "TextEncoding.h"
+#include "Utf8.h"
+#include "aui_control.h"
 #endif
 
 #if !defined(__GNUC__) // TODO: replacement needed (wine doesnt have these headers...)
@@ -2440,18 +2441,21 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 		}
 		pendingKpDigit = '\0';
 
-		std::wstring wide_str;
-		if (!TextEncoding::DecodeUtf8(event->text.text, wide_str) || wide_str.empty())
+		const char *text = event->text.text;
+		const size_t length = strlen(text);
+		if (!length || !Utf8::Valid(text, length)) break;
+
+		// Send the entire commit (including IME input) to the active editor.
+		// A covered field must not receive text intended for another dialog.
+		aui_Control *focus = aui_Control::GetKeyboardFocus();
+		if (focus && g_c3ui && focus->GetParentWindow() == g_c3ui->TopWindow()
+		    && focus->HandleText(text))
 			break;
 
-		// Unmodified digits 0-9 are already dispatched on SDL_KEYDOWN above,
-		// unless text input is active, in which case SDL_KEYDOWN deferred to
-		// this event instead; discarding here too would drop the digit entirely.
-		if (!SDL_IsTextInputActive() && wide_str[0] >= L'0' && wide_str[0] <= L'9') {
-			break;
-		}
-		ui_HandleKeypress(wide_str[0], 0);
-
+		// Outside an editor only single ASCII keys have shortcut meanings.
+		if (length != 1) break;
+		if (!SDL_IsTextInputActive() && *text >= '0' && *text <= '9') break;
+		ui_HandleKeypress(*text, 0);
 		break;
 	}
 	case SDL_MOUSEWHEEL:

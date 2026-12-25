@@ -168,21 +168,8 @@ void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text, const MBCHAR *prefix
 		return value;
 	};
 
-	c3_HyperTextBox *box = m_chatWindow->GetTextBox();
-	const uint32 language = TextEncoding::Language().CodePage();
-	const uint32 chat = TextEncoding::Chat().CodePage();
 	std::string line = tag;
-	if (prefix)
-	{
-		line += plainText(prefix);
-		if (playerNum != 0 && language != chat)
-		{
-			box->SetHyperTextCodePage(language);
-			box->AppendHyperText(line.c_str());
-			line.clear();
-		}
-	}
-	box->SetHyperTextCodePage(playerNum == 0 ? language : chat);
+	if (prefix) line += plainText(prefix);
 	line += prefix ? plainText(text) : text;
 	line += "<e>\n";
 	AddText(line.c_str());
@@ -232,11 +219,11 @@ AUI_ERRCODE ChatWindow::InitCommonLdl(const MBCHAR *ldlBlock)
 	Assert( AUI_NEWOK(m_textBox, errcode) );
 	if ( !AUI_NEWOK(m_textBox, errcode) ) return AUI_ERRCODE_MEMALLOCFAILED;
 	AddControl(m_textBox);
-	m_textBox->SetHyperTextCodePage(TextEncoding::Chat().CodePage());
+
 
 	sprintf(controlBlock, "%s.%s", ldlBlock, "ChatTextField");
 	m_textField = new C3TextField(&errcode, aui_UniqueId(), controlBlock,
-									ChatWindow::ChatCallback, (void *)this, TextEncoding::Chat());
+									ChatWindow::ChatCallback, (void *)this);
 	Assert( AUI_NEWOK(m_textField, errcode) );
 	if ( !AUI_NEWOK(m_textField, errcode) ) return AUI_ERRCODE_MEMALLOCFAILED;
 
