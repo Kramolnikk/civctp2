@@ -291,19 +291,11 @@ Network::Network() :
 	m_enactedDiplomaticRequests = new DynamicArray<DiplomaticRequest>;
 
 #ifdef WIN32
-	char exepath[_MAX_PATH];
-	if(GetModuleFileName(NULL, exepath, _MAX_PATH) != 0) {
-		char *lastbackslash = strrchr(exepath, FILE_SEPC);
-		if(lastbackslash) {
-			*lastbackslash = 0;
-			SetCurrentDirectory(exepath);
-		}
-	}
-
-	FILE *guidFile = fopen("nguid.ctp", "rb");
+	const bool haveGameDirectory = main_SetGameDirectory();
+	FILE *guidFile = haveGameDirectory ? fopen("nguid.ctp", "rb") : NULL;
 	if(!guidFile) {
 		CoCreateGuid(&m_guid);
-		guidFile = fopen("nguid.ctp", "wb");
+		if (haveGameDirectory) guidFile = fopen("nguid.ctp", "wb");
 		Assert(guidFile);
 		if(guidFile) {
 			fwrite(&m_guid, sizeof(m_guid), 1, guidFile);

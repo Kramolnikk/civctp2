@@ -308,15 +308,40 @@ bool g_autoAltTab = false;
 
 namespace Os
 {
+#if defined(WIN32)
+	std::wstring ExecutablePath()
+	{
+		std::wstring path(MAX_PATH, L'\0');
+		for (;;)
+		{
+			const DWORD size = static_cast<DWORD>(path.size());
+			const DWORD length = GetModuleFileNameW(NULL, &path[0], size);
+			if (!length) return std::wstring();
+			if (length < size)
+			{
+				path.resize(length);
+				return path;
+			}
+			path.resize(path.size() * 2);
+		}
+	}
+
+	HANDLE OpenExecutable()
+	{
+		return CreateFileW(ExecutablePath().c_str(), GENERIC_READ, FILE_SHARE_READ,
+		                   NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	}
+#endif
+
 	/// Get the name of the executable
 	/// \remarks Including the full path
 	std::basic_string<TCHAR> GetExeName(void)
 	{
 #if defined(WIN32)
-		TCHAR   filepath[MAX_PATH];
-		DWORD   filepathLength      = GetModuleFileName(NULL, filepath, MAX_PATH);
-
-		return std::basic_string<TCHAR>(filepath, filepathLength);
+		const std::wstring path = ExecutablePath();
+		std::string name;
+		Utf8::FromWide(path.data(), path.size(), name);
+		return name;
 #elif defined(HAVE_UNISTD_H) && defined(LINUX)
 		char szLink[MAX_PATH] = { 0 };
 		char szTemp[MAX_PATH] = { 0 };
@@ -358,14 +383,7 @@ namespace Os
 		std::basic_stringstream<TCHAR>  exeVersion;
 
 #if defined(WIN32)
-		HANDLE		fileHandle	= CreateFile(Os::GetExeName().c_str(),
-											 GENERIC_READ,
-			                                 FILE_SHARE_READ,
-											 NULL,
-											 OPEN_ALWAYS,
-											 FILE_ATTRIBUTE_NORMAL,
-											 NULL
-											);
+		HANDLE fileHandle = Os::OpenExecutable();
 
 		if (fileHandle != INVALID_HANDLE_VALUE)
 		{
@@ -400,6 +418,19 @@ namespace Os
 		return exeVersion.str();
 	}
 }
+
+#ifdef WIN32
+// Also called during static initialization, before the network identity
+// file is opened. Do not rely on the caller's working directory.
+bool main_SetGameDirectory()
+{
+	std::wstring path = Os::ExecutablePath();
+	const size_t separator = path.rfind(L'\\');
+	if (separator == std::wstring::npos) return false;
+	path.resize(separator + 1);
+	return SetCurrentDirectoryW(path.c_str()) != FALSE;
+}
+#endif
 
 std::basic_string<TCHAR> main_GetExeName()
 {
@@ -1612,14 +1643,7 @@ void main_InitializeLogs(void)
 
 // Nice to have, but not necessary
 #ifdef WIN32
-	HANDLE fileHandle = CreateFile(Os::GetExeName().c_str(),
-	                               GENERIC_READ,
-	                               FILE_SHARE_READ,
-	                               NULL,
-	                               OPEN_ALWAYS,
-	                               FILE_ATTRIBUTE_NORMAL,
-	                               NULL
-	                              );
+	HANDLE fileHandle = Os::OpenExecutable();
 	if(fileHandle != INVALID_HANDLE_VALUE)
 	{
 		FILETIME	crTime, laTime, lwTime;
@@ -1849,16 +1873,7 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 #if defined(WIN32)
 	// This edition has a separate save format. Starting a test build
 	// must leave the installation that handles legacy .c2g files alone.
-	wchar_t exePath[MAX_PATH];
-	const DWORD length = GetModuleFileNameW(NULL, exePath, MAX_PATH);
-	if (!length || length >= MAX_PATH)
-	{
-		c3errors_FatalDialog("Startup", "Cannot determine the game directory.");
-		return FALSE;
-	}
-	wchar_t *separator = wcsrchr(exePath, L'\\');
-	if (separator) *separator = 0;
-	if (!separator || !SetCurrentDirectoryW(exePath))
+	if (!main_SetGameDirectory())
 	{
 		c3errors_FatalDialog("Startup", "Cannot open the game directory.");
 		return FALSE;
