@@ -38,7 +38,7 @@
 #include "profileDB.h"        // g_theProfileDB
 #include "LanguageRecord.h"
 #include <clocale>
-#include <initializer_list>
+#include "AssetPath.h"
 #include <algorithm>
 #if defined(__AUI_USE_SDL__)
 #include "SDL_locale.h"
@@ -73,35 +73,25 @@ namespace
 	bool BuildPath(MBCHAR *out, std::initializer_list<const char *> parts)
 	{
 		MBCHAR result[_MAX_PATH];
-		size_t used = 0;
-		for (const char *part : parts)
+		if (!AssetPath::Join(result, FILE_SEPC, parts))
 		{
-			if (!part) continue;  // Optional file name in a directory lookup.
-			const size_t length = strlen(part);
-			if (used + (used ? 1 : 0) + length >= sizeof(result))
-			{
-				out[0] = 0;
-				return false;
-			}
-			if (used) result[used++] = FILE_SEPC;
-			memcpy(result + used, part, length);
-			used += length;
+			out[0] = 0;
+			return false;
 		}
-		result[used] = 0;
 		const MBCHAR *path = result;
 #if defined(LINUX)
 		// The original assets mix upper and lower case. Retain the old
 		// lookup for those assets, without canonicalizing the whole path.
 		path = CI_FixName(result);
-		used = strlen(path);
+		const size_t used = strlen(path);
 		if (used >= sizeof(result))
 		{
 			out[0] = 0;
 			return false;
 		}
 #endif
-		memcpy(out, path, used + 1);
-		return used != 0;
+		strcpy(out, path);
+		return true;
 	}
 }
 
@@ -124,7 +114,7 @@ void CivPaths_InitCivPaths()
 		}
 		else
 		{
-			c3errors_FatalDialog("CivPaths", "Unable to setup CTP2 paths.");
+			c3errors_FatalDialog("CivPaths", "Missing or too long directory name in %s.", FILE_CIVPATHS_TXT);
 		}
 	}
 
@@ -159,25 +149,6 @@ void CivPaths_CleanupCivPaths()
 }
 
 CivPaths::CivPaths(AUI_ERRCODE &errcode)
-	:
-	m_hdPath(new MBCHAR[_MAX_PATH]),
-#if !defined(USE_SDL)
-	m_cdPath(new MBCHAR[_MAX_PATH]),
-#endif
-	m_defaultPath(new MBCHAR[_MAX_PATH]),
-	m_localizedPath(new MBCHAR[_MAX_PATH]),
-	m_dataPath(new MBCHAR[_MAX_PATH]),
-	m_extraDataPaths(),
-	m_scenariosPath(new MBCHAR[_MAX_PATH]),
-	m_savePath(new MBCHAR[_MAX_PATH]),
-	m_saveGamePath(new MBCHAR[_MAX_PATH]),
-	m_saveQueuePath(new MBCHAR[_MAX_PATH]),
-	m_saveMPPath(new MBCHAR[_MAX_PATH]),
-	m_saveSCENPath(new MBCHAR[_MAX_PATH]),
-	m_saveMapPath(new MBCHAR[_MAX_PATH]),
-	m_saveClipsPath(new MBCHAR[_MAX_PATH]),
-	m_curScenarioPath(NULL),
-	m_curScenarioPackPath(NULL)
 {
 	std::fill(m_desktopPath, m_desktopPath + _MAX_PATH, 0);
 
@@ -210,59 +181,13 @@ CivPaths::CivPaths(AUI_ERRCODE &errcode)
 		return;
 	}
 
-	fscanf(fin, "%s", m_hdPath);
-#if defined(USE_SDL)
-	MBCHAR dummy[_MAX_PATH];
-	fscanf(fin, "%s", dummy);
-#else // USE_SDL
-	fscanf(fin, "%s", m_cdPath);
-#endif // USE_SDL
-	fscanf(fin, "%s", m_defaultPath);
-	fscanf(fin, "%s", m_localizedPath);
-	fscanf(fin, "%s", m_dataPath);
-	fscanf(fin, "%s", m_scenariosPath);
-	fscanf(fin, "%s", m_savePath);
-	fscanf(fin, "%s", m_saveGamePath);
-	fscanf(fin, "%s", m_saveQueuePath);
-	fscanf(fin, "%s", m_saveMPPath);
-	fscanf(fin, "%s", m_saveSCENPath);
-	fscanf(fin, "%s", m_saveMapPath);
-	fscanf(fin, "%s", m_saveClipsPath);
-
-	ReplaceFileSeperator(m_hdPath);
-#if !defined(USE_SDL)
-	ReplaceFileSeperator(m_cdPath);
-#endif // USE_SDL
-	ReplaceFileSeperator(m_defaultPath);
-	ReplaceFileSeperator(m_localizedPath);
-	ReplaceFileSeperator(m_dataPath);
-	ReplaceFileSeperator(m_scenariosPath);
-	ReplaceFileSeperator(m_savePath);
-	ReplaceFileSeperator(m_saveGamePath);
-	ReplaceFileSeperator(m_saveQueuePath);
-	ReplaceFileSeperator(m_saveMPPath);
-	ReplaceFileSeperator(m_saveSCENPath);
-	ReplaceFileSeperator(m_saveMapPath);
-	ReplaceFileSeperator(m_saveClipsPath);
-
-	m_assetPaths[C3DIR_BASE] = new MBCHAR[2];
-	m_assetPaths[C3DIR_BASE][0] = '.';
-	m_assetPaths[C3DIR_BASE][1] = '\0';
-
-	for (size_t dir = 1; dir < C3DIR_MAX; ++dir)
-	{
-		m_assetPaths[dir] = new MBCHAR[_MAX_PATH];
-		if(fscanf(fin, "%s", m_assetPaths[dir]) > 0)
-		{
-			ReplaceFileSeperator(m_assetPaths[dir]);
-		}
-		else
-		{
-			strcpy(m_assetPaths[dir], "music");
-		}
-	}
-
+	const bool valid = ReadPaths(fin);
 	fclose(fin);
+	if (!valid)
+	{
+		errcode = AUI_ERRCODE_INVALIDPARAM;
+		return;
+	}
 
 	MBCHAR saveRoot[_MAX_PATH];
 	if (BuildPath(saveRoot, {m_hdPath, m_savePath}))
@@ -271,40 +196,46 @@ CivPaths::CivPaths(AUI_ERRCODE &errcode)
 	errcode = AUI_ERRCODE_OK;
 }
 
-CivPaths::~CivPaths()
+bool CivPaths::ReadPaths(FILE *input)
 {
-	ResetExtraDataPaths();
-	std::vector<MBCHAR const *>().swap(m_extraDataPaths);
+	using AssetPath::Field;
+	auto required = [input](MBCHAR (&path)[_MAX_PATH]) {
+		return AssetPath::Read(input, path, FILE_SEPC) == Field::Value;
+	};
 
-	delete [] m_curScenarioPath;
-	delete [] m_curScenarioPackPath;
-	delete [] m_hdPath;
-#if !defined(USE_SDL)
-	delete [] m_cdPath;
-#endif // USE_SDL
-	delete [] m_defaultPath;
-	delete [] m_localizedPath;
-	delete [] m_dataPath;
-	delete [] m_scenariosPath;
-	delete [] m_savePath;
-	delete [] m_saveGamePath;
-	delete [] m_saveQueuePath;
-	delete [] m_saveMPPath;
-	delete [] m_saveSCENPath;
-	delete [] m_saveMapPath;
-	delete [] m_saveClipsPath;
+#if defined(USE_SDL)
+	MBCHAR cdPath[_MAX_PATH];
+#else
+	auto &cdPath = m_cdPath;
+#endif
+	if (!required(m_hdPath) || !required(cdPath) ||
+	    !required(m_defaultPath) || !required(m_localizedPath) ||
+	    !required(m_dataPath) || !required(m_scenariosPath) || !required(m_savePath))
+		return false;
 
-	for (size_t dir = 0; dir < C3DIR_MAX; ++dir)
+	// The folder entries follow C3SAVEDIR order in the file.
+	for (auto &path : m_saveFolders)
+		if (!required(path)) return false;
+
+	strcpy(m_assetPaths[C3DIR_BASE], ".");
+	for (size_t dir = 1; dir < C3DIR_MAX; ++dir)
 	{
-		delete [] m_assetPaths[dir];
+		const auto field = AssetPath::Read(input, m_assetPaths[dir], FILE_SEPC);
+		if (field == Field::Invalid) return false;
+		// Older configurations omit the final music directory.
+		if (field == Field::End)
+		{
+			if (dir != C3DIR_MUSIC) return false;
+			strcpy(m_assetPaths[dir], "music");
+		}
 	}
+	return true;
 }
 
 void CivPaths::CreateSaveFolders(const MBCHAR *path)
 {
 	c3files_CreateDirectory(path);
-	for (const char *subdirectory : {m_saveGamePath, m_saveQueuePath, m_saveMPPath,
-	                                m_saveSCENPath, m_saveMapPath, m_saveClipsPath})
+	for (const auto &subdirectory : m_saveFolders)
 	{
 		MBCHAR subfolder[_MAX_PATH];
 		if (BuildPath(subfolder, {path, subdirectory}))
@@ -321,34 +252,17 @@ void CivPaths::InitCDPath(void)
 	if(ctpcd < 0)
 		return;
 
-	sprintf(tempPath, "%c:%s%s", ctpcd, FILE_SEP, m_cdPath);
-	strcpy(m_cdPath, tempPath);
+	const int length = snprintf(tempPath, sizeof(tempPath), "%c:%s%s", ctpcd, FILE_SEP, m_cdPath);
+	if (length < 0 || size_t(length) >= sizeof(tempPath)) m_cdPath[0] = 0;
+	else strcpy(m_cdPath, tempPath);
 }
 #endif // USE_SDL
 
-void CivPaths::ReplaceFileSeperator(MBCHAR* path)
-{
-#ifdef LINUX
-	std::replace(path, path + strlen(path), '\\', FILE_SEPC);
-#endif
-}
-
 MBCHAR *CivPaths::GetSavePath(C3SAVEDIR dir, MBCHAR *path)
 {
-	const MBCHAR *subdirectory;
-	switch (dir)
-	{
-	case C3SAVEDIR_GAME:   subdirectory = m_saveGamePath; break;
-	case C3SAVEDIR_QUEUES: subdirectory = m_saveQueuePath; break;
-	case C3SAVEDIR_MP:     subdirectory = m_saveMPPath; break;
-	case C3SAVEDIR_SCEN:   subdirectory = m_saveSCENPath; break;
-	case C3SAVEDIR_MAP:    subdirectory = m_saveMapPath; break;
-	case C3SAVEDIR_CLIPS:  subdirectory = m_saveClipsPath; break;
-	default:               return NULL;
-	}
-
+	if (dir < 0 || dir >= C3SAVEDIR_MAX) return NULL;
 	MBCHAR root[_MAX_PATH];
-	if (!BuildPath(root, {m_hdPath, m_savePath, subdirectory}) || !c3files_PathIsValid(root))
+	if (!BuildPath(root, {m_hdPath, m_savePath, m_saveFolders[dir]}) || !c3files_PathIsValid(root))
 		return NULL;
 
 	const size_t length = strlen(root);
@@ -370,7 +284,7 @@ bool CivPaths::AssetLocation(C3DIR dir, size_t slot, const MBCHAR *file, MBCHAR 
 	const MBCHAR *assets = m_assetPaths[dir];
 	if (slot < 4)
 	{
-		const MBCHAR *scenario = slot < 2 ? m_curScenarioPath : m_curScenarioPackPath;
+		const MBCHAR *scenario = slot < 2 ? GetCurScenarioPath() : GetCurScenarioPackPath();
 		if (scenario) BuildPath(path, {scenario, language, assets, file});
 		return true;
 	}
@@ -378,11 +292,11 @@ bool CivPaths::AssetLocation(C3DIR dir, size_t slot, const MBCHAR *file, MBCHAR 
 	const size_t index = (slot - 4) / 2;
 	const size_t count = m_extraDataPaths.size();
 	if (index < count)
-		BuildPath(path, {m_hdPath, m_extraDataPaths[index], language, assets, file});
+		BuildPath(path, {m_hdPath, m_extraDataPaths[index].c_str(), language, assets, file});
 	else if (index == count)
 		BuildPath(path, {m_hdPath, m_dataPath, language, assets, file});
 #if !defined(USE_SDL)
-	else if (index == count + 1 && m_cdPath && m_cdPath[0])
+	else if (index == count + 1 && m_cdPath[0])
 		BuildPath(path, {m_cdPath, m_dataPath, language, assets, file});
 #endif
 	else
@@ -496,40 +410,32 @@ MBCHAR *CivPaths::GetScenarioRootPath(MBCHAR *path)
 
 void CivPaths::SetCurScenarioPath(const MBCHAR *path)
 {
-	delete [] m_curScenarioPath;
-	m_curScenarioPath = new MBCHAR[_MAX_PATH];
-	memset(m_curScenarioPath, 0, _MAX_PATH);
-	strcpy(m_curScenarioPath, path);
+	m_curScenarioPath = path;
 }
 
-MBCHAR *CivPaths::GetCurScenarioPath(void)
+const MBCHAR *CivPaths::GetCurScenarioPath() const
 {
-	return m_curScenarioPath;
+	return m_curScenarioPath.empty() ? NULL : m_curScenarioPath.c_str();
 }
 
-void CivPaths::ClearCurScenarioPath(void)
+void CivPaths::ClearCurScenarioPath()
 {
-	delete[] m_curScenarioPath;
-	m_curScenarioPath = NULL;
+	m_curScenarioPath.clear();
 }
 
 void CivPaths::SetCurScenarioPackPath(const MBCHAR *path)
 {
-	delete[] m_curScenarioPackPath;
-	m_curScenarioPackPath = new MBCHAR[_MAX_PATH];
-	memset(m_curScenarioPackPath, 0, _MAX_PATH);
-	strcpy(m_curScenarioPackPath, path);
+	m_curScenarioPackPath = path;
 }
 
-MBCHAR *CivPaths::GetCurScenarioPackPath(void)
+const MBCHAR *CivPaths::GetCurScenarioPackPath() const
 {
-	return m_curScenarioPackPath;
+	return m_curScenarioPackPath.empty() ? NULL : m_curScenarioPackPath.c_str();
 }
 
-void CivPaths::ClearCurScenarioPackPath(void)
+void CivPaths::ClearCurScenarioPackPath()
 {
-	delete[] m_curScenarioPackPath;
-	m_curScenarioPackPath = NULL;
+	m_curScenarioPackPath.clear();
 }
 
 MBCHAR *CivPaths::GetDesktopPath(void)
@@ -556,79 +462,15 @@ MBCHAR *CivPaths::GetDesktopPath(void)
 #endif
 }
 
-//----------------------------------------------------------------------------
-//
-// Name       : CivPaths::GetExtraDataPaths
-//
-// Description: Inspect the data include directory lookup paths
-//
-// Parameters : -
-//
-// Globals    : -
-//
-// Returns    : std::vector<MBCHAR const *> const & : the extra lookup paths
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-std::vector<MBCHAR const *> const & CivPaths::GetExtraDataPaths(void) const
+// Recently inserted paths take precedence over earlier ones and the base game.
+void CivPaths::InsertExtraDataPath(MBCHAR const *path)
 {
-	return m_extraDataPaths;
+	m_extraDataPaths.insert(m_extraDataPaths.begin(), path);
 }
 
-//----------------------------------------------------------------------------
-//
-// Name       : CivPaths::InsertExtraDataPath
-//
-// Description: Insert a data include directory to the lookup path
-//
-// Parameters : path	: ctp2_data-style directory tree
-//
-// Globals    : -
-//
-// Returns    : -
-//
-// Remark(s)  : For lookup, the most recent path has the highest priority,
-//              and any inserted paths have priority above the original
-//              "..\..\ctp2_data" path.
-//
-//----------------------------------------------------------------------------
-void CivPaths::InsertExtraDataPath(MBCHAR const * path)
+void CivPaths::ResetExtraDataPaths()
 {
-	MBCHAR *	newPath	= new MBCHAR[1 + strlen(path)];
-	strcpy(newPath, path);
-	m_extraDataPaths.insert(m_extraDataPaths.begin(), newPath);
-}
-
-//----------------------------------------------------------------------------
-//
-// Name       : CivPaths::ResetExtraDataPaths
-//
-// Description: Clear the entire lookup path
-//
-// Parameters : -
-//
-// Globals    : -
-//
-// Returns    : -
-//
-// Remark(s)  : The original "..\..\ctp2_data" path will remain - it is not
-//              stored in m_extraDataPaths, but in m_dataPath.
-//
-//----------------------------------------------------------------------------
-void CivPaths::ResetExtraDataPaths(void)
-{
-	for
-	(
-		std::vector<MBCHAR const *>::iterator	p = m_extraDataPaths.begin();
-		p != m_extraDataPaths.end();
-		++p
-	)
-	{
-		delete [] const_cast<MBCHAR *>(*p);
-	}
 	m_extraDataPaths.clear();
-
 }
 
 void CivPaths::FindAndSetLocalizedPath()
@@ -756,12 +598,13 @@ const LanguageRecord* CivPaths::FindLanguage()
 
 void CivPaths::SetLocalizedPath(const MBCHAR *path)
 {
-	sprintf(m_localizedPath, "%s", path);
-	ReplaceFileSeperator(m_localizedPath);
-	// path is often the profile's own language directory (FindAndSetLocalizedPath),
-	// and strcpy onto itself is undefined
-	if(g_theProfileDB && path != g_theProfileDB->GetLanguageDirectory())
-		g_theProfileDB->SetLanguageDirectory(path);
+	if (!path || strlen(path) >= sizeof(m_localizedPath)) return;
+	memmove(m_localizedPath, path, strlen(path) + 1);
+#ifdef LINUX
+	std::replace(m_localizedPath, m_localizedPath + strlen(m_localizedPath), '\\', FILE_SEPC);
+#endif
+	if (g_theProfileDB && path != g_theProfileDB->GetLanguageDirectory())
+		g_theProfileDB->SetLanguageDirectory(m_localizedPath);
 }
 
 bool CivPaths::CompareLocals(const MBCHAR *locale1, const wchar_t* locale2) const

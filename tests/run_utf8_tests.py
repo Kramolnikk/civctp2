@@ -28,6 +28,7 @@ def main():
         "net_text": [],
         "map_text": [],
         "map_archive": [],
+        "asset_path": [],
         "scenario_calendar": [],
         "scenario_display": [FILEIO / "SavePath.cpp", FILEIO / "Utf8.cpp"],
         "message_preview": [],
