@@ -468,18 +468,10 @@ AUI_ERRCODE ctp2_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 				{
 					// <L> or <l> directly followed by <e>.
 					// Perform database text lookup.
-					if (hyperLinkDB)
+					const MBCHAR *name = GreatLibrary::GetObjectName(hyperLinkDB, hyperLinkIndex);
+					if (name)
 					{
-						MBCHAR const *	ptr	= g_greatLibrary->GetObjectName
-												(hyperLinkDB, hyperLinkIndex);
-
-						FormatText(ptr,
-							       ptr + strlen(ptr),
-								   hyperLinkDB,
-								   hyperLinkIndex,
-								   true
-								  );
-
+						FormatText(name, name + strlen(name), hyperLinkDB, hyperLinkIndex, true);
 					}
 
 					m_hyperUnderline	= oldUnderline;

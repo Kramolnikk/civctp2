@@ -191,7 +191,7 @@ public:
 	void    HandleSetGoal(void);
 
 	MBCHAR const *  GetItemName(int database, int item) const;      // lexicographic index
-    MBCHAR const *  GetObjectName(int database, int index) const;   // database index
+	static MBCHAR const *GetObjectName(int database, int index);   // database index
 	MBCHAR const *  GetSelectionName() const;
 
 	void SetCategoryName

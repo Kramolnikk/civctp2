@@ -1189,7 +1189,7 @@ MBCHAR const * GreatLibrary::GetItemName(int database, int item) const
 // Remark(s)  : See also GetItemName
 //
 //----------------------------------------------------------------------------
-MBCHAR const * GreatLibrary::GetObjectName(int database, int index) const
+MBCHAR const * GreatLibrary::GetObjectName(int database, int index)
 {
 	if (index < 0)
 		return NULL;
