@@ -275,7 +275,14 @@ void SPNewGameWindow::Update( void )
 			ScenarioText text;
 			const bool localized = text.LoadLocalized(g_civPaths->GetCurScenarioPath(),
 			                                          k_SCENARIO_INFO_FILENAME);
-			m_scenarioName->SetText(localized ? text.name : g_scenarioName);
+			ScenarioPack *pack;
+			Scenario *entry;
+			if (localized)
+				m_scenarioName->SetText(text.name);
+			else if (g_civScenarios->FindScenario(g_scenarioName, &pack, &entry))
+				m_scenarioName->SetText(entry->m_name);
+			else
+				m_scenarioName->SetText("");
 			m_scenarioName->ShouldDraw(TRUE);
 		}
 		m_spScenario->SetText(g_theStringDB->GetNameStr("str_ldl_SP_STANDARD_GAME"));

@@ -32,12 +32,19 @@
 #include "CivPaths.h"
 #include "civscenarios.h"
 #include "gamefile.h"
+#include "civapp.h"
+#include "profileDB.h"
+#include "c3errors.h"
+#include "Utf8.h"
+#include "SavePath.h"
+#include <algorithm>
 
 #ifndef WIN32
 #include <sys/types.h>
 #include <dirent.h>
 #endif
 
+extern CivApp *g_civApp;
 extern CivPaths		*g_civPaths;
 
 CivScenarios		*g_civScenarios = NULL;
@@ -86,7 +93,8 @@ static bool ReadScenarioLine(FILE *file, MBCHAR *line, size_t capacity)
 		line[length++] = static_cast<MBCHAR>(ch);
 	}
 	line[length] = '\0';
-	return length != 0 && !ferror(file);
+	return length != 0 && !ferror(file) && Utf8::Valid(line, length)
+	    && (length < 3 || memcmp(line, "\xef\xbb\xbf", 3) != 0);
 }
 
 bool ScenarioText::LoadLocalized(const MBCHAR *directory, const MBCHAR *fileName)
@@ -113,38 +121,14 @@ bool ScenarioText::LoadLocalized(const MBCHAR *directory, const MBCHAR *fileName
 
 void CivScenarios::LoadScenarioData(Scenario *scenario, MBCHAR *scenPath)
 {
-	FILE				*scenFile;
-	MBCHAR				scenFileName[_MAX_PATH];
-
-	scenario->m_name[0] = '\0';
-	scenario->m_description[0] = '\0';
-
-	sprintf(scenFileName, "%s%s%s", scenPath, FILE_SEP, k_SCENARIO_INFO_FILENAME);
-
-	scenFile = fopen(scenFileName, "r");
-
-	if (scenFile) {
-		if (!fgets(scenario->m_name, k_SCENARIO_NAME_MAX-1, scenFile)) return;
-		scenario->m_name[k_SCENARIO_NAME_MAX-1]='\0';
-		scenario->m_name[strlen(scenario->m_name)-1] = '\0';
-		if (!fgets(scenario->m_description, k_SCENARIO_DESC_MAX-1, scenFile)) return;
-		scenario->m_description[k_SCENARIO_DESC_MAX-1] = '\0';
-		if(scenario->m_description[strlen(scenario->m_description)-1]!=0x0A)
-		{
-			MBCHAR tempbuf[_MAX_PATH];
-			do
-			{
-				memset(tempbuf,0,sizeof(tempbuf));
-				if(!fgets(tempbuf, _MAX_PATH, scenFile))
-					break;
-			} while(tempbuf[strlen(tempbuf)-1]!=0x0A);
-		}
-		else
-		{
-			scenario->m_description[strlen(scenario->m_description)-1] = '\0';
-		}
-		fclose(scenFile);
-	}
+	scenario->m_name[0] = scenario->m_description[0] = 0;
+	const SavePath path = SavePath(scenPath).Child(k_SCENARIO_INFO_FILENAME);
+	FILE *file = path.Open();
+	if (!file) return;
+	const bool ok = ReadScenarioLine(file, scenario->m_name, sizeof(scenario->m_name))
+	             && ReadScenarioLine(file, scenario->m_description, sizeof(scenario->m_description));
+	fclose(file);
+	if (!ok) scenario->m_name[0] = scenario->m_description[0] = 0;
 
 }
 
@@ -170,33 +154,17 @@ void CivScenarios::LoadScenarioPackData(ScenarioPack *pack, MBCHAR *packPath)
 	listFile = fopen(listFileName, "r");
 	if (!listFile) return;
 
-	if (!fgets(pack->m_name, k_SCENARIO_PACK_NAME_MAX-1, listFile)) return;
-	pack->m_name[k_SCENARIO_PACK_NAME_MAX-1] = '\0';
-	pack->m_name[strlen(pack->m_name)-1] = '\0';
-
-	if (!fgets(pack->m_description, k_SCENARIO_PACK_DESC_MAX-1, listFile)) return;
-	pack->m_description[k_SCENARIO_PACK_DESC_MAX-1] = '\0';
-	if(pack->m_description[strlen(pack->m_description)-1]!=0x0A)
+	const bool valid = ReadScenarioLine(listFile, pack->m_name, sizeof(pack->m_name))
+	                && ReadScenarioLine(listFile, pack->m_description, sizeof(pack->m_description));
+	sint32 numScenarios = 0;
+	if (!valid || fscanf(listFile, "%d", &numScenarios) != 1)
 	{
-		MBCHAR tempbuf[_MAX_PATH];
-		do
-		{
-			memset(tempbuf,0,sizeof(tempbuf));
-			if(!fgets(tempbuf, _MAX_PATH, listFile))
-				break;
-		} while(tempbuf[strlen(tempbuf)-1]!=0x0A);
+		pack->m_name[0] = pack->m_description[0] = 0;
+		numScenarios = 0;
 	}
-	else
-	{
-		pack->m_description[strlen(pack->m_description)-1] = '\0';
-	}
-
-	sint32		numScenarios;
-	fscanf(listFile, "%d", &numScenarios);
-
 	fclose(listFile);
 
-	if (numScenarios <= 0) return;
+	if (numScenarios <= 0 || numScenarios > 10000) return;
 
 	PointerList<MBCHAR>	*scenList = new PointerList<MBCHAR>;
 	for (i=0; i<numScenarios; i++) {
@@ -293,6 +261,9 @@ void CivScenarios::LoadData(void)
 			MBCHAR		packListName[_MAX_PATH];
 			int		r;
 
+			// Leave room for both the catalog and its longest fixed child path.
+			if (strlen(rootPath) + strlen(name) + 3 + strlen("scen0000") +
+			    strlen(k_SCENARIO_DEFAULT_SAVED_GAME_NAME) >= _MAX_PATH) continue;
 			sprintf(packListName, "%s%s%s%s%s", rootPath, FILE_SEP, name, FILE_SEP, k_SCENARIO_PACK_LIST_FILENAME);
 #ifdef WIN32
 			r = _stat(packListName, &tmpstat);
@@ -394,58 +365,105 @@ ScenarioPack *CivScenarios::GetScenarioPackByPath(const MBCHAR *path)
 }
 
 
-BOOL CivScenarios::FindScenario(MBCHAR *scenarioName, ScenarioPack **pack, Scenario **scen)
+std::string Scenario::SaveKey() const
 {
+	std::string path = SavePath(m_path).Utf8Path();
+#ifdef _WIN32
+	std::replace(path.begin(), path.end(), '\\', '/');
+#endif
+	const size_t split = path.rfind('/');
+	if (split == std::string::npos || !split) return {};
+	const size_t parent = path.rfind('/', split - 1);
+	const std::string key = parent == std::string::npos ? path : path.substr(parent + 1);
+	const size_t slash = key.find('/');
+	if (key.size() >= k_SCENARIO_NAME_MAX || !SavePath::ValidName(key.substr(0, slash))
+	    || !SavePath::ValidName(key.substr(slash + 1))) return {};
+	return key;
+}
 
-	for (sint32 i=0; i<m_numScenarioPacks; i++) {
-		ScenarioPack *scenarioPack = &m_scenarioPacks[i];
-
-		if (!scenarioPack) continue;
-
-		for (sint32 j=0; j<scenarioPack->m_numScenarios; j++) {
-			Scenario *scenario = &scenarioPack->m_scenarios[j];
-
-			if (!scenario) continue;
-
-			if (!_stricoll(scenarioName, scenario->m_name)) {
-				*pack = scenarioPack;
-				*scen = scenario;
-
-				return TRUE;
-			}
-		}
-	}
-
+BOOL CivScenarios::FindScenario(const MBCHAR *key, ScenarioPack **pack, Scenario **scen, bool allowTitle)
+{
 	*pack = NULL;
 	*scen = NULL;
-
-	return FALSE;
-}
-
-BOOL CivScenarios::FindScenarioFromSaveFile(const MBCHAR *saveName, ScenarioPack **pack, Scenario **scen)
-{
-	MBCHAR path[_MAX_PATH];
-	if (!saveName || !*saveName || strlen(saveName) >= sizeof(path)) return FALSE;
-	strcpy(path, saveName);
-	MBCHAR *lastBackslash = strrchr(path, FILE_SEPC);
-	if(!lastBackslash)
-		return FALSE;
-
-	*lastBackslash = '\0';
-
-	Scenario tmpscen;
-	tmpscen.m_name[0] = 0;
-	if (strlen(path) + sizeof(k_SCENARIO_INFO_FILENAME) + 1 > sizeof(path)) return FALSE;
-	LoadScenarioData(&tmpscen, path);
-	if(tmpscen.m_name[0] != 0) {
-		return FindScenario(tmpscen.m_name, pack, scen);
+	if (!key || !*key) return FALSE;
+	// Only the command line accepts a title. Saved and network identities
+	// are matched exactly, never by locale-dependent collation.
+	const bool title = allowTitle && !strchr(key, '/');
+	for (sint32 i = 0; i < m_numScenarioPacks; ++i)
+	{
+		ScenarioPack &candidate = m_scenarioPacks[i];
+		for (sint32 j = 0; j < candidate.m_numScenarios; ++j)
+		{
+			Scenario &entry = candidate.m_scenarios[j];
+			if (title ? strcmp(key, entry.m_name) != 0 : entry.SaveKey() != key) continue;
+			// A stale catalog must not silently select the base databases.
+			if (*scen || entry.SaveKey().empty() || !*entry.m_name ||
+			    !SavePath(entry.m_path).Child(k_SCENARIO_INFO_FILENAME).IsRegularFile() ||
+			    !SavePath(candidate.m_path).Child(k_SCENARIO_PACK_LIST_FILENAME).IsRegularFile())
+			{
+				*pack = NULL;
+				*scen = NULL;
+				return FALSE;
+			}
+			*pack = &candidate;
+			*scen = &entry;
+		}
 	}
+	return *scen != NULL;
+}
 
+BOOL CivScenarios::FindScenarioFromSaveFile(const SavePath &file, ScenarioPack **pack, Scenario **scen)
+{
+	*pack = NULL;
+	*scen = NULL;
+	if (file.DisplayName() != k_SCENARIO_DEFAULT_SAVED_GAME_NAME) return FALSE;
+	SavePath::Stamp stamp;
+	if (!file.Observe(stamp) || !stamp.present) return FALSE;
+	for (sint32 i = 0; i < m_numScenarioPacks; ++i)
+	{
+		ScenarioPack &candidate = m_scenarioPacks[i];
+		for (sint32 j = 0; j < candidate.m_numScenarios; ++j)
+		{
+			Scenario &entry = candidate.m_scenarios[j];
+			if (!SavePath(entry.m_path).Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME).Matches(stamp)) continue;
+			return FindScenario(entry.SaveKey().c_str(), pack, scen);
+		}
+	}
 	return FALSE;
 }
 
-
-
+bool CivScenarios::SelectScenario(ScenarioPack *pack, Scenario *scen)
+{
+	if (!pack || !scen) return false;
+	const std::string key = scen->SaveKey();
+	ScenarioPack *installed;
+	Scenario *entry;
+	if (!FindScenario(key.c_str(), &installed, &entry) || installed != pack || entry != scen)
+	{
+		c3errors_ErrorDialog("Scenario", "Invalid scenario directory or UTF-8 description.");
+		return false;
+	}
+	if (ScenarioHasSavedGame(scen))
+	{
+		// Check the template before replacing any live database with a mod.
+		const sint32 previous = g_saveFileVersion;
+		SaveInfo info;
+		info.pathName = SavePath(scen->m_path).Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME);
+		const bool ok = GameFile::ValidateGameFile(&info) && info.isScenario;
+		g_saveFileVersion = previous;
+		if (!ok)
+		{
+			c3errors_ErrorDialogFromDB("LOAD_ERROR", "LOAD_NOT_A_SAVEGAME_FILE");
+			return false;
+		}
+	}
+	g_civPaths->SetCurScenarioPath(scen->m_path);
+	g_civPaths->SetCurScenarioPackPath(pack->m_path);
+	g_theProfileDB->SetIsScenario(TRUE);
+	strcpy(g_scenarioName, key.c_str());
+	g_civApp->CleanupAppDB();
+	return g_civApp->InitializeAppDB();
+}
 
 BOOL CivScenarios::ScenarioHasSavedGame(Scenario *scen)
 {

@@ -2714,6 +2714,52 @@ sint32 CivApp::EndGame(void)
 
 sint32 CivApp::LoadSavedGame(const SavePath &name)
 {
+	// Check identity before changing the current game. A localized title,
+	// an adjacent scenario.txt or an installation path is not a mod key.
+	SaveInfo info;
+	info.pathName = name;
+	const sint32 previousVersion = g_saveFileVersion;
+	const bool valid = GameFile::ValidateGameFile(&info);
+	g_saveFileVersion = previousVersion;
+	if (!valid)
+	{
+		c3errors_ErrorDialog("Load save game", "%s (%s)",
+		                     g_theStringDB->GetNameStr("LOAD_NOT_A_SAVEGAME_FILE"),
+		                     name.Utf8Path().c_str());
+		return 0;
+	}
+	ScenarioPack *pack = NULL;
+	Scenario *entry = NULL;
+	if (info.scenarioName && !g_civScenarios->FindScenario(info.scenarioName, &pack, &entry))
+	{
+		c3errors_ErrorDialog("Load save game", "%s%s",
+		                     g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"),
+		                     info.scenarioName);
+		return 0;
+	}
+	if (!info.isScenario && !info.scenarioName && info.startInfoType != STARTINFOTYPE_NONE)
+	{
+		c3errors_ErrorDialogFromDB("LOAD_ERROR", "LOAD_NOT_A_SAVEGAME_FILE");
+		return 0;
+	}
+	if (!name.Matches(info.stamp))
+	{
+		c3errors_ErrorDialogFromDB("LOAD_ERROR", "SAVE_FILE_CHANGED");
+		return 0;
+	}
+	const bool changeData = entry || g_civPaths->GetCurScenarioPath();
+	if (!info.isScenario)
+	{
+		g_civPaths->ClearCurScenarioPath();
+		g_civPaths->ClearCurScenarioPackPath();
+		g_theProfileDB->SetIsScenario(FALSE);
+		if (entry)
+		{
+			g_civPaths->SetCurScenarioPath(entry->m_path);
+			g_civPaths->SetCurScenarioPackPath(pack->m_path);
+		}
+	}
+
 	ProgressWindow::BeginProgress(
 		g_theProgressWindow,
 		"InitProgressWindow",
@@ -2721,34 +2767,26 @@ sint32 CivApp::LoadSavedGame(const SavePath &name)
 
 	g_theProgressWindow->StartCountingTo( 10, g_theStringDB->GetNameStr("LOADING") );
 
-	FILE * fin = name.Open();
-	if (fin == NULL) {
-		c3errors_ErrorDialog("Load save game", "Could not open %s", name.DisplayName().c_str());
-		return 0;
-	}
-	fclose(fin);
-
 	g_theProgressWindow->StartCountingTo( 20 );
 
-	if (m_gameLoaded) {
-		CleanupGame(true);
-
+	// Keep the live map's databases until it can no longer draw a frame.
+	const bool wasLoaded = m_gameLoaded;
+	if (wasLoaded) CleanupGame(true);
+	if (wasLoaded || changeData)
+	{
 		g_theProgressWindow->StartCountingTo( 30 );
-
 		CleanupAppDB();
-
 		g_theProgressWindow->StartCountingTo( 550 );
-
-		InitializeAppDB();
-
+		if (!InitializeAppDB())
+		{
+			ProgressWindow::EndProgress(g_theProgressWindow);
+			return 0;
+		}
 		g_theProgressWindow->StartCountingTo( 560 );
-
 		greatlibrary_Cleanup();
 		GreatLibrary::Initialize_Great_Library_Data();
-
 		g_theProgressWindow->StartCountingTo( 570 );
-
-		StartMessageSystem();
+		if (wasLoaded) StartMessageSystem();
 	}
 
 	g_theProgressWindow->StartCountingTo( 1280 );

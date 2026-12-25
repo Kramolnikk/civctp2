@@ -16,6 +16,8 @@
 
 #define k_SCENARIO_DEFAULT_SAVED_GAME_NAME	"savegame.c2g"
 
+#include <string>
+
 struct ScenarioText {
 	MBCHAR name[k_SCENARIO_NAME_MAX];
 	MBCHAR description[k_SCENARIO_DESC_MAX];
@@ -24,6 +26,8 @@ struct ScenarioText {
 };
 
 struct Scenario {
+	// Stable across translations and installation roots. Empty if not portable.
+	std::string SaveKey() const;
 	MBCHAR		m_path[_MAX_PATH];
 	MBCHAR		m_name[k_SCENARIO_NAME_MAX];
 	MBCHAR		m_description[k_SCENARIO_DESC_MAX];
@@ -72,11 +76,12 @@ public:
 
 
 
-	BOOL FindScenario(MBCHAR *scenarioName, ScenarioPack **pack, Scenario **scen);
+	BOOL FindScenario(const MBCHAR *key, ScenarioPack **pack, Scenario **scen, bool allowTitle = false);
 
-	BOOL FindScenarioFromSaveFile(const MBCHAR *saveFile, ScenarioPack **pack, Scenario **scen);
+	BOOL FindScenarioFromSaveFile(const class SavePath &saveFile, ScenarioPack **pack, Scenario **scen);
 
 
+	bool SelectScenario(ScenarioPack *pack, Scenario *scen);
 	BOOL ScenarioHasSavedGame(Scenario *scen);
 
 

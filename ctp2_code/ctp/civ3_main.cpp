@@ -1928,21 +1928,16 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 		ScenarioPack	*pack;
 		Scenario		*scen;
 
-		if (g_civScenarios->FindScenarioFromSaveFile(g_cmdline_load_filename.SystemPath().c_str(), &pack, &scen))
+		if (g_civScenarios->FindScenarioFromSaveFile(g_cmdline_load_filename, &pack, &scen))
 		{
-			g_civPaths->SetCurScenarioPath(scen->m_path);
-
-			g_civPaths->SetCurScenarioPackPath(pack->m_path);
-
-			g_theProfileDB->SetIsScenario(TRUE);
-
-			if (g_civScenarios->ScenarioHasSavedGame(scen))
+			const bool selected = g_civScenarios->SelectScenario(pack, scen);
+			if (selected && g_civScenarios->ScenarioHasSavedGame(scen))
 			{
 				spnewgamescreen_scenarioExitCallback(NULL, 0, 0, nullptr);
 			}
 			else
 			{
-				spnewgamescreen_displayMyWindow();
+				spnewgamescreen_displayMyWindow(selected);
 			}
 		}
 		else
@@ -1960,22 +1955,24 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 		ScenarioPack	*pack;
 		Scenario		*scen;
 
-		if (g_civScenarios->FindScenario(g_scenarioName, &pack, &scen))
+		if (g_civScenarios->FindScenario(g_scenarioName, &pack, &scen, true))
 		{
-			g_civPaths->SetCurScenarioPath(scen->m_path);
-
-			g_civPaths->SetCurScenarioPackPath(pack->m_path);
-
-			g_theProfileDB->SetIsScenario(TRUE);
-
-			if (g_civScenarios->ScenarioHasSavedGame(scen))
+			const bool selected = g_civScenarios->SelectScenario(pack, scen);
+			if (selected && g_civScenarios->ScenarioHasSavedGame(scen))
 			{
 				spnewgamescreen_scenarioExitCallback(NULL, 0, 0, nullptr);
 			}
 			else
 			{
-				spnewgamescreen_displayMyWindow();
+				spnewgamescreen_displayMyWindow(selected);
 			}
+		}
+		else
+		{
+			c3errors_ErrorDialog("Scenario", "Unknown or ambiguous scenario %s. Use -s PACK/scenNNNN.",
+			                     g_scenarioName);
+			g_scenarioName[0] = 0;
+			spnewgamescreen_displayMyWindow();
 		}
 	}
 	else

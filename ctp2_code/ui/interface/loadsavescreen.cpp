@@ -578,7 +578,7 @@ void loadsavescreen_BeginLoadProcess(SaveInfo *saveInfo, const SavePath &directo
 		MessageBoxDialog::Information("SAVE_FILE_CHANGED", nullptr);
 		return;
 	}
-	if (saveInfo->startInfoType != STARTINFOTYPE_NONE)
+	if (saveInfo->isScenario && saveInfo->startInfoType != STARTINFOTYPE_NONE)
 	{
 		if (saveInfo->scenarioName != NULL && strlen(saveInfo->scenarioName) > 0) {
 
@@ -606,39 +606,9 @@ void loadsavescreen_BeginLoadProcess(SaveInfo *saveInfo, const SavePath &directo
 
 			g_isScenario = true;
 		}
-	} else {
-
-		BOOL wasScenario = saveInfo->scenarioName != NULL && strlen(saveInfo->scenarioName) > 0;
-
-
-
-
-
-
-
-
-		g_civPaths->ClearCurScenarioPath();
-		g_theProfileDB->SetIsScenario(FALSE);
-
-		if (wasScenario) {
-
-			Scenario *scen;
-			ScenarioPack *pack;
-			if(g_civScenarios->FindScenario(saveInfo->scenarioName, &pack, &scen)) {
-				g_civPaths->SetCurScenarioPath(scen->m_path);
-				g_civPaths->SetCurScenarioPackPath(pack->m_path);
-			} else {
-
-				const std::string text = std::string(g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"))
-				                       + saveInfo->scenarioName;
-				MessageBoxDialog::Information(text.c_str(),"CantLoadScenarioData",NULL, nullptr, "str_ldl_MB_OK", false);
-				return;
-			}
-
-			g_civApp->CleanupAppDB();
-			g_civApp->InitializeAppDB((*(CivArchive *)(NULL)));
-		}
 	}
+	// The common saved-game path resolves the catalog key before tearing
+	// down the previous world, including for quick loads and -l.
 
 	if (saveInfo->isScenario &&
 		(saveInfo->startInfoType == STARTINFOTYPE_CIVS ||

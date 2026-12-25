@@ -945,82 +945,36 @@ uint32 GameFile::Restore(const SavePath &filepath)
 	return GAMEFILE_ERR_LOAD_OK;
 }
 
-bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
+static bool ReadPreview(FILE *file, bool pixels, sint32 &width, sint32 &height, Pixel16 *&data)
 {
-	if (!ReadGameLabels(saveFile, info)) return false;
+	delete [] data;
+	data = NULL;
+	if (c3files_fread(&width, sizeof(width), 1, file) != 1 ||
+	    c3files_fread(&height, sizeof(height), 1, file) != 1 ||
+	    width < 0 || height < 0) return false;
+	if (width == 0 || height == 0) return true;
+	// c3files_fseek takes a signed 32-bit offset.
+	if (width > (0x7fffffff / static_cast<sint32>(sizeof(Pixel16))) / height) return false;
+	const sint32 count = width * height;
+	if (!pixels)
+		return c3files_fseek(file, static_cast<sint32>(count * sizeof(Pixel16)), SEEK_CUR) == 0;
+
+	data = new Pixel16[count];
+	if (c3files_fread(data, sizeof(Pixel16), count, file) != static_cast<size_t>(count)) return false;
+	if (!g_is565Format)
+		std::transform(data, data + count, data, pixelutils_Convert565to555);
+	return true;
+}
+
+// Listing a save may skip the previews, but must consume exactly the same
+// fields as loading it. The scenario key comes *after* the starting positions.
+static bool ReadGameInfo(FILE *saveFile, SaveInfo *info, bool previews)
+{
+	if (!ReadGameLabels(saveFile, info) ||
+	    !ReadPreview(saveFile, previews, info->radarMapWidth, info->radarMapHeight, info->radarMapData) ||
+	    !ReadPreview(saveFile, previews, info->powerGraphWidth, info->powerGraphHeight, info->powerGraphData))
+		return false;
 	size_t n;
-
-	info->radarMapWidth = 0;
-	info->radarMapHeight = 0;
-	delete [] info->radarMapData;
-	info->radarMapData = NULL;
-
-	n = c3files_fread(&info->radarMapWidth, sizeof(uint8), sizeof(info->radarMapWidth), saveFile);
-	if (n != sizeof(info->radarMapWidth))
-	{
-		return false;
-	}
-	n = c3files_fread(&info->radarMapHeight, sizeof(uint8), sizeof(info->radarMapHeight), saveFile);
-	if (n != sizeof(info->radarMapHeight))
-	{
-		return false;
-	}
-
-	if (info->radarMapHeight > 0 && info->radarMapWidth > 0)
-	{
-		info->radarMapData = new Pixel16[info->radarMapWidth * info->radarMapHeight];
-		n = c3files_fread(info->radarMapData, sizeof(uint8),
-							sizeof(Pixel16) * info->radarMapWidth * info->radarMapHeight, saveFile);
-		if (n != info->radarMapWidth * info->radarMapHeight * sizeof(Pixel16))
-		{
-			return false;
-		}
-
-		if (!g_is565Format)
-		{
-			for (sint32 i=0; i<info->radarMapWidth * info->radarMapHeight; i++)
-			{
-				info->radarMapData[i] = pixelutils_Convert565to555(info->radarMapData[i]);
-			}
-		}
-	}
-
-	info->powerGraphWidth = 0;
-	info->powerGraphHeight = 0;
-	delete [] info->powerGraphData;
-	info->powerGraphData = NULL;
-
-	n = c3files_fread(&info->powerGraphWidth, sizeof(uint8), sizeof(info->powerGraphWidth), saveFile);
-	if (n != sizeof(info->powerGraphWidth))
-	{
-		return false;
-	}
-
-	n = c3files_fread(&info->powerGraphHeight, sizeof(uint8), sizeof(info->powerGraphHeight), saveFile);
-	if (n != sizeof(info->powerGraphHeight))
-	{
-		return false;
-	}
-
-	if (info->powerGraphHeight > 0 && info->powerGraphWidth > 0)
-	{
-		info->powerGraphData = new Pixel16[info->powerGraphWidth * info->powerGraphHeight];
-		n = c3files_fread(info->powerGraphData, sizeof(uint8),
-							sizeof(Pixel16) * info->powerGraphWidth * info->powerGraphHeight, saveFile);
-		if (n != info->powerGraphWidth * info->powerGraphHeight * sizeof(Pixel16))
-		{
-			return false;
-		}
-
-		if (!g_is565Format)
-		{
-			std::transform(info->powerGraphData,
-			               info->powerGraphData + (info->powerGraphWidth * info->powerGraphHeight),
-			               info->powerGraphData,
-			               pixelutils_Convert565to555
-			              );
-		}
-	}
 
 	sint32 numPlayers;
 	n = c3files_fread(&numPlayers, sizeof(uint8), sizeof(sint32), saveFile);
@@ -1075,7 +1029,7 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 		return false;
 	}
 
-	info->loadType = SAVEINFOLOAD_EXTENDED;
+	info->loadType = previews ? SAVEINFOLOAD_EXTENDED : SAVEINFOLOAD_BASIC;
 
 	n = c3files_fread(&info->isScenario, sizeof(info->isScenario), 1, saveFile);
 	if(n != 1)
@@ -1160,140 +1114,14 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 	return true;
 }
 
+bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
+{
+	return ReadGameInfo(saveFile, info, true);
+}
+
 bool GameFile::LoadBasicGameInfo(FILE *saveFile, SaveInfo *info)
 {
-
-	if (!ReadGameLabels(saveFile, info)) return false;
-	size_t n;
-
-	info->loadType = SAVEINFOLOAD_BASIC;
-
-	if (g_saveFileVersion >= 42)
-	{
-		n = c3files_fread(&info->radarMapWidth, sizeof(uint8), sizeof(info->radarMapWidth), saveFile);
-		if (n != sizeof(info->radarMapWidth))
-		{
-			return false;
-		}
-
-		n = c3files_fread(&info->radarMapHeight, sizeof(uint8), sizeof(info->radarMapHeight), saveFile);
-		if (n != sizeof(info->radarMapHeight))
-		{
-			return false;
-		}
-
-		if (info->radarMapHeight > 0 && info->radarMapWidth > 0)
-		{
-			c3files_fseek(saveFile,
-						sizeof(Pixel16) * info->radarMapWidth * info->radarMapHeight,
-						SEEK_CUR);
-		}
-
-		n = c3files_fread(&info->powerGraphWidth, sizeof(uint8), sizeof(info->powerGraphWidth), saveFile);
-		if (n != sizeof(info->powerGraphWidth))
-		{
-			return false;
-		}
-		n = c3files_fread(&info->powerGraphHeight, sizeof(uint8), sizeof(info->powerGraphHeight), saveFile);
-		if (n != sizeof(info->powerGraphHeight))
-		{
-			return false;
-		}
-
-		if (info->powerGraphHeight > 0 && info->powerGraphWidth > 0)
-		{
-			c3files_fseek(saveFile,
-						sizeof(Pixel16) * info->powerGraphWidth * info->powerGraphHeight,
-						SEEK_CUR);
-		}
-
-		sint32 numPlayers;
-		n = c3files_fread(&numPlayers, sizeof(uint8), sizeof(sint32), saveFile);
-		if (n != sizeof(sint32))
-		{
-			return false;
-		}
-		info->numCivs = numPlayers;
-
-		sint32 has_robot;
-		for (sint32 i=0; i<k_MAX_PLAYERS; i++)
-		{
-			if (c3files_fread(&has_robot, sizeof(has_robot), 1, saveFile) != 1) return false;
-
-			if (has_robot)
-			{
-				if (!ReadSaveText(saveFile, info->civList[i])) return false;
-			}
-			else
-			{
-				info->civList[i][0] = '\0';
-			}
-
-			sint32 civindex;
-			GUID guid;
-			n = c3files_fread(&civindex, 1, sizeof(sint32), saveFile);
-			if(n != sizeof(sint32))
-			{
-				return false;
-			}
-
-			n = c3files_fread(&guid, 1, sizeof(guid), saveFile);
-			if(n != sizeof(guid))
-			{
-				return false;
-			}
-
-			info->networkGUID[i].civIndex = civindex;
-			info->networkGUID[i].guid = guid;
-		}
-
-		info->gameSetup.ReadFromFile(saveFile); // 720 bytes
-
-		n = c3files_fread(&info->options, sizeof(SaveInfo::OptionScreenSettings), 1, saveFile); // Problem, seems to be OK unless BOOL is not 4 bytes
-		if (n != 1)
-		{
-			return false;
-		}
-
-		n = c3files_fread(&info->isScenario, sizeof(info->isScenario), 1, saveFile);
-		if(n != 1)
-		{
-			return false;
-		}
-
-		n = c3files_fread(&info->startInfoType, sizeof(info->startInfoType), 1, saveFile);
-		if(n != 1)
-		{
-			return false;
-		}
-	}
-
-	if (g_saveFileVersion >= 46)
-	{
-		MBCHAR name[k_SCENARIO_NAME_MAX];
-		memset(name, 0, k_SCENARIO_NAME_MAX);
-		if (!ReadSaveText(saveFile, name)) return false;
-
-		delete [] info->scenarioName;
-		info->scenarioName = NULL;
-
-		if (*name)
-		{
-			info->scenarioName = new MBCHAR[strlen(name)+1];
-			strcpy(info->scenarioName, name);
-		}
-	}
-
-	if (g_saveFileVersion >= 47)
-	{
-		n = c3files_fread(info->playerCivIndexList, sizeof(sint32), k_MAX_PLAYERS, saveFile);
-		if(n != k_MAX_PLAYERS)
-		{
-			return false;
-		}
-	}
-
-	return true;
+	return ReadGameInfo(saveFile, info, false);
 }
 
 void GameFile::SaveExtendedGameInfo(FILE *saveFile, SaveInfo *info)
@@ -1575,16 +1403,12 @@ void GameFile::SetProfileFromExtendedInfo(SaveInfo *info)
 
 	if(g_saveFileVersion >= 42)
 	{
-		memset(g_scenarioName, 0, k_SCENARIO_NAME_MAX);
-
+		// A template starts with the key already selected in the catalog.
 		if (!info->isScenario)
-		{// exclude starting new scenarios
-			if (info->scenarioName != NULL && strlen(info->scenarioName) > 0)
-			{//same as in beginloadprocess
-				strcpy(g_scenarioName, info->scenarioName);
-			}
+		{
+			memset(g_scenarioName, 0, k_SCENARIO_NAME_MAX);
+			if (info->scenarioName) strcpy(g_scenarioName, info->scenarioName);
 		}
-
 		g_isScenario = info->isScenario;
 		g_startInfoType = info->startInfoType;
 	}
@@ -1668,7 +1492,7 @@ void GameFile::GetExtendedInfoFromProfile(SaveInfo *info)
 	info->options.musicOn = g_soundManager->IsMusicEnabled();
 
 	info->isScenario = g_isScenario;
-	info->startInfoType = (STARTINFOTYPE)g_startInfoType;
+	info->startInfoType = g_isScenario ? (STARTINFOTYPE)g_startInfoType : STARTINFOTYPE_NONE;
 
 	memset(info->positions, 0, sizeof(info->positions));
 
