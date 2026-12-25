@@ -139,8 +139,8 @@ private:
 		MBCHAR **				new_text
 	) const;
 
-	bool					ParseAStringEntry            (Token *strToken);
-	bool					ParseAStringEntryNoDuplicates(Token *strToken);
+	enum class Entries { KeepAll, MissingOnly };
+	bool ReadTable(Token &table, Entries entries);
 };
 
 extern	StringDB *	g_theStringDB;

@@ -174,9 +174,12 @@ public:
 	void    CloseImport(void);
 
 	sint32 Next();
-	void GetString(char *str);
+	// The view remains valid until the next token.
+	const char *GetString();
+	template<size_t N> void GetString(char (&str)[N]) { CopyString(str, N); }
 	void GetNumber(sint32 &n);
 	void GetFloat(double &n);
+	bool LoadDefaults() const { return m_loadDefaults; }
 	const std::vector<std::string> &ScenarioDefaults() const { return m_scenarioDefaults; }
 
 	char const * ErrStr();
@@ -204,7 +207,9 @@ private:
 	MBCHAR			m_savedFilename[_MAX_PATH];
 	sint32			m_savedLineNumber;
 	FILE			*m_savedFin;
+	void CopyString(char *str, size_t capacity);
 	Lookup m_lookup;
+	bool m_loadDefaults = true;
 	std::vector<std::string> m_scenarioDefaults;
 
 	friend bool token_ParseValNext(Token *aToken, sint32 t, sint32 &val);

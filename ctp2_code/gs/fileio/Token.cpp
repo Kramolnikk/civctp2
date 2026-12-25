@@ -62,7 +62,6 @@ extern sint32 g_abort_parse;
 
 sint32      g_parse_line;
 sint32      g_saved_parse_line;
-bool        g_load_defaults;
 
 TokenData   g_allTokens [] =
 {
@@ -495,25 +494,34 @@ sint32 Token::Next()
 	{
 		const bool scenario = g_civPaths->GetCurScenarioPath() || g_civPaths->GetCurScenarioPackPath();
 		if (!scenario || GetType() == TOKEN_SCENARIO_DO_NOT_IMPORT_DEFAULTS)
-			g_load_defaults = false;
+			m_loadDefaults = false;
 		return Next();
 	}
 	return GetType();
 }
 
-void Token::GetString(char * str)
+const char *Token::GetString()
 {
-    if ((m_current_type == TOKEN_STRING) || (m_current_type == TOKEN_QUOTED_STRING))
-    {
-        std::copy(m_val_string, m_val_string + m_val_string_len, str);
-        str[m_val_string_len] = 0;
-    }
-    else
-    {
-        c3errors_ErrorDialog (ErrStr(), "current type is not string");
-        g_abort_parse = TRUE;
-        str[0] = 0;
-    }
+	if (m_current_type == TOKEN_STRING || m_current_type == TOKEN_QUOTED_STRING)
+		return m_val_string;
+
+	c3errors_ErrorDialog(ErrStr(), "Current token is not a string");
+	g_abort_parse = TRUE;
+	return "";
+}
+
+void Token::CopyString(char *str, size_t capacity)
+{
+	const char *text = GetString();
+	const size_t bytes = strlen(text);
+	if (bytes >= capacity)
+	{
+		c3errors_ErrorDialog(ErrStr(), "Resource string exceeds %d bytes.", static_cast<int>(capacity - 1));
+		g_abort_parse = TRUE;
+		str[0] = 0;
+		return;
+	}
+	memcpy(str, text, bytes + 1);
 }
 
 void Token::GetFloat(double &n)

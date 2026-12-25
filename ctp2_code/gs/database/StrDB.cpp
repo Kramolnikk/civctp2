@@ -49,7 +49,6 @@
 #include <memory>
 
 extern sint32   g_abort_parse;
-extern bool g_load_defaults;
 
 namespace
 {
@@ -505,168 +504,65 @@ MBCHAR const * StringDB::GetNameStr(MBCHAR const * s) const
 
 }
 
-//----------------------------------------------------------------------------
-//
-// Name       : StringDB::ParseAStringEntry
-//
-// Description: Parses a string entry from the ID to its actual text velue,
-//              duplicates are added and numbered so that they are unique.
-//
-// Parameters : Token       : strToken string token from the parsed file
-//
-// Globals    : -
-//
-// Returns    : bool        : new string has been added
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool StringDB::ParseAStringEntry(Token *strToken)
+bool StringDB::ReadTable(Token &table, Entries entries)
 {
-	char id[k_MAX_TOKEN_LEN];
-	char text[k_MAX_TEXT_LEN];
-
-	if (strToken->GetType() == TOKEN_EOF) {
-		return false;
-	}
-
-	if (strToken->GetType() != TOKEN_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Missing string id");
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(id);
-	}
-
-	strToken->Next();
-
-	if ( strToken->GetType() == TOKEN_MISSING_QUOTE)  {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find end quote for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else if ( strToken->GetType() != TOKEN_QUOTED_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find text for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(text);
-	}
-
-	strToken->Next();
-
-	if (!InsertStr(id, text)) {
-			c3errors_ErrorDialog (strToken->ErrStr(), "Could not insert string into string db");
+	while (!g_abort_parse && table.GetType() != TOKEN_EOF)
+	{
+		if (table.GetType() != TOKEN_STRING)
+		{
+			c3errors_ErrorDialog(table.ErrStr(), "Missing string id");
 			g_abort_parse = TRUE;
 			return false;
-	}
+		}
 
-	return true;
+		char id[k_MAX_TOKEN_LEN];
+		table.GetString(id);
+		if (table.Next() != TOKEN_QUOTED_STRING)
+		{
+			c3errors_ErrorDialog(table.ErrStr(), table.GetType() == TOKEN_MISSING_QUOTE
+			                     ? "Could not find end quote for id %s" : "Could not find text for id %s", id);
+			g_abort_parse = TRUE;
+			return false;
+		}
+
+		// Store the current value before advancing. Both insertion paths copy it.
+		if (entries == Entries::MissingOnly)
+		{
+			StringRecord *record;
+			AddStrNode(GetHead(id), id, table.GetString(), record);
+		}
+		else if (!InsertStr(id, table.GetString()))
+		{
+			c3errors_ErrorDialog(table.ErrStr(), "Could not insert string into string db");
+			g_abort_parse = TRUE;
+			return false;
+		}
+		table.Next();
+	}
+	return !g_abort_parse;
 }
 
-//----------------------------------------------------------------------------
-//
-// Name       : StringDB::ParseAStringEntryNoDuplicate
-//
-// Description: Parses a string entry from the ID to its actual text velue,
-//              are ignored duplicates.
-//
-// Parameters : Token       : strToken string token from the parsed file
-//
-// Globals    : -
-//
-// Returns    : bool        : new string has been added
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool StringDB::ParseAStringEntryNoDuplicates(Token *strToken)
+bool StringDB::Parse(MBCHAR *filename)
 {
-	char id[k_MAX_TOKEN_LEN];
-	char text[k_MAX_TEXT_LEN];
-
-	if (strToken->GetType() == TOKEN_EOF) {
-		return false;
-	}
-
-	if (strToken->GetType() != TOKEN_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Missing string id");
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(id);
-	}
-
-	strToken->Next();
-
-	if ( strToken->GetType() == TOKEN_MISSING_QUOTE)  {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find end quote for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else if ( strToken->GetType() != TOKEN_QUOTED_STRING) {
-		c3errors_ErrorDialog (strToken->ErrStr(), "Could not find text for id %s", id);
-		g_abort_parse = TRUE;
-		return false;
-	} else {
-		strToken->GetString(text);
-	}
-
-	strToken->Next();
-
-	StringRecord *  newRec;
-	AddStrNode(GetHead(id), id, text, newRec);
-
-	return true;
-}
-
-//----------------------------------------------------------------------------
-//
-// Name       : StringDB::Parse
-//
-// Description: Read the string database from an text file.
-//
-// Parameters : filename	: file to read from
-//
-// Globals    : -
-//
-// Returns    : -
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool StringDB::Parse(MBCHAR * filename)
-{
-	g_load_defaults = true;
-
+	// Keep numbered duplicates and explicit empty entries in the selected
+	// language. Extra tables only supply keys the previous passes did not set.
 	std::unique_ptr<Token> table(new Token(filename, C3DIR_GAMEDATA, 0, nullptr,
 	                                       Token::Lookup::ScenarioStrings));
-	while (ParseAStringEntry(table.get())) {}
+	if (!ReadTable(*table, Entries::KeepAll)) return false;
 
-	// Finish the entire selected language first, including deliberate empty
-	// entries. A partial scenario translation may inherit missing keys from
-	// its matching default table. Ordinary game strings come last.
 	const auto defaults = table->ScenarioDefaults();
-	table.reset();
-	if (g_load_defaults && !g_abort_parse)
+	for (const std::string &path : defaults)
 	{
-		for (const std::string &path : defaults)
-		{
-			table.reset(new Token(path.c_str(), C3DIR_DIRECT, 0, nullptr, Token::Lookup::DirectText));
-			while (ParseAStringEntryNoDuplicates(table.get())) {}
-			if (g_abort_parse) return false;
-			if (!g_load_defaults) break;
-		}
-	}
-	if (g_load_defaults && !g_abort_parse)
-	{
-		// The constructor already consumes the first token. Disable scenario
-		// lookup before it can process an import, including an initial one.
-		table.reset(new Token("Strings.txt", C3DIR_GAMEDATA, 0, nullptr, Token::Lookup::BaseOnly));
-		while (ParseAStringEntryNoDuplicates(table.get())) {}
+		if (!table->LoadDefaults()) break;
+		table.reset(new Token(path.c_str(), C3DIR_DIRECT, 0, nullptr, Token::Lookup::DirectText));
+		if (!ReadTable(*table, Entries::MissingOnly)) return false;
 	}
 
-	if (g_abort_parse)
+	if (table->LoadDefaults())
 	{
-		return false;
+		// Even an initial import is consumed by the constructor.
+		table.reset(new Token("Strings.txt", C3DIR_GAMEDATA, 0, nullptr, Token::Lookup::BaseOnly));
+		if (!ReadTable(*table, Entries::MissingOnly)) return false;
 	}
 
 	InsertStr("UNIT_MYSTERY", "???");
