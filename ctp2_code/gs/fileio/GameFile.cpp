@@ -197,7 +197,23 @@ static uint32 CompressData(uint8 *inbuf, size_t insize,
 	return (err == Z_OK);
 }
 
-uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
+// The load list hides foreign formats. Do not silently overwrite an
+// invisible legacy save, a replay or an unrelated file in the same folder.
+bool GameFile::CanSaveAt(const SavePath &path)
+{
+	if (path.Empty()) return false;
+	if (!path.Exists()) return true;
+	if (!path.IsRegularFile()) return false;
+	FILE *file = path.Open();
+	if (!file) return false;
+	char header[sizeof(k_GAME_MAGIC_VALUE)];
+	const bool match = c3files_fread(header, 1, sizeof(header), file) == sizeof(header)
+	                && !memcmp(header, k_GAME_MAGIC_VALUE, sizeof(header));
+	c3files_fclose(file);
+	return match;
+}
+
+uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *previous)
 {
 #if defined(_DEBUG) || defined(USE_LOGGING)
 	clock_t start = clock();
@@ -212,7 +228,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 		return GAMEFILE_ERR_STORE_FAILED;
 	}
 
-	bool showProgress = filepath.DisplayName().find("AUTOSAVE") == std::string::npos;
+	const bool showProgress = !previous;
 
 #define PROGRESS(i) if(showProgress) { g_theProgressWindow->StartCountingTo(i); }
 
@@ -397,7 +413,9 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 
 	PROGRESS( 360 );
 
-	FILE *  fpSave = filepath.OpenForWriting();
+	SavePath temporary;
+	FILE *fpSave = CanSaveAt(filepath) && (!previous || CanSaveAt(*previous))
+	             ? filepath.OpenTemporary(temporary) : NULL;
 	if (!fpSave)
 	{
 		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
@@ -416,6 +434,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 	if (n!=sizeof(k_GAME_MAGIC_VALUE))
 	{
 		c3files_fclose(fpSave);
+		temporary.Remove();
 		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
 
 		return GAMEFILE_ERR_STORE_FAILED;
@@ -445,6 +464,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 	if (n!=1)
 	{
 		c3files_fclose(fpSave);
+		temporary.Remove();
 		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
 
 		return GAMEFILE_ERR_STORE_FAILED;
@@ -459,6 +479,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 					  &compressedData, &compressedSize))
 	{
 		c3files_fclose(fpSave);
+		temporary.Remove();
 		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
 
 		return GAMEFILE_ERR_STORE_FAILED;
@@ -471,6 +492,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 	if (n!=1)
 		{
 		c3files_fclose(fpSave);
+		temporary.Remove();
 		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
 
 		return GAMEFILE_ERR_STORE_FAILED;
@@ -482,6 +504,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 	if (n != compressedSize)
 		{
 		c3files_fclose(fpSave);
+		temporary.Remove();
 		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_UNABLE_TO_WRITE_SAVEGAME");
 
 		return GAMEFILE_ERR_STORE_FAILED;
@@ -489,7 +512,23 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info)
 
 	delete [] compressedData;
 
-	c3files_fclose(fpSave);
+	// Complete the new file before moving either checkpoint. Keep the old
+	// save available even if a flush, close or rename fails.
+	const bool error = ferror(fpSave) != 0;
+	bool saved = c3files_fclose(fpSave) == 0 && !error;
+	bool rotated = false;
+	if (saved && previous && filepath.Exists())
+		saved = rotated = filepath.Replace(*previous);
+	if (saved)
+		saved = temporary.Replace(filepath);
+	if (!saved)
+	{
+		if (rotated) previous->Replace(filepath);
+		temporary.Remove();
+		if (showProgress) ProgressWindow::EndProgress(g_theProgressWindow);
+		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
+		return GAMEFILE_ERR_STORE_FAILED;
+	}
 
 	DPRINTF(k_DBG_FILE,
 	        ("Time to save game data = %4.2f seconds\n", (double)(clock() - start) / CLOCKS_PER_SEC)
@@ -542,7 +581,7 @@ uint32 GameFile::Restore(const SavePath &filepath)
 	sint32 i;
 	for(i = 0; i < k_NUM_MAGIC_VALUES; i++)
 	{
-		if(strcmp(sHeader, s_magicValue[i].string) == 0) {
+		if(memcmp(sHeader, s_magicValue[i].string, sizeof(k_GAME_MAGIC_VALUE)) == 0) {
 			g_saveFileVersion = s_magicValue[i].version;
 			break;
 		}
@@ -1492,11 +1531,8 @@ void GameFile::SetProfileFromExtendedInfo(SaveInfo *info)
 
 	if (g_isScenario)
 	{
-		MBCHAR	name[SAVE_LEADER_NAME_SIZE + 1];
-		strncpy(name, g_theProfileDB->GetLeaderName(), SAVE_LEADER_NAME_SIZE);
-		name[SAVE_LEADER_NAME_SIZE] = 0;
-		// TODO: check if this is OK for japanese.
-		g_theProfileDB->SetGameName(name);
+		const std::string folder = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
+		g_theProfileDB->SetGameName(SavePath::ValidName(folder) ? folder.c_str() : "");
 	}
 	else
 	{
@@ -1667,7 +1703,7 @@ bool GameFile::ValidateGameFile(SaveInfo *info)
 	sint32 i;
 	for(i = 0; i < k_NUM_MAGIC_VALUES; i++)
 	{
-		if(strcmp(header, s_magicValue[i].string) == 0)
+		if(memcmp(header, s_magicValue[i].string, sizeof(k_GAME_MAGIC_VALUE)) == 0)
 		{
 			g_saveFileVersion = s_magicValue[i].version;
 			break;
@@ -1706,7 +1742,7 @@ bool GameFile::FetchExtendedSaveInfo(const SavePath &fullPath, SaveInfo *info)
 	sint32 i;
 	for(i = 0; i < k_NUM_MAGIC_VALUES; i++)
 	{
-		if(strcmp(header, s_magicValue[i].string) == 0)
+		if(memcmp(header, s_magicValue[i].string, sizeof(k_GAME_MAGIC_VALUE)) == 0)
 		{
 			g_saveFileVersion = s_magicValue[i].version;
 			break;
@@ -1737,17 +1773,21 @@ namespace
 
 		for (const SavePath &folder : SavePath(root).List(SavePath::Kind::FOLDERS))
 		{
+			const std::string folderName = folder.DisplayName();
+			if (!SavePath::ValidName(folderName)) continue;
 			Group *group = new Group;
 			group->path = folder;
-			snprintf(group->name, sizeof(group->name), "%s", folder.DisplayName().c_str());
+			strcpy(group->name, folderName.c_str());
 			group->files = new PointerList<Entry>;
 			list->AddTail(group);
 
 			for (const SavePath &file : folder.List(SavePath::Kind::FILES))
 			{
+				const std::string fileName = file.DisplayName();
+				if (!SavePath::ValidName(fileName)) continue;
 				Entry *entry = new Entry;
 				entry->pathName = file;
-				snprintf(entry->fileName, sizeof(entry->fileName), "%s", file.DisplayName().c_str());
+				strcpy(entry->fileName, fileName.c_str());
 				if (validate(entry))
 					group->files->AddTail(entry);
 				else

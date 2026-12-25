@@ -137,7 +137,6 @@ uint8 *     c3files_loadbinaryfile(C3DIR dir, const MBCHAR *filename, sint32 *si
 bool		c3files_PathIsValid(const MBCHAR *path);
 bool		c3files_CreateDirectory(const MBCHAR *path);
 
-void		c3files_StripSpaces(MBCHAR *s);
 
 bool		c3files_getfilelist(C3SAVEDIR dirID, MBCHAR *ext, PointerList<MBCHAR> *plist);
 #if defined(WIN32)

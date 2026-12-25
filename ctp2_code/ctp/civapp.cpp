@@ -169,7 +169,8 @@
 #include "FeatRecord.h"
 #include "filenamedb.h"
 #include "GameEventManager.h"
-#include "gamefile.h"                   // SAVE_LEADER_NAME_SIZE
+#include "gamefile.h"
+#include "c3errors.h"
 #include "gameinit.h"
 #include "gameplayoptions.h"
 #include "GameSettings.h"
@@ -2898,13 +2899,9 @@ void CivApp::AutoSave(sint32 player, bool isQuickSave)
 	if ((g_network.IsActive() && !g_network.IsHost()) || g_network.IsNetworkLaunch())
 		return;
 
-	MBCHAR const *  autosaveItem    = (isQuickSave) ? "QUICKSAVE_NAME" : "AUTOSAVE_NAME";
-	MBCHAR const *  autosaveName    = g_theStringDB->GetNameStr(autosaveItem);
-
-	MBCHAR			leaderName[k_MAX_NAME_LEN];
-	strcpy(leaderName, g_theProfileDB->GetLeaderName());
-	leaderName[SAVE_LEADER_NAME_SIZE] = '\0';
-	c3files_StripSpaces(leaderName);
+	// These are storage slots. A change of interface language must not
+	// change which quicksave we load or which autosaves we rotate.
+	const std::string leaderName = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
 
 	// A guest's checkpoint must not rotate the host's autosave.
 	MBCHAR playerSuffix[16] = "";
@@ -2913,57 +2910,28 @@ void CivApp::AutoSave(sint32 player, bool isQuickSave)
 		sprintf(playerSuffix, "-p%d", player);
 	}
 
-	MBCHAR			filename[_MAX_PATH];
-	sprintf(filename, "%s-%s%s", autosaveName, leaderName, playerSuffix);
-
+	const std::string filename = isQuickSave ? "CTP2-Quick.sav"
+		: std::string("CTP2-Auto") + playerSuffix + ".sav";
 	C3SAVEDIR       dir = (g_network.IsActive()) ? C3SAVEDIR_MP : C3SAVEDIR_GAME;
 
 	MBCHAR			path[_MAX_PATH];
 	if (!g_civPaths->GetSavePath(dir, path)) return;
 
-	const SavePath folder = SavePath(path).Child(leaderName);
-	if (folder.EnsureDirectory())
+	const SavePath folder = SavePath(path).Child(leaderName.c_str());
+	if (!folder.EnsureDirectory())
 	{
-		const SavePath fullpath = folder.Child(filename);
-		if (!isQuickSave)
-		{
-			// Keep the previous turn's autosave around as a debugging aid.
-			// Not needed for crashes (the previous autosave is still there
-			// at that point), but for issues that get merely logged (e.g.
-			// an Assert) while the turn completes normally: by the time
-			// they're noticed, the autosave has already moved past the
-			// state where they happened. Having the turn before still
-			// available lets that state be reproduced.
-			MBCHAR const *  previousAutosaveName =
-			    g_theStringDB->GetNameStr("AUTOSAVE_NAME_PREVIOUS");
-
-			MBCHAR			previousAutosaveNameBuf[_MAX_PATH];
-			if (!previousAutosaveName)
-			{
-				// GetNameStr(char const*) returns NULL, not a placeholder,
-				// when the key is missing (e.g. an incomplete mod locale) -
-				// fall back to appending "2" to the regular autosave name
-				// so the previous-turn backup still happens.
-				sprintf(previousAutosaveNameBuf, "%s2", autosaveName);
-				previousAutosaveName = previousAutosaveNameBuf;
-			}
-
-			MBCHAR			previousFilename[_MAX_PATH];
-			sprintf(previousFilename, "%s-%s%s", previousAutosaveName, leaderName, playerSuffix);
-
-			fullpath.Replace(folder.Child(previousFilename));
-		}
-
-		g_isScenario = FALSE;
-		SaveInfo info;
-		GameFile::GetExtendedInfoFromProfile(&info);
-		LoadSaveWindow::GetAutoSavePowerGraph(&info);
-		GameFile().Save(fullpath, &info);
+		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
+		return;
 	}
-	else
-	{
-		Assert(false);
-	}
+
+	const SavePath fullpath = folder.Child(filename.c_str());
+	const std::string backup = std::string("CTP2-Previous") + playerSuffix + ".sav";
+	const SavePath previous = folder.Child(backup.c_str());
+	g_isScenario = FALSE;
+	SaveInfo info;
+	GameFile::GetExtendedInfoFromProfile(&info);
+	LoadSaveWindow::GetAutoSavePowerGraph(&info);
+	GameFile().Save(fullpath, &info, isQuickSave ? NULL : &previous);
 }
 
 void CivApp::RestoreAutoSave(sint32 player)
@@ -2999,20 +2967,12 @@ void CivApp::PostLoadQuickSaveAction(sint32 player)
 		return;
 	}
 
-	MBCHAR			leaderName[SAVE_LEADER_NAME_SIZE + 1];
-	strncpy(leaderName, g_theProfileDB->GetLeaderName(), SAVE_LEADER_NAME_SIZE);
-	leaderName[SAVE_LEADER_NAME_SIZE] = '\0';
-	c3files_StripSpaces(leaderName);
-
-	MBCHAR			filename[_MAX_PATH];
-	sprintf(filename, "%s-%s", g_theStringDB->GetNameStr("QUICKSAVE_NAME"), leaderName);
-
-	C3SAVEDIR       dir = (g_network.IsActive()) ? C3SAVEDIR_MP : C3SAVEDIR_GAME;
-
+	const std::string leaderName = SavePath::SuggestedName(g_theProfileDB->GetLeaderName());
+	const C3SAVEDIR dir = C3SAVEDIR_GAME;
 	MBCHAR			path[_MAX_PATH];
 	if (!g_civPaths->GetSavePath(dir, path)) return;
 
-	const SavePath file = SavePath(path).Child(leaderName).Child(filename);
+	const SavePath file = SavePath(path).Child(leaderName.c_str()).Child("CTP2-Quick.sav");
 	if (FILE *f = file.Open())
 	{
 		fclose(f);

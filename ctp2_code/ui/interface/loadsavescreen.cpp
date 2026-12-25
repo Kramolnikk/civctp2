@@ -66,7 +66,7 @@
 #ifdef WIN32
 #include <direct.h>
 #endif // WIN32
-#include "gamefile.h"                   // SAVE_LEADER_NAME_SIZE
+#include "gamefile.h"
 #include "gameinit.h"
 #include "Globals.h"                    // allocated::reassign
 #include "hotseatlist.h"
@@ -889,6 +889,11 @@ void loadsavescreen_executePress(aui_Control *control, uint32 action, uint32 dat
 	{
 		info = g_loadsaveWindow->PrepareSave();
 		if (!info) return;
+		if (!GameFile::CanSaveAt(info->pathName))
+		{
+			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+			return;
+		}
 		if (info->pathName.Exists())
 		{
 			MessageBoxDialog::Query(g_theStringDB->GetNameStr("SAVE_OVERWRITE"),
@@ -980,6 +985,14 @@ void loadsavescreen_delete( void )
 	else
 	{
 #ifdef WIN32
+		// Hidden legacy saves and unrelated files are not part of this selection.
+		const std::vector<SavePath> files = gameInfo->path.List(SavePath::Kind::FILES);
+		if (files.size() != static_cast<size_t>(gameInfo->files->GetCount()) ||
+		    !gameInfo->path.List(SavePath::Kind::FOLDERS).empty())
+		{
+			MessageBoxDialog::Information("SAVE_FAILED_TO_SAVE", "SaveError");
+			return;
+		}
 		const bool removed = gameInfo->path.RemoveDirectoryContents();
 		Assert(removed);
 		if (!removed) return;

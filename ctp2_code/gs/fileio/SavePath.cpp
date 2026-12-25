@@ -46,6 +46,7 @@ SavePath::SavePath(const char *systemPath)
 
 SavePath SavePath::Join(const Native &name) const
 {
+	if (m_path.empty() || name.empty()) return SavePath();
 	SavePath result = *this;
 	if (!result.m_path.empty() && result.m_path.back() != '/' && result.m_path.back() != '\\')
 		result.m_path += FILE_SEP[0];
@@ -53,12 +54,62 @@ SavePath SavePath::Join(const Native &name) const
 	return result;
 }
 
+namespace
+{
+	bool UnsafeByte(unsigned char c)
+	{
+		return c < 32 || strchr("\\*\"/:|?<>", c) != NULL;
+	}
+
+	bool ReservedDevice(const std::string &name)
+	{
+		std::string base = name.substr(0, name.find('.'));
+		while (!base.empty() && base.back() == ' ') base.pop_back();
+		for (char &c : base)
+			if ('a' <= c && c <= 'z') c -= 'a' - 'A';
+		return base == "CON" || base == "AUX" || base == "PRN" || base == "NUL" ||
+		       (base.size() == 4 && (base.compare(0, 3, "COM") == 0 ||
+		                            base.compare(0, 3, "LPT") == 0) &&
+		        base[3] >= '1' && base[3] <= '9');
+	}
+}
+
+bool SavePath::ValidName(const std::string &name)
+{
+	if (name.empty() || name.size() > 255 || !Utf8::Valid(name) ||
+	    name.back() == '.' || name.back() == ' ' || ReservedDevice(name))
+		return false;
+	for (unsigned char c : name)
+		if (UnsafeByte(c)) return false;
+	return true;
+}
+
+std::string SavePath::SuggestedName(const char *text)
+{
+	if (!text || !Utf8::Valid(text, strlen(text))) return std::string();
+	if (!*text) return "%00";
+	const char digits[] = "0123456789ABCDEF";
+	bool device = ReservedDevice(text);
+	std::string name;
+	for (; *text; ++text)
+	{
+		const unsigned char c = *text;
+		if (device || UnsafeByte(c) || c == '%' || (!text[1] && (c == '.' || c == ' ')))
+		{
+			name += '%';
+			name += digits[c >> 4];
+			name += digits[c & 15];
+		}
+		else
+			name += *text;
+		device = false;
+	}
+	return name;
+}
+
 SavePath SavePath::Child(const char *gameName) const
 {
-	if (!gameName || !*gameName || !Utf8::Valid(gameName, strlen(gameName)) ||
-	    strchr(gameName, '/') || strchr(gameName, '\\') ||
-	    !strcmp(gameName, ".") || !strcmp(gameName, ".."))
-		return SavePath();
+	if (!gameName || !ValidName(gameName)) return SavePath();
 #ifdef WIN32
 	Native name;
 	if (!Utf8::ToWide(gameName, strlen(gameName), name)) return SavePath();
@@ -92,7 +143,7 @@ std::string SavePath::DisplayName() const
 #else
 	if (Utf8::Valid(name)) return name;
 #endif
-	return "[invalid name]";
+	return std::string();
 }
 
 std::string SavePath::SystemPath() const
@@ -117,7 +168,7 @@ FILE *SavePath::Open() const
 #ifdef WIN32
 	return _wfopen(m_path.c_str(), L"rb");
 #else
-	return c3files_fopen(C3DIR_DIRECT, m_path.c_str(), "rb");
+	return (std::fopen)(m_path.c_str(), "rb");
 #endif
 }
 
@@ -132,13 +183,48 @@ FILE *SavePath::OpenForWriting() const
 #endif
 }
 
+FILE *SavePath::OpenForAppending() const
+{
+	if (Exists() && !IsRegularFile()) return NULL;
+#ifdef WIN32
+	return _wfopen(m_path.c_str(), L"ab");
+#else
+	return (std::fopen)(m_path.c_str(), "ab");
+#endif
+}
+
+FILE *SavePath::OpenTemporary(SavePath &temporary) const
+{
+	if (Empty()) return NULL;
+	temporary = *this;
+#ifdef WIN32
+	temporary.m_path += L".writing";
+	return _wfopen(temporary.m_path.c_str(), L"wbx");
+#else
+	temporary.m_path += ".writing";
+	return (std::fopen)(temporary.m_path.c_str(), "wbx");
+#endif
+}
+
+bool SavePath::IsRegularFile() const
+{
+#ifdef WIN32
+	const DWORD attributes = GetFileAttributesW(m_path.c_str());
+	return attributes != INVALID_FILE_ATTRIBUTES &&
+	       !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+#else
+	struct stat entry;
+	return lstat(m_path.c_str(), &entry) == 0 && S_ISREG(entry.st_mode);
+#endif
+}
+
 bool SavePath::Exists() const
 {
 #ifdef WIN32
 	return GetFileAttributesW(m_path.c_str()) != INVALID_FILE_ATTRIBUTES;
 #else
 	struct stat entry;
-	return stat(m_path.c_str(), &entry) == 0;
+	return lstat(m_path.c_str(), &entry) == 0;
 #endif
 }
 
@@ -147,11 +233,12 @@ bool SavePath::EnsureDirectory() const
 #ifdef WIN32
 	const DWORD attributes = GetFileAttributesW(m_path.c_str());
 	if (attributes != INVALID_FILE_ATTRIBUTES)
-		return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+		return (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
+		       == FILE_ATTRIBUTE_DIRECTORY;
 	return CreateDirectoryW(m_path.c_str(), NULL) != FALSE;
 #else
 	struct stat entry;
-	if (stat(m_path.c_str(), &entry) == 0)
+	if (lstat(m_path.c_str(), &entry) == 0)
 		return S_ISDIR(entry.st_mode);
 	return mkdir(m_path.c_str(), 0777) == 0;
 #endif
@@ -169,6 +256,7 @@ std::vector<SavePath> SavePath::List(Kind kind) const
 	{
 		const Native name = data.cFileName;
 		if (name == L"." || name == L"..") continue;
+		if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
 		if (((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) == directories)
 			entries.push_back(Join(name));
 	} while (FindNextFileW(find, &data));
@@ -182,7 +270,8 @@ std::vector<SavePath> SavePath::List(Kind kind) const
 		if (name == "." || name == "..") continue;
 		SavePath path = Join(name);
 		struct stat info;
-		if (stat(path.m_path.c_str(), &info) == 0 && bool(S_ISDIR(info.st_mode)) == directories)
+		if (lstat(path.m_path.c_str(), &info) == 0 &&
+		    (directories ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode)))
 			entries.push_back(path);
 	}
 	closedir(dir);
@@ -210,11 +299,11 @@ bool SavePath::RemoveDirectoryContents() const
 #endif
 }
 
-void SavePath::Replace(const SavePath &previous) const
+bool SavePath::Replace(const SavePath &destination) const
 {
 #ifdef WIN32
-	MoveFileExW(m_path.c_str(), previous.m_path.c_str(), MOVEFILE_REPLACE_EXISTING);
+	return MoveFileExW(m_path.c_str(), destination.m_path.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
 #else
-	rename(m_path.c_str(), previous.m_path.c_str());
+	return (std::rename)(m_path.c_str(), destination.m_path.c_str()) == 0;
 #endif
 }

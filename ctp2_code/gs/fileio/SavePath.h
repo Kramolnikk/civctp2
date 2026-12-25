@@ -13,6 +13,11 @@ class SavePath
 public:
 	SavePath() = default;
 	SavePath(const char *systemPath);
+	// Only generated suggestions escape unsafe bytes. Never rewrite a user's
+	// chosen component or try to reconstruct a native path from a label.
+	static std::string SuggestedName(const char *text);
+	static bool ValidName(const std::string &name);
+	bool Empty() const { return m_path.empty(); }
 	SavePath Child(const char *gameName) const;
 	SavePath ChildWithNameOf(const SavePath &file) const;
 	std::string DisplayName() const;
@@ -20,13 +25,16 @@ public:
 
 	FILE *Open() const;
 	FILE *OpenForWriting() const;
+	FILE *OpenForAppending() const;
+	FILE *OpenTemporary(SavePath &temporary) const;
 	bool Exists() const;
+	bool IsRegularFile() const;
 	bool EnsureDirectory() const;
 	enum class Kind { FOLDERS, FILES };
 	std::vector<SavePath> List(Kind kind) const;
 	bool Remove() const;
 	bool RemoveDirectoryContents() const;
-	void Replace(const SavePath &previous) const;
+	bool Replace(const SavePath &destination) const;
 
 private:
 #ifdef WIN32

@@ -328,33 +328,6 @@ bool c3files_CreateDirectory(const MBCHAR *path)
 #endif
 }
 
-void c3files_StripSpaces(MBCHAR * s)
-{
-	size_t  len     = strlen(s);
-	size_t  copied  = 0;
-
-	for (size_t i = 0; i < len; ++i)
-	{
-		if (s[i] == ' ')
-		{
-			// No action: skip this one
-		}
-		else
-		{
-			s[copied++] = s[i];
-		}
-	}
-
-	if (0 == copied)
-	{
-		strcpy(s, "-");
-	}
-	else
-	{
-		s[copied] = 0;
-	}
-}
-
 bool c3files_getfilelist(C3SAVEDIR dirID, MBCHAR *ext, PointerList<MBCHAR> *list)
 {
 #if defined(WIN32)

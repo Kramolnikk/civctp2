@@ -44,7 +44,6 @@ class GameMapInfo;
 class SaveInfo;
 class SaveMapInfo;
 
-size_t const	SAVE_LEADER_NAME_SIZE	= 6;
 
 enum GAMEFILE_ERR
 {
@@ -172,7 +171,8 @@ class GameFile
 public:
 	GameFile();
 
-	uint32 Save(const SavePath &filepath, SaveInfo *info);
+	uint32 Save(const SavePath &filepath, SaveInfo *info, const SavePath *previous = NULL);
+	static bool CanSaveAt(const SavePath &path);
 	uint32 Restore(const SavePath &filepath);
 
 	static bool LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info);
