@@ -1,4 +1,5 @@
 #include "c3.h"
+#include "TextFit.h"
 #include "battleviewwindow.h"
 
 #include "aui_control.h"
@@ -419,7 +420,7 @@ void BattleViewWindow::SetupBattle(Battle *battle)
 		m_battleView->SetCityImage(cityImage);
 		delete cityTable;
 
-		m_cityName->SetText(battle->GetCityName());
+		ui_TruncateString(m_cityName, battle->GetCityName());
 		m_cityName->Show();
 
 	} else {

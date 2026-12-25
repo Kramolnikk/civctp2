@@ -6,7 +6,7 @@
 extern void BlockPush(MBCHAR *path, const MBCHAR *addition) ;
 extern void BlockPop(MBCHAR *path) ;
 
-void ui_TruncateString( aui_Control *control, const MBCHAR *str );
+#include "TextFit.h"
 
 const MBCHAR *uiutils_ChooseLdl(const MBCHAR *firstChoice, const MBCHAR *fallback);
 

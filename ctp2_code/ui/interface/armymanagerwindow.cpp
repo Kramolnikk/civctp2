@@ -41,7 +41,7 @@
 #include "c3ui.h"
 
 #include "Army.h"
-#include "UIUtils.h"
+#include "TextFit.h"
 #include "ArmyData.h"
 #include "ArmyPool.h"
 

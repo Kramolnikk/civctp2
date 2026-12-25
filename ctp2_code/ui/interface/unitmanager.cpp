@@ -39,7 +39,7 @@
 #include <algorithm>
 
 #include "Army.h"
-#include "UIUtils.h"
+#include "TextFit.h"
 #include "ArmyData.h"
 #include "aui.h"
 #include "aui_blitter.h"
@@ -479,7 +479,7 @@ void UnitManager::UpdateTacticalList()
 			if (u.Flag(k_UDF_IN_SPACE)) {
 				child->SetText(g_theStringDB->GetNameStr("UNIT_LOCATION_IN_SPACE"));
 			} else if(g_theWorld->GetCell(u.RetPos())->GetCity().IsValid()) {
-				child->SetText(g_theWorld->GetCell(u.RetPos())->GetCity().GetName());
+				ui_TruncateString(child, g_theWorld->GetCell(u.RetPos())->GetCity().GetName());
 			} else {
 				child->SetText(g_theStringDB->GetNameStr("UNIT_LOCATION_IN_FIELD"));
 			}

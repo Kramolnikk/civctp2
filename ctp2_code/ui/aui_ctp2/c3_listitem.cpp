@@ -9,7 +9,7 @@
 #include "patternbase.h"
 
 #include "c3_listitem.h"
-#include "UIUtils.h"
+#include "TextFit.h"
 #include "c3_static.h"
 
 c3_ListItem::c3_ListItem(AUI_ERRCODE *retval, MBCHAR const * ldlBlock)

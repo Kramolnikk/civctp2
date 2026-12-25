@@ -46,6 +46,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFit.h"
 #include "TextFormat.h"
 #include "EditQueue.h"
 
@@ -1037,7 +1038,7 @@ void EditQueue::UpdateCityLists()
 			}
 
 			ctp2_Static * label = (ctp2_Static *)item->GetChildByIndex(0);
-			label->SetText(player->m_all_cities->Access(cityIndex).GetName());
+			ui_TruncateString(label, player->m_all_cities->Access(cityIndex).GetName());
 			item->SetUserData(player->m_all_cities->Access(cityIndex).m_id);
 			m_cityDropDown->AddItem(item);
 
@@ -1067,7 +1068,7 @@ void EditQueue::UpdateCityLists()
 			}
 
 			ctp2_Static * label = (ctp2_Static *)item->GetChildByIndex(0);
-			label->SetText(cityWalk.GetObj()->m_city.GetCityData()->GetName());
+			ui_TruncateString(label, cityWalk.GetObj()->m_city.GetCityData()->GetName());
 			item->SetUserData(cityWalk.GetObj()->m_city.m_id);
 
 			m_multiCityList->AddItem(item);

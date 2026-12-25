@@ -43,6 +43,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFit.h"
 #include "CityControlPanel.h"
 
 #include <strstream>
@@ -679,7 +680,7 @@ void CityControlPanel::UpdateCityList()
 		// Set the cityname as text
 		ctp2_Static *label = static_cast<ctp2_Static*>(
 			listItem->GetChildByIndex(0));
-		label->SetText(player->GetCityFromIndex(cityIndex).GetName());
+		ui_TruncateString(label, player->GetCityFromIndex(cityIndex).GetName());
 
 		// Fill userdata of the dropdown list with the city ID
 		listItem->SetUserData(player->GetCityFromIndex(cityIndex).m_id);

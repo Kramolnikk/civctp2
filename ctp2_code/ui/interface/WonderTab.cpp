@@ -29,6 +29,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFit.h"
 #include "WonderTab.h"
 
 #include "aui_ldl.h"
@@ -144,7 +145,7 @@ void WonderTab::AddWonderItem(const EventData &event)
 			Assert(st);
 			if(st) {
 				if(curCity.IsValid()) {
-					st->SetText(curCity.CD()->GetName());
+					ui_TruncateString(st, curCity.CD()->GetName());
 					st->SetTextColor(g_colorSet->GetColorRef(g_colorSet->ComputePlayerColor(curCity.GetOwner())));
 				} else {
 					st->SetText("---");

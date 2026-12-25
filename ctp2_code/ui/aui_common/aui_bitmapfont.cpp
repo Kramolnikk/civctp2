@@ -1263,9 +1263,10 @@ bool aui_BitmapFont::TruncateString( MBCHAR *name, sint32 width )
 		penPos.x = 0;
 		string = name;
 		GetLineInfo(&wrap, &penPos, NULL, NULL, &string, stop, true, true);
-		while (stop - string < 3)
-			Utf8::Previous(string, name);
-		strcpy(name + (string - name), "...");
+		const Utf8::Graphemes clusters(name);
+		const size_t maxBytes = static_cast<size_t>(stop - name - 3);
+		const size_t used = clusters.Floor(std::min<size_t>(string - name, maxBytes));
+		strcpy(name + used, "...");
 
 		return true;
 	}

@@ -29,6 +29,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "TextFit.h"
 #include "sciencevictorydialog.h"
 
 #include "aui_blitter.h"
@@ -314,7 +315,7 @@ ctp2_ListItem *ScienceVictoryDialog::CreateMainframeItem(const Unit &city,
 	CityData *cityData = city.GetCityData();
 
 	if(ctp2_Static *column = GetListItemColumn(item, 0)) {
-		column->SetText(cityData->GetName());
+		ui_TruncateString(column, cityData->GetName());
 	}
 
 	if(ctp2_Static *column = GetListItemColumn(item, 1)) {

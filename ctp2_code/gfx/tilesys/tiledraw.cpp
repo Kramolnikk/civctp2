@@ -3999,10 +3999,14 @@ COLORREF TiledMap::GetCityNameColorRef(bool fog, bool isRioting, bool drawQueueE
 RECT TiledMap::DrawCityName(aui_Surface & surf, const MBCHAR * const name, const POINT & position, COLORREF colorRef,
 		uint8 alpha)
 {
+	// Leave room for the rest of the map and the adjacent status icons.
+	std::string label(name);
+	const sint32 limit = (g_backgroundViewport.right - g_backgroundViewport.left) / 3;
+	if (!label.empty() && limit > 0) m_font->TruncateString(&label[0], limit);
 	RECT cityNameRect = {
 			position.x,
 			position.y,
-			position.x + m_font->GetStringWidth(name),
+			position.x + m_font->GetStringWidth(label.c_str()),
 			position.y + m_font->GetMaxHeight()
 	};
 	RECT outerNameRect = cityNameRect;
@@ -4010,7 +4014,7 @@ RECT TiledMap::DrawCityName(aui_Surface & surf, const MBCHAR * const name, const
 	primitives_ClippedPaint16(surf, outerNameRect.left, outerNameRect.top, outerNameRect.right - outerNameRect.left,
 			outerNameRect.bottom - outerNameRect.top, GetColor(COLOR_BLACK), alpha);
 	RECT clipRect = primitives_GetScreenAdjustedRectCopy(&surf, cityNameRect);
-	m_font->DrawString(&surf, &cityNameRect, &clipRect, name, 0, colorRef, 0);
+	m_font->DrawString(&surf, &cityNameRect, &clipRect, label.c_str(), 0, colorRef, 0);
 	return outerNameRect;
 }
 
