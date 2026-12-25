@@ -133,17 +133,7 @@ private:
 
 	bool CompareLocals(const MBCHAR *locale1, const wchar_t* locale2) const;
 
-	MBCHAR *    MakeAssetPath
-	(
-	    MBCHAR *        fullPath,
-	    MBCHAR const *  s1,
-	    MBCHAR const *  s2,
-	    MBCHAR const *  s3,
-	    MBCHAR const *  s4,
-	    MBCHAR const *  s5
-	) const;
-
-	MBCHAR *    MakeSavePath(MBCHAR *fullPath, MBCHAR *s1, MBCHAR *s2, MBCHAR *s3);
+	bool AssetLocation(C3DIR dir, size_t slot, const MBCHAR *file, MBCHAR *path) const;
 };
 
 void CivPaths_InitCivPaths();

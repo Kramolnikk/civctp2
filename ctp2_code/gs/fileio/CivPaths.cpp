@@ -38,6 +38,8 @@
 #include "profileDB.h"        // g_theProfileDB
 #include "LanguageRecord.h"
 #include <clocale>
+#include <initializer_list>
+#include <algorithm>
 #if defined(__AUI_USE_SDL__)
 #include "SDL_locale.h"
 #endif
@@ -62,6 +64,46 @@ extern ProjectFile *g_ImageMapPF;
 #if defined(__AUI_USE_DIRECTX__)
 #include "muiload.h"
 #endif
+
+namespace
+{
+	// Both ports start in the directory containing the executable.
+	// Keep relative resource names relative. Expanding each one into a legacy
+	// byte buffer used to spend most of it on the installation directory.
+	bool BuildPath(MBCHAR *out, std::initializer_list<const char *> parts)
+	{
+		MBCHAR result[_MAX_PATH];
+		size_t used = 0;
+		for (const char *part : parts)
+		{
+			if (!part) continue;  // Optional file name in a directory lookup.
+			const size_t length = strlen(part);
+			if (used + (used ? 1 : 0) + length >= sizeof(result))
+			{
+				out[0] = 0;
+				return false;
+			}
+			if (used) result[used++] = FILE_SEPC;
+			memcpy(result + used, part, length);
+			used += length;
+		}
+		result[used] = 0;
+		const MBCHAR *path = result;
+#if defined(LINUX)
+		// The original assets mix upper and lower case. Retain the old
+		// lookup for those assets, without canonicalizing the whole path.
+		path = CI_FixName(result);
+		used = strlen(path);
+		if (used >= sizeof(result))
+		{
+			out[0] = 0;
+			return false;
+		}
+#endif
+		memcpy(out, path, used + 1);
+		return used != 0;
+	}
+}
 
 void CivPaths_InitCivPaths()
 {
@@ -222,15 +264,9 @@ CivPaths::CivPaths(AUI_ERRCODE &errcode)
 
 	fclose(fin);
 
-	MBCHAR	tempPath[_MAX_PATH];
-	MBCHAR	fullPath[_MAX_PATH];
-	MBCHAR	*s;
-
-	sprintf(tempPath, "%s%s%s", m_hdPath, FILE_SEP, m_savePath);
-	s = _fullpath(fullPath, tempPath, _MAX_PATH);
-	Assert(s != NULL);
-
-	CreateSaveFolders(fullPath);
+	MBCHAR saveRoot[_MAX_PATH];
+	if (BuildPath(saveRoot, {m_hdPath, m_savePath}))
+		CreateSaveFolders(saveRoot);
 
 	errcode = AUI_ERRCODE_OK;
 }
@@ -266,22 +302,14 @@ CivPaths::~CivPaths()
 
 void CivPaths::CreateSaveFolders(const MBCHAR *path)
 {
-	MBCHAR subFolderPath[_MAX_PATH] = {0};
-
 	c3files_CreateDirectory(path);
-
-	sprintf(subFolderPath, "%s%s%s", path, FILE_SEP, m_saveGamePath);
-	c3files_CreateDirectory(subFolderPath);
-	sprintf(subFolderPath, "%s%s%s", path, FILE_SEP, m_saveQueuePath);
-	c3files_CreateDirectory(subFolderPath);
-	sprintf(subFolderPath, "%s%s%s", path, FILE_SEP, m_saveMPPath);
-	c3files_CreateDirectory(subFolderPath);
-	sprintf(subFolderPath, "%s%s%s", path, FILE_SEP, m_saveSCENPath);
-	c3files_CreateDirectory(subFolderPath);
-	sprintf(subFolderPath, "%s%s%s", path, FILE_SEP, m_saveMapPath);
-	c3files_CreateDirectory(subFolderPath);
-	sprintf(subFolderPath, "%s%s%s", path, FILE_SEP, m_saveClipsPath);
-	c3files_CreateDirectory(subFolderPath);
+	for (const char *subdirectory : {m_saveGamePath, m_saveQueuePath, m_saveMPPath,
+	                                m_saveSCENPath, m_saveMapPath, m_saveClipsPath})
+	{
+		MBCHAR subfolder[_MAX_PATH];
+		if (BuildPath(subfolder, {path, subdirectory}))
+			c3files_CreateDirectory(subfolder);
+	}
 }
 
 #if !defined(USE_SDL)
@@ -298,160 +326,69 @@ void CivPaths::InitCDPath(void)
 }
 #endif // USE_SDL
 
-MBCHAR *CivPaths::MakeSavePath(MBCHAR *fullPath, MBCHAR *s1, MBCHAR *s2, MBCHAR *s3)
-{
-	MBCHAR			tempPath[_MAX_PATH];
-	MBCHAR			*s;
-	int			r;
-#ifdef WIN32
-	struct _stat		tmpstat;
-#else
-	struct stat		tmpstat;
-#endif
-
-	{
-		sprintf(tempPath, "%s%s%s%s%s", s1, FILE_SEP, s2, FILE_SEP, s3);
-
-		s = _fullpath(fullPath, tempPath, _MAX_PATH);
-		Assert(s != NULL);
-
-#ifdef WIN32
-		r = _stat(s, &tmpstat);
-#else
-		r = stat(CI_FixName(s), &tmpstat);
-#endif
-
-		if (r == 0) {
-			strcat(fullPath, FILE_SEP);
-			return fullPath;
-		}
-		else return NULL;
-	}
-}
-
 void CivPaths::ReplaceFileSeperator(MBCHAR* path)
 {
 #ifdef LINUX
-	MBCHAR* oldChar;
-	MBCHAR* newChar;
-	MBCHAR newPath[_MAX_PATH];
- 
-	oldChar=path;
-	newChar=newPath;
-
-	while (*oldChar && newChar < newPath+_MAX_PATH-1)
-	{
-		if (*oldChar == '\\' || *oldChar == '/')
-		{
-			strncpy(newChar,FILE_SEP,newPath+_MAX_PATH-newChar);
-			newChar+=strlen(FILE_SEP);
-		}
-		else
-		{
-			*newChar=*oldChar;
-			newChar++;
-		}
-		oldChar++;
-	}
-
-	*newChar = '\0';
-
-	strncpy(path,newPath,_MAX_PATH);
+	std::replace(path, path + strlen(path), '\\', FILE_SEPC);
 #endif
 }
 
 MBCHAR *CivPaths::GetSavePath(C3SAVEDIR dir, MBCHAR *path)
 {
-	MBCHAR		fullPath[_MAX_PATH];
-
-	switch (dir) {
-	case C3SAVEDIR_GAME:
-		if (MakeSavePath(fullPath, m_hdPath, m_savePath, m_saveGamePath))
-		{
-			strcpy(path, fullPath);
-			return path;
-		}
-		break;
-	case C3SAVEDIR_QUEUES:
-		if (MakeSavePath(fullPath, m_hdPath, m_savePath, m_saveQueuePath))
-		{
-			strcpy(path, fullPath);
-			return path;
-		}
-		break;
-	case C3SAVEDIR_MP:
-		if (MakeSavePath(fullPath, m_hdPath, m_savePath, m_saveMPPath))
-		{
-			strcpy(path, fullPath);
-			return path;
-		}
-		break;
-	case C3SAVEDIR_SCEN:
-		if (MakeSavePath(fullPath, m_hdPath, m_savePath, m_saveSCENPath))
-		{
-			strcpy(path, fullPath);
-			return path;
-		}
-		break;
-	case C3SAVEDIR_MAP:
-		if (MakeSavePath(fullPath, m_hdPath, m_savePath, m_saveMapPath))
-		{
-			strcpy(path, fullPath);
-			return path;
-		}
-		break;
-	case C3SAVEDIR_CLIPS:
-		if(MakeSavePath(fullPath, m_hdPath, m_savePath, m_saveClipsPath))
-		{
-			strcpy(path, fullPath);
-			return path;
-		}
-		break;
-	default :
-		Assert(FALSE);
+	const MBCHAR *subdirectory;
+	switch (dir)
+	{
+	case C3SAVEDIR_GAME:   subdirectory = m_saveGamePath; break;
+	case C3SAVEDIR_QUEUES: subdirectory = m_saveQueuePath; break;
+	case C3SAVEDIR_MP:     subdirectory = m_saveMPPath; break;
+	case C3SAVEDIR_SCEN:   subdirectory = m_saveSCENPath; break;
+	case C3SAVEDIR_MAP:    subdirectory = m_saveMapPath; break;
+	case C3SAVEDIR_CLIPS:  subdirectory = m_saveClipsPath; break;
+	default:               return NULL;
 	}
 
-	return NULL;
+	MBCHAR root[_MAX_PATH];
+	if (!BuildPath(root, {m_hdPath, m_savePath, subdirectory}) || !c3files_PathIsValid(root))
+		return NULL;
+
+	const size_t length = strlen(root);
+	if (length + 1 >= _MAX_PATH) return NULL;
+	memcpy(path, root, length);
+	path[length] = FILE_SEPC;
+	path[length + 1] = 0;
+	return path;
 }
 
-MBCHAR *CivPaths::MakeAssetPath
-(
-    MBCHAR *        fullPath,
-    MBCHAR const *  s1,
-    MBCHAR const *  s2,
-    MBCHAR const *  s3,
-    MBCHAR const *  s4,
-    MBCHAR const *  s5
-) const
+// Each search root has two slots, localized first and default second.
+// An empty result means that the caller can still try the next slot.
+bool CivPaths::AssetLocation(C3DIR dir, size_t slot, const MBCHAR *file, MBCHAR *path) const
 {
-	MBCHAR			tempPath[_MAX_PATH];
-	MBCHAR			*s;
-	int			r;
-#ifdef WIN32
-	struct _stat		tmpstat;
-#else
-	struct stat		tmpstat;
-#endif
+	path[0] = 0;
+	if (dir < C3DIR_BASE || dir >= C3DIR_MAX) return false;
 
-	sprintf(tempPath, "%s%s%s%s%s%s%s%s%s",
-	        s1, FILE_SEP, s2, FILE_SEP, s3, FILE_SEP, s4, FILE_SEP, s5);
-	
-	s = _fullpath(fullPath, tempPath, _MAX_PATH);
-#if defined(WIN32)
-	// The Linux version of _fullpath returns NULL
-	// if the path does not exist. This is valid behavior.
-	Assert(s != NULL);
-#endif
-	if(!s) return NULL;
+	const MBCHAR *language = slot % 2 ? m_defaultPath : m_localizedPath;
+	const MBCHAR *assets = m_assetPaths[dir];
+	if (slot < 4)
+	{
+		const MBCHAR *scenario = slot < 2 ? m_curScenarioPath : m_curScenarioPackPath;
+		if (scenario) BuildPath(path, {scenario, language, assets, file});
+		return true;
+	}
 
-#ifdef WIN32
-	r = _stat(s, &tmpstat);
-#else
-	r = stat(CI_FixName(s), &tmpstat);
+	const size_t index = (slot - 4) / 2;
+	const size_t count = m_extraDataPaths.size();
+	if (index < count)
+		BuildPath(path, {m_hdPath, m_extraDataPaths[index], language, assets, file});
+	else if (index == count)
+		BuildPath(path, {m_hdPath, m_dataPath, language, assets, file});
+#if !defined(USE_SDL)
+	else if (index == count + 1 && m_cdPath && m_cdPath[0])
+		BuildPath(path, {m_cdPath, m_dataPath, language, assets, file});
 #endif
+	else
+		return false;
 
-	if (r == 0) return fullPath;
-	else return NULL;
+	return true;
 }
 
 MBCHAR *CivPaths::FindFile(C3DIR dir, const MBCHAR *filename, MBCHAR *path,
@@ -467,91 +404,37 @@ MBCHAR *CivPaths::FindFile(C3DIR dir, const MBCHAR *filename, MBCHAR *path,
 
 	Assert(filename != NULL);
 
+	if (!path || !filename || strlen(filename) >= _MAX_PATH) return NULL;
 	if (dir == C3DIR_DIRECT)
 	{
-		strcpy(path, filename);
-
+		memmove(path, filename, strlen(filename) + 1);
 		return path;
 	}
-	else if(dir == C3DIR_APPBASE)
+	if (dir == C3DIR_APPBASE)
 	{
-		sprintf(fullPath, "%s%s%s", m_hdPath, FILE_SEP, filename);
-		strcpy(path, fullPath);
+		const int size = snprintf(fullPath, sizeof(fullPath), "%s%s%s", m_hdPath, FILE_SEP, filename);
+		if (size < 0 || size_t(size) >= sizeof(fullPath)) return NULL;
+		memcpy(path, fullPath, size + 1);
 		return path;
 	}
 
-	if (checkScenario)
+	const size_t first = (checkScenario ? 0 : 4) + (checkLocalizedPath ? 0 : 1);
+	for (size_t slot = first; AssetLocation(dir, slot, filename, fullPath); slot += checkLocalizedPath ? 1 : 2)
 	{
-		for (const char *root : {m_curScenarioPath, m_curScenarioPackPath})
+		if (!fullPath[0] || !c3files_PathIsValid(fullPath)) continue;
+
+		// Only string imports request the matching default table. It must
+		// be a sibling in this very scenario or pack.
+		if (scenarioDefault && slot < 4 && slot % 2 == 0)
 		{
-			if (!root) continue;
-			auto makePath = [&](const char *language) {
-				const int n = snprintf(fullPath, sizeof(fullPath), "%s%s%s%s%s%s%s",
-				                       root, FILE_SEP, language, FILE_SEP, m_assetPaths[dir], FILE_SEP, filename);
-				return n >= 0 && size_t(n) < sizeof(fullPath) && c3files_PathIsValid(fullPath);
-			};
-			if (checkLocalizedPath && makePath(m_localizedPath))
-			{
-				strcpy(path, fullPath);
-				// Only string imports request the matching default table. It
-				// must be a sibling in this very scenario or pack.
-				if (scenarioDefault && makePath(m_defaultPath) && strcmp(path, fullPath))
-					*scenarioDefault = fullPath;
-				return path;
-			}
-			if (makePath(m_defaultPath))
-			{
-				strcpy(path, fullPath);
-				return path;
-			}
+			MBCHAR sibling[_MAX_PATH];
+			AssetLocation(dir, slot + 1, filename, sibling);
+			if (sibling[0] && strcmp(fullPath, sibling) && c3files_PathIsValid(sibling))
+				*scenarioDefault = sibling;
 		}
-	}
-
-	// The extra data paths take priority over the regular one.
-	for
-	(
-		std::vector<MBCHAR const *>::iterator	p	= m_extraDataPaths.begin();
-		p != m_extraDataPaths.end();
-		++p
-	)
-	{
-		MBCHAR const *	l_dataPath	= *p;
-		if (checkLocalizedPath && MakeAssetPath(fullPath, m_hdPath, l_dataPath, m_localizedPath, m_assetPaths[dir], filename) ||
-		                          MakeAssetPath(fullPath, m_hdPath, l_dataPath, m_defaultPath,   m_assetPaths[dir], filename)
-		   )
-		{
-			strcpy(path, fullPath);
-			return path;
-		}
-	}
-
-	// When not found in the new data, try the original directories
-	if (checkLocalizedPath && MakeAssetPath(fullPath, m_hdPath, m_dataPath, m_localizedPath, m_assetPaths[dir], filename))
-	{
 		strcpy(path, fullPath);
 		return path;
 	}
-
-	if (MakeAssetPath(fullPath, m_hdPath, m_dataPath, m_defaultPath, m_assetPaths[dir], filename))
-	{
-		strcpy(path, fullPath);
-		return path;
-	}
-
-#if !defined(USE_SDL)
-	// The CD will only have the original content
-	if (checkLocalizedPath && MakeAssetPath(fullPath, m_cdPath, m_dataPath, m_localizedPath, m_assetPaths[dir], filename))
-	{
-		strcpy(path, fullPath);
-		return path;
-	}
-
-	if (MakeAssetPath(fullPath, m_cdPath, m_dataPath, m_defaultPath, m_assetPaths[dir], filename))
-	{
-		strcpy(path, fullPath);
-		return path;
-	}
-#endif // !USE_SDL
 
 	if (check_prjfile &&
 	    ((dir == C3DIR_PATTERNS) ||
@@ -597,151 +480,18 @@ MBCHAR *CivPaths::FindFile(C3DIR dir, const MBCHAR *filename, MBCHAR *path,
 //----------------------------------------------------------------------------
 bool CivPaths::FindPath(C3DIR dir, int num, MBCHAR * path)
 {
-	Assert(path != NULL);
-	Assert(dir < C3DIR_MAX);
-
-	path[0] = 0;
-
-	if (dir == C3DIR_DIRECT)
-	{
-		return false;
-	}
-
-	MBCHAR          tempPath[_MAX_PATH];
-	tempPath[0] = 0;
-
-	switch (num)
-	{
-	case 0:
-		if (m_curScenarioPath)
-		{
-			sprintf(path, "%s%s%s%s%s", m_curScenarioPath, FILE_SEP,
-				m_localizedPath, FILE_SEP, m_assetPaths[dir]);
-		}
-		break;
-
-	case 1:
-		if (m_curScenarioPath)
-		{
-			sprintf(path, "%s%s%s%s%s", m_curScenarioPath, FILE_SEP,
-				m_defaultPath, FILE_SEP, m_assetPaths[dir]);
-		}
-		break;
-
-	case 2:
-		if (m_curScenarioPath)
-		{
-			sprintf(path, "%s%s%s%s%s", m_curScenarioPackPath, FILE_SEP,
-				m_localizedPath, FILE_SEP, m_assetPaths[dir]);
-		}
-		break;
-
-	case 3:
-		if (m_curScenarioPath)
-		{
-			sprintf(path, "%s%s%s%s%s", m_curScenarioPackPath, FILE_SEP,
-				m_defaultPath, FILE_SEP, m_assetPaths[dir]);
-		}
-		break;
-
-	default:
-		{
-			size_t const    i   = (num - 4) / 2;
-
-			if (i < m_extraDataPaths.size())
-			{
-				if (num & 1)    // even: language dependent, odd: default
-				{
-					sprintf(tempPath, "%s%s%s%s%s%s%s", m_hdPath, FILE_SEP,
-					        m_extraDataPaths[i], FILE_SEP, m_defaultPath, FILE_SEP, m_assetPaths[dir]);
-				}
-				else
-				{
-					sprintf(tempPath, "%s%s%s%s%s%s%s", m_hdPath, FILE_SEP,
-					        m_extraDataPaths[i], FILE_SEP, m_localizedPath, FILE_SEP, m_assetPaths[dir]);
-				}
-			}
-			else
-			{
-				switch (num - 2 * m_extraDataPaths.size())
-				{
-				case 4:
-					sprintf(tempPath, "%s%s%s%s%s%s%s", m_hdPath, FILE_SEP,
-					        m_dataPath, FILE_SEP, m_localizedPath, FILE_SEP, m_assetPaths[dir]);
-					break;
-				case 5:
-					sprintf(tempPath, "%s%s%s%s%s%s%s", m_hdPath, FILE_SEP,
-					        m_dataPath, FILE_SEP, m_defaultPath, FILE_SEP, m_assetPaths[dir]);
-					break;
-#if !defined(USE_SDL)
-				case 6:
-					if (m_cdPath && m_cdPath[0])
-					{
-						sprintf(tempPath, "%s%s%s%s%s%s%s", m_cdPath, FILE_SEP,
-						    m_dataPath, FILE_SEP, m_localizedPath, FILE_SEP, m_assetPaths[dir]);
-					}
-					break;
-				case 7:
-					if (m_cdPath && m_cdPath[0])
-					{
-						sprintf(tempPath, "%s%s%s%s%s%s%s", m_cdPath, FILE_SEP,
-						    m_dataPath, FILE_SEP, m_defaultPath, FILE_SEP, m_assetPaths[dir]);
-					}
-					break;
-#endif // USE_SDL
-				default:
-					return false;
-				} // switch
-			}
-
-			if (_fullpath(path, tempPath, _MAX_PATH) == NULL)
-			{
-				path[0] = 0;
-			}
-		} // scope default
-	} // switch
-
-	return true;
+	return path && num >= 0 && AssetLocation(dir, num, NULL, path);
 }
 
 MBCHAR *CivPaths::GetSpecificPath(C3DIR dir, MBCHAR *path, BOOL local)
 {
-	Assert(path != NULL);
-	if (path == NULL) return NULL;
-	Assert(dir < C3DIR_MAX);
-	if (dir >= C3DIR_MAX) return NULL;
-
-	MBCHAR			tempPath[_MAX_PATH];
-	if (local)
-	{
-		sprintf(tempPath, "%s%s%s%s%s%s%s", m_hdPath, FILE_SEP, m_dataPath, FILE_SEP, m_localizedPath, FILE_SEP, m_assetPaths[dir]);
-	}
-	else
-	{
-		sprintf(tempPath, "%s%s%s%s%s%s%s", m_hdPath, FILE_SEP, m_dataPath, FILE_SEP, m_defaultPath, FILE_SEP, m_assetPaths[dir]);
-	}
-
-	MBCHAR          fullPath[_MAX_PATH];
-	MBCHAR const *  s = _fullpath(fullPath, tempPath, _MAX_PATH);
-	Assert(s);
-	if (s)
-	{
-		strcpy(path, fullPath);
-	}
-	return path;
+	const size_t slot = 4 + 2 * m_extraDataPaths.size() + (local ? 0 : 1);
+	return path && AssetLocation(dir, slot, NULL, path) && path[0] ? path : NULL;
 }
 
 MBCHAR *CivPaths::GetScenarioRootPath(MBCHAR *path)
 {
-	MBCHAR          temp[_MAX_PATH];
-	MBCHAR const *  s  = _fullpath(temp, m_scenariosPath, _MAX_PATH);
-	Assert(s);
-	if (s)
-	{
-		strcpy(path, temp);
-	}
-
-	return path;
+	return BuildPath(path, {m_scenariosPath}) ? path : NULL;
 }
 
 void CivPaths::SetCurScenarioPath(const MBCHAR *path)

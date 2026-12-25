@@ -238,7 +238,6 @@ typedef struct hwnd_t* HWND;
 
 
 /* stub functions */
-char* _fullpath(char*, const char*, size_t);
 void _splitpath(const char*,char*,char*,char*,char*);
 void CopyRect(RECT *dest, RECT *src);
 uint32 GetTickCount();
