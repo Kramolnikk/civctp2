@@ -299,6 +299,7 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 
 	CivArchive	archive;
 	archive.SetStore();
+	archive.m_gameFile = true;
 
 	Assert(k_MAX_PLAYERS > 0);
 	if (k_MAX_PLAYERS <= 0) {
@@ -480,6 +481,13 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 
 	PROGRESS( 360 );
 
+	if (!archive.m_error.empty())
+	{
+		if (showProgress) ProgressWindow::EndProgress(g_theProgressWindow);
+		c3errors_Notify(g_theStringDB->GetNameStr("SAVE_ERROR"), archive.m_error.c_str());
+		return GAMEFILE_ERR_STORE_FAILED;
+	}
+
 	std::unique_ptr<SaveInfo> automatic;
 	if (!info)
 	{
@@ -546,7 +554,7 @@ bool GameFile::RestoreGame(SaveInfo &info, CivArchive &archive, sint32 version)
 
 	g_saveFileVersion = version;
 	SetProfileFromExtendedInfo(&info);
-	archive.m_restoringGame = true;
+	archive.m_gameFile = true;
 	g_civApp->InitializeGame(&archive);
 	if (!g_civApp->IsGameLoaded())
 	{
@@ -567,8 +575,8 @@ bool GameFile::RestoreGame(SaveInfo &info, CivArchive &archive, sint32 version)
 			g_soundManager->EnableMusic();
 		else
 			g_soundManager->DisableMusic();
-		if (!archive.m_loadError.empty())
-			c3errors_Notify(g_theStringDB->GetNameStr("LOAD_ERROR"), archive.m_loadError.c_str());
+		if (!archive.m_error.empty())
+			c3errors_Notify(g_theStringDB->GetNameStr("LOAD_ERROR"), archive.m_error.c_str());
 	}
 	// In-memory loads and future saves always use the running build's layout.
 	g_saveFileVersion = gamefile_CurrentVersion();

@@ -64,6 +64,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "ArchiveText.h"
 #include "SlicEngine.h"
 
 #include <iterator>
@@ -389,6 +390,12 @@ void SlicEngine::Serialize(CivArchive &archive)
 		m_doResearchOnUnblank = archive.GetUINT8();
 		archive >> m_researchOwner;
 		archive.Load((uint8*)m_researchText, sizeof(m_researchText));
+		if (!memchr(m_researchText, 0, sizeof(m_researchText)) ||
+		    !Utf8::Valid(m_researchText, strlen(m_researchText)))
+		{
+			archive.Reject("Invalid UTF-8 in the research prompt.");
+			m_researchText[0] = 0;
+		}
 
 		m_currentKeyTrigger = KEY_UNDEFINED;
 	}
@@ -2597,7 +2604,7 @@ void SlicEngine::CheckPendingResearch()
 
 void SlicEngine::AddResearchOnUnblank(sint32 owner, const MBCHAR *text)
 {
-	strcpy(m_researchText, text);
+	Utf8::Copy(m_researchText, sizeof(m_researchText), text);
 	m_researchOwner = owner;
 	m_doResearchOnUnblank = TRUE;
 }

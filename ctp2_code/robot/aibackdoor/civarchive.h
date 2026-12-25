@@ -82,8 +82,8 @@ private:
 		REFCOUNT_TYPE m_refCount;
 
 		bool	m_bIsStoring ;
-		bool    m_restoringGame = false;
-		std::string m_loadError;
+		bool    m_gameFile = false;
+		std::string m_error;
 
 		size_t	m_ulAllocated,
 				m_ulLength ;
@@ -106,6 +106,8 @@ public:
 		void Reject(const char *format, ...);
 		void CheckLoad() const;
 		void StopLoading(const char *reason);
+		// Read-only view, valid while the archive remains in load mode.
+		const uint8 *ReadBytes(size_t count);
 		uint8 *GetStream(void) { return (m_pbBaseMemory) ; }
 		size_t StreamLen(void) { return (m_ulLength) ; }
 		void DumpStream(const MBCHAR* fileName);

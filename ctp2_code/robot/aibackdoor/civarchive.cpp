@@ -151,18 +151,18 @@ TypeCheck(TYPE_CHECK_ARRAY);
 
 void CivArchive::Reject(const char *format, ...)
 {
-	if (!m_loadError.empty()) return;
+	if (!m_error.empty()) return;
 	va_list args;
 	va_start(args, format);
-	m_loadError = TextFormat::VFormat(format, args);
+	m_error = TextFormat::VFormat(format, args);
 	va_end(args);
-	if (!m_restoringGame)
-		c3errors_FatalDialog("Archive", "%s", m_loadError.c_str());
+	if (!m_gameFile)
+		c3errors_FatalDialog("Archive", "%s", m_error.c_str());
 }
 
 void CivArchive::CheckLoad() const
 {
-	if (!m_loadError.empty()) throw LoadError();
+	if (!m_error.empty()) throw LoadError();
 }
 
 void CivArchive::StopLoading(const char *reason)
@@ -171,23 +171,26 @@ void CivArchive::StopLoading(const char *reason)
 	CheckLoad();
 }
 
-void CivArchive::Load(uint8 *pbData, size_t ulLen)
+const uint8 *CivArchive::ReadBytes(size_t count)
 {
 #ifdef ARCHIVE_TYPE_CHECK
 	TypeCheck(TYPE_CHECK_ARRAY);
-#endif // ARCHIVE_TYPE_CHECK
-
+#endif
 	Assert(!m_bIsStoring);
 	const size_t offset = m_pbInsert - m_pbBaseMemory;
-	if (offset > m_ulLength || ulLen > m_ulLength - offset)
-	{
+	if (offset > m_ulLength || count > m_ulLength - offset)
 		StopLoading("Unexpected end of saved data.");
-		return;
-	}
+	const uint8 *bytes = m_pbInsert;
+	m_pbInsert += count;
+	return bytes;
+}
+
+void CivArchive::Load(uint8 *pbData, size_t ulLen)
+{
+	const uint8 *bytes = ReadBytes(ulLen);
 	if (ulLen == 0) return;
 	Assert(pbData);
-	memcpy(pbData, m_pbInsert, ulLen) ;
-	m_pbInsert += ulLen ;
+	memcpy(pbData, bytes, ulLen);
 }
 
 #ifndef HUNT_SERIALIZE

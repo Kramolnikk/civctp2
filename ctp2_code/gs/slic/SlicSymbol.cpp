@@ -33,6 +33,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "ArchiveText.h"
 #include "Utf8.h"
 #include "TextFormat.h"
 #include "SlicSymbol.h"
@@ -952,7 +953,6 @@ void SlicSymbolData::SetString(MBCHAR const * str)
 
 void SlicSymbolData::Serialize(CivArchive &archive)
 {
-	MBCHAR buf[_MAX_PATH];
 
 	if(archive.IsStoring())
 	{
@@ -977,16 +977,7 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 				break;
 
 			case SLIC_SYM_FUNC:
-				{
-					uint16 len = (m_val.m_function_object)
-					             ?  static_cast<uint16>(strlen(m_val.m_function_object->GetName()))
-					             : 0;
-					archive << len;
-					if (len > 0)
-					{
-						archive.Store((uint8*)m_val.m_function_object->GetName(), len);
-					}
-				}
+				ArchiveText::StoreCounted<uint16>(archive, m_val.m_function_object ? m_val.m_function_object->GetName() : NULL, "script function");
 				break;
 
 			case SLIC_SYM_REGION:
@@ -995,15 +986,7 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 				break;
 
 			case SLIC_SYM_STRING:
-				{
-					uint16 len =
-					    (m_val.m_hard_string) ?  static_cast<uint16>(strlen(m_val.m_hard_string)) : 0;
-					archive << len;
-					if (len > 0)
-					{
-						archive.Store((uint8*)m_val.m_hard_string, len);
-					}
-				}
+				ArchiveText::StoreCounted<uint16>(archive, m_val.m_hard_string, "script string");
 				break;
 
 			case SLIC_SYM_ARRAY:
@@ -1023,15 +1006,7 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 
 			case SLIC_SYM_UFUNC:
 			case SLIC_SYM_ID:
-				{
-					uint16 len =
-					    (m_val.m_segment) ?  static_cast<uint16>(strlen(m_val.m_segment->GetName())) : 0;
-					archive << len;
-					if (len > 0)
-					{
-						archive.Store((uint8*)m_val.m_segment->GetName(), len);
-					}
-				}
+				ArchiveText::StoreCounted<uint16>(archive, m_val.m_segment ? m_val.m_segment->GetName() : NULL, "script identifier");
 				break;
 
 			case SLIC_SYM_POP:
@@ -1047,8 +1022,6 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 	}
 	else
 	{
-		uint16  len;
-
 		m_type = (SLIC_SYM)archive.GetUINT8();
 		switch (GetType() == SLIC_SYM_UNDEFINED ? m_type : GetType())
 		{
@@ -1068,29 +1041,26 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 				break;
 
 			case SLIC_SYM_FUNC:
-				archive >> len;
-				if(len > 0) {
-					archive.Load((uint8*)buf, len);
-				}
-				buf[len] = 0;
-				m_val.m_function_object = g_slicEngine->GetFunction(buf);
-				Assert(m_val.m_function_object);
+			{
+				const std::string name = ArchiveText::LoadCounted<uint16>(archive, "script function");
+				m_val.m_function_object = g_slicEngine->GetFunction(name.c_str());
+				if (!m_val.m_function_object)
+					archive.Reject("Unknown script function '%s'.", name.c_str());
 				break;
+			}
+
 			case SLIC_SYM_REGION:
 			case SLIC_SYM_COMPLEX_REGION:
 
 				Assert(FALSE);
 				break;
 			case SLIC_SYM_STRING:
-				archive >> len;
-				if(len == 0)
-					m_val.m_hard_string = NULL;
-				else {
-					m_val.m_hard_string = new MBCHAR[len + 1];
-					archive.Load((uint8*)m_val.m_hard_string, len);
-					m_val.m_hard_string[len] = 0;
-				}
+			{
+				const std::string text = ArchiveText::LoadCounted<uint16>(archive, "script string");
+				m_val.m_hard_string = text.empty() ? NULL : ArchiveText::Copy(text);
 				break;
+			}
+
 			case SLIC_SYM_ARRAY:
 				m_val.m_array = new SlicArray(archive);
 				break;
@@ -1104,15 +1074,12 @@ void SlicSymbolData::Serialize(CivArchive &archive)
 				break;
 			case SLIC_SYM_UFUNC:
 			case SLIC_SYM_ID:
-				archive >> len;
-				if(len > 0) {
-					archive.Load((uint8*)buf, len);
-					buf[len] = 0;
-					m_val.m_segment = g_slicEngine->GetSegment(buf);
-				} else {
-					m_val.m_segment = NULL;
-				}
+			{
+				const std::string name = ArchiveText::LoadCounted<uint16>(archive, "script identifier");
+				m_val.m_segment = name.empty() ? NULL : g_slicEngine->GetSegment(name.c_str());
 				break;
+			}
+
 			case SLIC_SYM_POP:
 			case SLIC_SYM_PATH:
 				Assert(FALSE);
