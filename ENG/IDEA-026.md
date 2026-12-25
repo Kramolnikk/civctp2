@@ -12,11 +12,11 @@ If the setting is missing, saving the profile adds `auto`. The reference file `c
 
 | Value | Behavior |
 |---|---|
-| `auto` | Selects the character set from the Windows system ANSI code page; the default |
+| `auto` | Selects the character set from the Windows system ANSI code page (default) |
 | `default` | Retains each font's previous character set |
 | `windows-N` | Explicitly selects a supported Windows code page numbered N |
 
-Values are case-insensitive; `legacy` is accepted as an alias for `default`. Symbol fonts retain their character set.
+Values are case-insensitive. `legacy` is accepted as an alias for `default`. Symbol fonts retain their character set.
 
 ## Examples
 
@@ -38,18 +38,18 @@ Values are case-insensitive; `legacy` is accepted as an alias for `default`. Sym
 | `windows-950` | Traditional Chinese Big5 |
 | `windows-1361` | Korean Johab |
 
-Use the number from the [Microsoft reference](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers), not the .NET name. For example, `shift_jis` uses `windows-932` here. The `windows-N` form is this setting's syntax.
+Use the number from the [Microsoft reference](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers). For example, the .NET name `shift_jis` corresponds to `windows-932` here. The `windows-N` form is this setting's syntax.
 
 ## Limits
 
 Unknown and unsupported values use `default` behavior. The entered text remains in the profile so it can be corrected while the game is closed.
 
-`windows-65001` is deliberately unsupported: selecting a font character set does not itself add Unicode. The setting also does not implement multibyte processing, right-to-left writing or missing glyphs.
+`windows-65001` is deliberately unsupported. Selecting a font character set alone cannot add Unicode support. The setting also does not implement multibyte processing, right-to-left writing or missing glyphs.
 
 The system code page, game files, network strings, bitmap fonts and FreeType remain unchanged. The Russian bitmap-chat fix is described [separately](https://github.com/Kramolnikk/civctp2/blob/8139defc4758c90e4308453392dbb3c677a0f97b/ENG/GF-025.md).
 
 ## Verification
 
-The numeric examples were mapped to character sets through the Windows API. This checks character-set selection rather than full in-game support for every listed language.
+The numeric examples were mapped to character sets through the Windows API. This checks character-set selection. Each language also needs compatible game data, text handling and glyphs.
 
 With an unknown value and `windows-65001`, the game reached the main menu without crashing. Automatic selection and previous behavior were also compared.

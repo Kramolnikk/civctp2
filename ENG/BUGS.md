@@ -12,6 +12,7 @@
 - [SDL word selection stops at accented letters](AE-255.md)
 - [Black SDL console help text disappears over unexplored tiles](AE-256.md)
 - [The Polish and Czech maps show “Empty” below a city name](AE-257.md)
+- [The Great Library can close the game when searching for words with national characters](AE-268.md)
 - [Select a character set for Windows fonts](IDEA-026.md)
 - [Console help and messages in the selected language](IDEA-072.md)
 - [Scenario titles and descriptions in the selected language](IDEA-073.md)

@@ -1,71 +1,53 @@
-# PR 6. Language fixes
+# Language support in DirectX and SDL
 
-[All reports](BUGS.md) · [Русский](../RU/PR6.md)
+[Details and screenshots](BUGS.md) · [Русский](../RU/PR6.md)
 
-I started working on language support on 18 November, with a setting for Windows fonts. That grew into a shared way to handle text in DirectX and SDL, from reading a language pack to typing a leader’s name and saving a game.
+I started with a Windows font setting on 18 November. @cue4u and I independently took the same approach and both wrote code page tables by hand. Thank you, Martin, for [suggesting](https://github.com/civctp2/civctp2/pull/523#issuecomment-8032747070) that we let the system do the conversion and put the choice in the language database. And a special thanks to @cue4u for [#523](https://github.com/civctp2/civctp2/pull/523). Using a numeric `CodePage` field and building names such as `CP1254` from that number let me remove the last fixed list of code pages from #529.
 
-Thank you, @cue4u, for opening [#523](https://github.com/civctp2/civctp2/pull/523). We independently took the same approach and wrote our code page tables by hand. The discussion on your PR made me realize that neither of us needed to maintain those tables. Following [Martin’s suggestion](https://github.com/civctp2/civctp2/pull/523#issuecomment-8032747070), I replaced my tables with calls to `MultiByteToWideChar` on Windows and `iconv` on Linux.
+This version builds on [cue4u’s change](https://github.com/civctp2/civctp2/commit/b977fd76e667d0f0ed98fcf7ab9df26833eb1680). In #523 the bitmap font already reads letters in the game’s language. Here the same choice applies to measuring and wrapping lines, entering text and converting it back.
 
-[This comparison](https://github.com/Kramolnikk/civctp2/compare/pr6-base-523...pr6-localization-on-523) starts at [cue4u’s original commit](https://github.com/civctp2/civctp2/commit/45f1dff78cdcd9b8e048e2df0a9106893b3b6eee). I’d like to keep #523 independent. If it’s merged, I’ll adapt this branch to the version that lands and leave out anything already covered.
+## What players will see
 
-## Why a German leader could be called “Alexander der GroЯe”
+Select the Greeks in German **DirectX** on Windows with system page 1251. Before you type anything, you see “Alexander der GroЯe”. In the German file `DF` means ß. The Windows field read it as Я. Changing the font could no longer recover the letter. The field now receives Unicode text and the game reads it back in 1252.
 
-Select the Greeks in the German DirectX game on a system using Windows-1251 for non-Unicode programs. The wrong letter could appear before the player typed anything.
+In the Polish **SDL** game, type `Łódź`. Keeping only the low byte of each character gave “Aódz”. The input and clipboard fix in #529 preserves all four letters.
 
-| Before | After |
+| With #523 | With #523 and this revision of #529 |
 |---|---|
-| ![The Cyrillic Я in the German name](../assets/AE-248/de-before.png) | ![Alexander der Große](../assets/AE-248/de-after.png) |
+| ![DirectX · Alexander der GroЯe](../assets/AE-248/de-before.png) | ![DirectX · Alexander der Große](../assets/AE-248/de-after.png) |
+| ![SDL · Aódz](../assets/AE-246/pl-before.png) | ![SDL · Łódź](../assets/AE-246/pl-after.png) |
 
-German text stores ß as `0xDF`. The Windows edit control used the system code page to interpret that byte. On a German system using Windows-1252 it meant ß, so the error could go unnoticed. On Windows-1251 it meant Я. Changing the font could not recover a letter Windows had already misread. The [DirectX fields](AE-248.md) now receive Unicode text and convert edits back using the language pack’s encoding.
+## One choice for the language pack
 
-## What changes in play
+`CivPaths` passes the number from the loaded language record to `TextEncoding`. It builds a table once using `MultiByteToWideChar` on Windows or `iconv` on Linux. To use another ASCII-compatible single-byte page, put its number in `Language.txt` (e.g. `CodePage 1254`) and supply matching resources. The system must support the page and the font must have the glyphs. A missing or unsuitable page leaves the previous byte mapping in place.
 
-- [SDL fields](AE-246.md) preserve “Łódź” when typing, copying and pasting. [Selecting a word](AE-255.md) includes all of “Große” and [works without a preferred language list](AE-254.md).
-- [Chat](AE-249.md) keeps the sender’s name separate from the message. Windows uses the system code page for player messages. Linux uses the active language pack. Network packets still carry no encoding identifier. Players using different code pages can see different letters for the same byte.
-- [Saved games](AE-250.md) use native wide paths on Windows and UTF-8 for new names on Linux. Loading, overwriting and deleting use the original directory entry even if a character cannot be shown in the current language. The save format is unchanged.
-- [Diplomatic reports](AE-252.md) name both parties to a deal. [Trade alerts](AE-253.md) identify the city at its route limit. [Empty build queues](AE-257.md) read “Pusto” in Polish and “Prázdno” in Czech.
-- [Scenario and pack titles and descriptions](IDEA-073.md) are included for five packs and six scenarios in English, German, French, Italian, Spanish, Polish and Czech. Each entry uses the selected language when both lines are available. Otherwise the game shows the original title and description. Saved games keep the original scenario names.
+In [two test packs](AE-237.md), the same byte `D0` gave Ğ in 1254 and Š in 1257 without a rebuild. The previous #529 stopped at 1253. Both samples use English resources and are excluded from this PR.
 
-## Language packs and playtest builds
+Inside the game ß still takes one byte `DF`. On the SDL clipboard it takes two, `C3 9F`. `Next` and `Previous` locate character boundaries for the field. A future move to UTF-8 could change text traversal in one place. Save and network formats stay the same.
 
-SDL now uses the same character boundaries for arrow keys, word selection, Backspace and Delete. The decoder handles movement in both directions. The game still uses single-byte text internally.
+## One change per commit
 
-The game reads `Encoding` from the language database. When it initializes a decoder, it asks `MultiByteToWideChar` on Windows or `iconv` on Linux for the character corresponding to each high byte. It keeps the result for measuring, drawing and editing text. Undefined bytes retain their original values.
-
-An optional [`Encoding` field in Language.txt](AE-237.md) replaces the directory-name check in #523. Czech and Polish use Windows-1250, the other five enabled languages use Windows-1252. The decoder also supports Windows-1251 and Windows-1253. Packs without a recognized encoding retain the legacy mapping. Twelve Czech and Polish entries use spellings available in Windows-1250. No fonts or Russian translation are bundled.
-
-[`FontCharset`](IDEA-026.md) is an optional Windows font setting in `userprofile.txt`. Its default is `auto`. It affects font selection. The language pack determines how game text is decoded.
-
-[Playtest help and diagnostics](IDEA-072.md) add 287 strings to each of the nine language directories. Commands stay the same. SDL [draws the command buttons with its bitmap font](AE-247.md) and [keeps help legible over unexplored tiles](AE-256.md). The console stays disabled in Final builds.
-
-## Verification
-
-I compared all 256 byte values in each of the four code pages with the previous mappings. All 1,024 matched in Win32 DirectX, Win32 SDL and Linux ARM64. I also checked typing in SDL on Windows and Linux ARM64 in the seven enabled languages and with a separate Russian pack.
-
-### Earlier checks on this branch
-
-Win32 DirectX and SDL builds passed. In SDL on Windows 10, all twelve combinations of three save names (“Łódź”, “Томск”, “Große”) and four system code pages (1250–1253) preserved both folder and file names. The same German leader sent “Łódź”, “Привет”, “Grüße” and “Αθήνα” under the corresponding code pages.
-
-On x86-64 and ARM64 Linux, in-game checks covered the seven enabled languages and a separate Russian pack. They included leader names, clipboard operations, Great Library search, credits, playtest help, local chat display and reopening Polish and Russian saves. The two Linux machines also exchanged Polish messages in both directions in the LAN lobby and during a game.
-
-In a four-player LAN game on two Windows systems and two Linux systems (x86-64 and ARM64), each player received messages from all three peers using a common code page. A second game with German, Polish and Russian interfaces was saved and resumed from the lobby with the same cities and units.
-
-## Input after #523
-
-The font can already draw these Polish letters. SDL used to lose them during input, before drawing. Both screenshots show “Łódź” typed in the Polish game on Linux.
-
-| #523 | With the input fix |
+| Area | What changes |
 |---|---|
-| ![Aódz](../assets/AE-246/input-523.png) | ![Łódź](../assets/AE-246/input-fixed.png) |
+| [Console help](IDEA-072.md) | Only `_PLAYTEST` builds load the 287 strings, after the regular strings receive their IDs. |
+| [Windows fonts](IDEA-026.md) | `FontCharset` selects the GDI character set independently. |
+| [Game language](AE-237.md) | Fonts, measurement and input share a decoder. Corrects 12 Czech and Polish entries. |
+| [SDL fields](AE-246.md) | Typing, copying and cutting preserve letters. An invalid paste leaves the selection intact. |
+| [SDL labels](AE-247.md) | Centered labels in the command window use the game’s bitmap font. |
+| [DirectX fields](AE-248.md) | Names and search queries pass through Unicode Windows controls. |
+| [Chat](AE-249.md) | The name and message are drawn separately in the history and above the map. |
+| [Save names](AE-250.md) | Loading, overwriting and deleting use the selected entry’s exact path even when two labels look alike. |
+| [Diplomacy](AE-252.md) | Tribute and technology sale reports name both parties. |
+| [Trade](AE-253.md) | The alert names the city at its route limit. |
+| [System language](AE-254.md) | Word selection works even when SDL returns no preferred languages. |
+| [Word boundaries](AE-255.md) | Caret movement and selection recognize the letters inside `Große`. |
+| [Help background](AE-256.md) | SDL console text stays legible over unexplored tiles. |
+| [Build queue](AE-257.md) | The map reads “Pusto” in Polish and “Prázdno” in Czech. |
+| [Scenarios](IDEA-073.md) | Five packs and six scenarios have localized titles and descriptions. Loading still uses the original names. |
+| [Great Library search](AE-268.md) | Search uses the language’s case mapping and handles “Электричество” without closing the game. |
 
-## Map and Great Library
+## Checks and compatibility
 
-The left column shows the original master and the right column shows the same text with the shared decoder. The rendering work in #523 addresses the same problem.
+I checked all seven enabled languages and the separate [Russian translation](https://github.com/civctp2/civctp2/pull/531) in Win32 DirectX, Win32 SDL and Linux SDL on x86-64 and ARM64. On each platform all 1,024 values for pages 1250–1253 matched an independent conversion in both directions.
 
-[AE-237](AE-237.md) — map labels and Great Library articles now use the selected language’s encoding. For example, Czech “Elektøina” now reads “Elektřina”, Polish “narzêdzi” reads “narzędzi”, and French “œufs” displays the ligature œ in place of an empty box.
-
-From top to bottom, the rows show Czech (CS), Polish (PL) and French (FR). The two columns show the same six excerpts from the Great Library.
-
-| Before | After |
-|---|---|
-| ![Czech, Polish and French text (before)](../assets/AE-237/before.png) | ![Czech, Polish and French text (after)](../assets/AE-237/after.png) |
+In a four-machine game with page 1251 on all four, everyone could read names and messages. For chat on the map, Windows uses the system code page and Linux uses the game’s language page. With different pages the same bytes can produce different letters. Network packets still carry no code page identifier.
