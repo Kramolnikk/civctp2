@@ -314,6 +314,7 @@ BOOL aui_TextField::SetFieldText(const MBCHAR *text, size_t caretPos)
 	return success;
 #else
 	if (!text || !Utf8::Valid(text, strlen(text))) return FALSE;
+	CancelPreview();
 	const size_t length = Utf8::Copy(m_Text, m_maxFieldLen, text);
 	// Inserting a joiner or a mark can merge adjacent clusters.
 	m_selStart = m_selEnd = Utf8::Graphemes(m_Text).Ceil(std::min(caretPos, length));
@@ -406,6 +407,9 @@ aui_Control *aui_TextField::SetKeyboardFocus( void )
 
 AUI_ERRCODE aui_TextField::ReleaseKeyboardFocus( void )
 {
+#ifdef __AUI_USE_SDL__
+	CancelPreview();
+#endif
 	m_blink = FALSE;
 	m_blinkThisFrame = FALSE;
 	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
@@ -507,9 +511,29 @@ AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 
 	SDL_Surface* SDLsurf = static_cast<aui_SDLSurface*>(surface)->DDS();
 
-	MBCHAR* text     =  m_Text     + m_viewStart;
-	size_t  selStart = (m_selStart > m_viewStart) ? m_selStart - m_viewStart : 0;
-	size_t  selEnd   = (m_selEnd   > m_viewStart) ? m_selEnd   - m_viewStart : 0;
+	// The input method temporarily draws over the selection. Only a
+	// committed SDL_TEXTINPUT changes the field, its selection or clipboard.
+	const bool composing = !m_preedit.empty() && GetKeyboardFocus() == this;
+	std::string preview;
+	const char *text = m_Text;
+	size_t view = m_viewStart;
+	size_t begin = m_selStart;
+	size_t end = m_selEnd;
+	size_t caret = end;
+	if (composing)
+	{
+		if (begin > end) std::swap(begin, end);
+		preview.assign(m_Text).replace(begin, end - begin, m_preedit);
+		text = preview.c_str();
+		const Utf8::Graphemes stops(text);
+		caret = stops.Ceil(begin + m_preeditCaret);
+		end = stops.Ceil(begin + m_preedit.size());
+		begin = stops.Floor(begin);
+		view = VisibleStart(text, std::min(view, begin), caret);
+	}
+	text += view;
+	const size_t selStart = begin > view ? begin - view : 0;
+	const size_t selEnd = end > view ? end - view : 0;
 
 	// Fill background
 	SDL_Rect r1 = { rect.left, rect.top, rect.right-rect.left, rect.bottom-rect.top };
@@ -519,12 +543,12 @@ AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 		k_AUI_BITMAPFONT_DRAWFLAG_JUSTLEFT,
 		winTextColor, 0, selStart, selEnd, winHighLightTextColor, winHighLightColor);
 
-	// Calculate caret position
-	// ToDo: Implement multiline
-	char save    = text[selEnd];
-	text[selEnd] = '\0';
-	int offset   = m_Font->GetStringWidth(text);
-	text[selEnd] = save;
+	const int offset = m_Font->GetStringWidth(std::string(text, caret - view).c_str());
+	if (GetKeyboardFocus() == this)
+	{
+		SDL_Rect input = { m_window->X() + rect.left + offset, m_window->Y() + rect.top, 1, m_height };
+		SDL_SetTextInputRect(&input);
+	}
 
 	// Draw blinking caret
 	if (m_blink && GetKeyboardFocus() == this)
@@ -541,23 +565,26 @@ AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 }
 
 #if defined(__AUI_USE_SDL__)
-void aui_TextField::UpdateView()
+size_t aui_TextField::VisibleStart(const char *text, size_t view, size_t caret) const
 {
-	// A count of bytes hidden on the right cannot be added to the left
-	// offset. Advance by complete characters until the caret fits.
-	if (m_viewStart > m_selEnd) m_viewStart = m_selEnd;
-	const char *end = m_Text + m_selEnd;
-	const Utf8::Graphemes stops(m_Text);
-	while (m_viewStart < m_selEnd)
+	if (view >= caret) return caret;
+	const char *end = text + caret;
+	const Utf8::Graphemes stops(text);
+	while (view < caret)
 	{
-		const char *start = m_Text + m_viewStart;
-		const char *visible = start;
+		const char *visible = text + view;
 		RECT rect = { 0, 0, m_width - 1, m_height };
 		POINT pen = { 0, 0 };
 		m_Font->GetLineInfo(&rect, &pen, NULL, NULL, &visible, end, true, true);
 		if (visible == end) break;
-		m_viewStart = stops.Right(m_viewStart);
+		view = stops.Right(view);
 	}
+	return view;
+}
+
+void aui_TextField::UpdateView()
+{
+	m_viewStart = VisibleStart(m_Text, m_viewStart, m_selEnd);
 	m_blink = TRUE;
 }
 #endif
@@ -636,6 +663,7 @@ void aui_TextField::MouseLDragOutside(aui_MouseEvent * mouseData)
 void aui_TextField::MouseLGrabInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
+	CancelPreview();
 	aui_Win::MouseLGrabInside(mouseData);
 
 	m_selEnd = MouseOffset(*mouseData, true);
@@ -660,6 +688,7 @@ size_t aui_TextField::FindBoundary(size_t offset, TextStep step) const
 void aui_TextField::MouseLDoubleClickInside(aui_MouseEvent * mouseData)
 {
 	if ( IsDisabled() ) return;
+	CancelPreview();
 	aui_Win::MouseLGrabInside(mouseData);
 
 	const Utf8::Graphemes stops(m_Text);
@@ -703,6 +732,7 @@ void aui_TextField::SetSelection(size_t start, size_t end)
 	SendMessage( m_hwnd, EM_SETSEL, (WPARAM)start, (LPARAM)end);
 	UpdateWindow( m_hwnd );
 #else
+	CancelPreview();
 	const Utf8::Graphemes stops(m_Text);
 	m_selStart = stops.Floor(start);
 	m_selEnd = stops.Floor(end);
@@ -907,9 +937,43 @@ int CALLBACK EnumTextFontsProc( LOGFONT *lplf, TEXTMETRIC *lptm, DWORD dwType, L
 	return TRUE;
 }
 #elif defined(__AUI_USE_SDL__)
+void aui_TextField::PreviewText(const char *text, int start, int length)
+{
+	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
+	m_preedit.clear();
+	if (!text || IsDisabled() || m_passwordReady) return;
+
+	const char *end = text + strlen(text);
+	if (!Utf8::Valid(text, end - text)) return;
+	m_preedit.assign(text, end);
+
+	// SDL describes a cursor or selection in characters, not UTF-8 bytes.
+	// An unspecified position means the end of the pending text.
+	const char *cursor = start < 0 ? end : text;
+	size_t count = size_t(std::max(0, start)) + size_t(std::max(0, length));
+	uint32_t code;
+	while (cursor < end && count)
+	{
+		Utf8::Read(cursor, end, code);
+		--count;
+	}
+	m_preeditCaret = cursor - text;
+}
+
+void aui_TextField::CancelPreview()
+{
+	if (m_preedit.empty()) return;
+	m_preedit.clear();
+	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
+#if SDL_VERSION_ATLEAST(2, 0, 22)
+	if (GetKeyboardFocus() == this) SDL_ClearComposition();
+#endif
+}
+
 bool aui_TextField::HandleText(const char *text)
 {
 	if (GetKeyboardFocus() != this || IsDisabled()) return false;
+	PreviewText(NULL, 0, 0);
 	const size_t start = std::min(m_selStart, m_selEnd);
 	const size_t end = std::max(m_selStart, m_selEnd);
 	const size_t count = strlen(text);

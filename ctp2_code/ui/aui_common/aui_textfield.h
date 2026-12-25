@@ -143,6 +143,11 @@ protected:
 	WNDPROC m_windowProc = NULL;
 #else
 	bool HandleText(const char *text) override;
+	void PreviewText(const char *text, int start, int length) override;
+	void CancelPreview();
+	size_t VisibleStart(const char *text, size_t view, size_t caret) const;
+	std::string m_preedit;
+	size_t m_preeditCaret = 0;
 	enum class TextStep { Left, Right, WordLeft, WordRight };
 	size_t FindBoundary(size_t offset, TextStep step) const;
 	bool ReplaceRange(size_t start, size_t end, const std::string &bytes);

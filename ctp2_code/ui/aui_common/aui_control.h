@@ -287,6 +287,7 @@ public:
 #ifdef __AUI_USE_SDL__
 	// Committed text can contain several scalars and is distinct from a shortcut.
 	virtual bool HandleText(const char *) { return false; }
+	virtual void PreviewText(const char *, int, int) {}
 #endif
 
 
