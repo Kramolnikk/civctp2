@@ -27,7 +27,8 @@ struct ScenarioText {
 
 struct Scenario {
 	// Stable across translations and installation roots. Empty if not portable.
-	std::string SaveKey() const;
+	const std::string &SaveKey() const { return m_key; }
+	std::string m_key;
 	MBCHAR		m_path[_MAX_PATH];
 	MBCHAR		m_name[k_SCENARIO_NAME_MAX];
 	MBCHAR		m_description[k_SCENARIO_DESC_MAX];
@@ -61,7 +62,7 @@ public:
 	~CivScenarios();
 
 	void	LoadScenarioData(Scenario *scenario, MBCHAR *scenPath);
-	void	LoadScenarioPackData(ScenarioPack *pack, MBCHAR *packPath);
+	void	LoadScenarioPackData(ScenarioPack *pack, const class SavePath &packPath);
 	void	LoadData(void);
 
 	void	ClearData(void);

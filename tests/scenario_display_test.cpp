@@ -1,5 +1,6 @@
 #include "../ctp2_code/gs/fileio/ScenarioDisplay.h"
 #include "../ctp2_code/gs/fileio/ScenarioCalendar.h"
+#include "../ctp2_code/gs/fileio/ScenarioCatalog.h"
 #include <cassert>
 #include <string>
 
@@ -16,6 +17,33 @@ int main()
 	const SavePath folder = SavePath::FromUtf8(u8"Пакет 風");
 	const SavePath local = folder.Child(u8"українська");
 	assert(folder.EnsureDirectory() && local.EnsureDirectory());
+	assert(ScenarioCatalog::Slot("sCeN0042") == 42);
+	for (const char *bad : {"SCEN123", "SCEN00000", "scen-123", "test0001", "scen009a"})
+		assert(ScenarioCatalog::Slot(bad) == -1);
+
+	const char *info = "scenario.txt";
+	for (const char *part : {"Scen0001", "SCEN0000", "scen0003", "mod0000"})
+	{
+		const SavePath child = folder.Child(part);
+		assert(child.EnsureDirectory());
+		Write(child.Child(info), "Original\nDescription\n");
+	}
+	const auto found = ScenarioCatalog::List(folder, 3, info, 260);
+	assert(found.size() == 2);
+	assert(found[0].folder == folder.Child("SCEN0000"));
+	assert(found[0].key == u8"Пакет 風/scen0000" && found[1].key == u8"Пакет 風/scen0001");
+	assert(ScenarioCatalog::List(folder, 0, info, 260).empty());
+	assert(ScenarioCatalog::List(folder, 10001, info, 260).empty());
+	assert(ScenarioCatalog::List(folder, 3, info, found[0].key.size()).empty());
+	const SavePath duplicate = folder.Child("scen0000");
+	// Win32 rejects a spelling that aliases an existing directory.
+	if (!duplicate.Empty() && !duplicate.Exists())
+	{
+		assert(duplicate.EnsureDirectory());
+		Write(duplicate.Child(info), "Ambiguous\nDescription\n");
+		const auto unique = ScenarioCatalog::List(folder, 3, info, 260);
+		assert(unique.size() == 1 && unique[0].key == found[1].key);
+	}
 	const char *fileName = "packlist.txt";
 	char name[40] = {}, description[64] = {};
 	auto caption = [&](FILE *f) { return ReadCaption(f, name, description); };
