@@ -97,6 +97,11 @@ size_t Utf8::Graphemes::Right(size_t offset, bool word) const
 	return m_stops[i].offset;
 }
 
+bool Utf8::DefaultIgnorable(uint32_t code)
+{
+	return code >= 0xad && utf8proc_get_property(code)->ignorable;
+}
+
 uint32_t Utf8::NextGlyph(const char *&cursor, const char *end)
 {
 	uint32_t code = Next(cursor, end);

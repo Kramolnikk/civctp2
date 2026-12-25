@@ -33,6 +33,8 @@ namespace Utf8
 		size_t Index(size_t offset) const;
 	};
 
+	bool DefaultIgnorable(uint32_t code);
+
 	// If consecutive scalars compose to one glyph, measure and paint it
 	// together, keeping all cursor and selection positions in the source.
 	uint32_t NextGlyph(const char *&cursor, const char *end);

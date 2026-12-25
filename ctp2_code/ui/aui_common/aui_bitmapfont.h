@@ -232,6 +232,8 @@ public:
 
 protected:
 
+	aui_Surface *ReserveGlyph(sint32 width);
+
 	MBCHAR m_descriptor[ k_AUI_BITMAPFONT_MAXDESCLEN + 1 ];
 
 	MBCHAR		m_ttffile[ MAX_PATH + 1 ];

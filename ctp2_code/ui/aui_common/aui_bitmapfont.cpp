@@ -50,6 +50,7 @@
 #include "c3.h"
 #include "Utf8.h"
 #include "Graphemes.h"
+#include "HexFont.h"
 #include "aui_bitmapfont.h"
 #include "CivPaths.h"
 
@@ -64,6 +65,29 @@
 
 namespace
 {
+	// One optional face shared by all sizes. Keeping the original files
+	// sufficient for startup also lets packagers omit the fallback.
+	const HexFont::Glyph *Fallback(uint32 code)
+	{
+		static const HexFont font = []() {
+			HexFont result;
+			MBCHAR path[MAX_PATH + 1];
+			if (g_civPaths && g_civPaths->FindFile(C3DIR_FONTS, "unifont.hex", path,
+			                                    true, false, false, false))
+			{
+				FILE *file = fopen(path, "rb");
+				if (file)
+				{
+					if (!result.Load(file))
+						fprintf(stderr, "Ignoring malformed fallback font %s\\n", path);
+					fclose(file);
+				}
+			}
+			return result;
+		}();
+		return font.Find(code);
+	}
+
     bool    SUPPORT_MBCS      = false;
     bool    SUPPORT_UNICODE   = false;
 }
@@ -449,11 +473,27 @@ sint32 aui_BitmapFont::SetBaseLine( sint32 baseLine )
 	return prevBaseLine;
 }
 
-aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 codePoint)
+aui_Surface *aui_BitmapFont::ReserveGlyph(sint32 width)
 {
-	// FreeType 1 accepts a 16-bit character index. Never alias supplementary
-	// characters to unrelated letters in the BMP by dropping the high bits.
-	const uint32 c = codePoint <= 0xffff ? codePoint : 0xfffd;
+	if (width < 0 || width >= k_AUI_BITMAPFONT_SURFACEWIDTH) return NULL;
+	if (!m_surfaceList->L() || m_curOffset + width >= k_AUI_BITMAPFONT_SURFACEWIDTH)
+	{
+		AUI_ERRCODE status = AUI_ERRCODE_OK;
+		aui_Surface *cache = new aui_Surface(&status, k_AUI_BITMAPFONT_SURFACEWIDTH,
+		                                     m_maxHeight, 8);
+		if (!AUI_NEWOK(cache, status))
+		{
+			delete cache;
+			return NULL;
+		}
+		m_surfaceList->AddTail(cache);
+		m_curOffset = 0;
+	}
+	return m_surfaceList->GetTail();
+}
+
+aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 c)
+{
 	GlyphInfo *gi = &m_glyphs[c];
 	if (!gi->surface)
 	{
@@ -474,6 +514,35 @@ aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 codePoint)
 
 		gi->c = c;
 
+		// FreeType 1 takes a 16-bit character code. Keep the whole scalar as
+		// cache key, including for glyphs from supplementary planes.
+		uint16 index = c <= 0xffff ? TT_Char_Index(m_ttCharMap, static_cast<uint16>(c)) : 0;
+		if (!index && c >= 0xa0)
+		{
+			const HexFont::Glyph *glyph = Fallback(c);
+			if (glyph && m_maxHeight > 0)
+			{
+				const sint32 height = m_maxHeight < 16 ? m_maxHeight : (m_maxHeight / 16) * 16;
+				const sint32 width = (glyph->width * height + 15) / 16;
+				const sint32 top = std::min<sint32>(m_maxHeight - height,
+					std::max<sint32>(0, m_baseLine - (13 * height + 8) / 16));
+				aui_Surface *page = ReserveGlyph(width);
+				if (!page) return NULL;
+				SetRect(&gi->bbox, m_curOffset, top, m_curOffset + width, top + height);
+				void *pixels = NULL;
+				if (!AUI_SUCCESS(page->Lock(&gi->bbox, &pixels, 0))) return NULL;
+				glyph->Draw(static_cast<uint8 *>(pixels), page->Pitch(), width, height);
+				if (!AUI_SUCCESS(page->Unlock(pixels))) return NULL;
+				gi->surface = page;
+				gi->advance = static_cast<sint16>(width);
+				gi->bearingX = 0;
+				gi->bearingY = static_cast<sint16>(top - m_baseLine);
+				m_curOffset += width;
+				return gi;
+			}
+			if (c > 0xffff) index = TT_Char_Index(m_ttCharMap, 0xfffd);
+		}
+
 		TT_Glyph ttGlyph;
 		ttGlyph.z = NULL;
 		sint32 error = TT_New_Glyph( m_ttFace, &ttGlyph );
@@ -484,7 +553,7 @@ aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 codePoint)
 		error = TT_Load_Glyph(
 			m_ttInstance,
 			ttGlyph,
-			TT_Char_Index( m_ttCharMap, static_cast<uint16>(c) ),
+			index,
 			TTLOAD_DEFAULT );
 		Assert( error == 0 );
 		if ( error ) goto Error;
@@ -505,29 +574,10 @@ aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 codePoint)
 		gi->bearingY = static_cast<sint16>(-ttMetrics.bearingY / 64);
 		gi->advance = (sint16)floor( (double)ttMetrics.advance / 64.0 + 0.5 );
 
-		uint32 nextOffset;
-		nextOffset = m_curOffset + gi->bbox.right - (gi->bbox.left < 0 ? gi->bbox.left : 0);
-
-		if ( !m_surfaceList->L()
-		||   nextOffset >= k_AUI_BITMAPFONT_SURFACEWIDTH )
-		{
-			aui_Surface *cache;
-
-			cache = new aui_Surface(
-				&errcode,
-				k_AUI_BITMAPFONT_SURFACEWIDTH,
-				m_maxHeight,
-				8 );
-			Assert( AUI_NEWOK(cache,errcode) );
-			if ( !AUI_NEWOK(cache,errcode) ) goto Error;
-
-			m_surfaceList->AddTail( cache );
-
-			nextOffset -= m_curOffset;
-			m_curOffset = 0;
-		}
-
-		gi->surface = m_surfaceList->GetTail();
+		sint32 width;
+		width = gi->bbox.right - std::min<sint32>(0, gi->bbox.left);
+		gi->surface = ReserveGlyph(width);
+		if (!gi->surface) goto Error;
 
 		OffsetRect(
 			&gi->bbox,
@@ -584,11 +634,12 @@ aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 codePoint)
 
 		TT_Done_Glyph( ttGlyph );
 
-		m_curOffset = nextOffset;
+		m_curOffset += width;
 
 		return gi;
 
 	Error:
+		gi->surface = NULL;
 		if ( ttGlyph.z ) TT_Done_Glyph( ttGlyph );
 		return NULL;
 	}
@@ -875,6 +926,11 @@ AUI_ERRCODE aui_BitmapFont::RenderLine(
 
 		const MBCHAR *next = ptr;
 		const uint32 codePoint = Utf8::NextGlyph(next, stop);
+		if (Utf8::DefaultIgnorable(codePoint))
+		{
+			ptr = next;
+			continue;
+		}
 		switch (codePoint)
 		{
 		case '\n':
