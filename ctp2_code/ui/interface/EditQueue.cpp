@@ -46,6 +46,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "TextFit.h"
 #include "TextFormat.h"
 #include "EditQueue.h"
@@ -2969,9 +2970,9 @@ void EditQueue::SetItemDescription(
 			stringutils_Interpret(allocatedText, context, interpretedText);
 			delete [] allocatedText;
 		} else if(greatLibraryText) {
-			strcpy(interpretedText, greatLibraryText);
+			Utf8::Copy(interpretedText, sizeof(interpretedText), greatLibraryText);
 		} else {
-			strcpy(interpretedText, icon->GetStatText());
+			Utf8::Copy(interpretedText, sizeof(interpretedText), icon->GetStatText());
 		}
 
 		hyperTextBox->SetHyperText(interpretedText);

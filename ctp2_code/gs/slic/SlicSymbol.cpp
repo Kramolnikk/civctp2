@@ -33,6 +33,8 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
+#include "TextFormat.h"
 #include "SlicSymbol.h"
 
 #include "c3errors.h"
@@ -608,30 +610,31 @@ BOOL SlicSymbolData::GetComplexRegion(const struct PSlicComplexRegion *&region) 
 
 BOOL SlicSymbolData::GetText(MBCHAR *text, sint32 maxLen) const
 {
+	if (!text || maxLen <= 0) return FALSE;
 	sint32 ival;
 	SlicSymbolData *dataSym;
 
 	switch(GetType()) {
 		case SLIC_SYM_IVAR:
 			GetIntValue(ival);
-			sprintf(text, "%d", ival);
+			std::snprintf(text, maxLen, "%d", ival);
 			break;
 		case SLIC_SYM_STRUCT:
 			dataSym = m_val.m_struct->GetDataSymbol();
 			dataSym->GetText(text, maxLen);
 			break;
 		case SLIC_SYM_STRING:
-			strcpy(text, m_val.m_hard_string);
+			Utf8::Copy(text, maxLen, m_val.m_hard_string);
 			break;
 		case SLIC_SYM_SVAR:
 			if(g_theStringDB->GetNameStr(m_val.m_string_value)) {
-				strcpy(text, g_theStringDB->GetNameStr(m_val.m_string_value));
+				Utf8::Copy(text, maxLen, g_theStringDB->GetNameStr(m_val.m_string_value));
 			} else {
-				sprintf(text, "<Bad String ID %d>", m_val.m_string_value);
+				std::snprintf(text, maxLen, "<Bad String ID %d>", m_val.m_string_value);
 			}
 			break;
 		default:
-			sprintf(text, "??? (Symbol type %d)", GetType());
+			std::snprintf(text, maxLen, "??? (Symbol type %d)", GetType());
 // Added by Martin Gühmann to figure out whether there is a string for a given slic symbol.
 			return FALSE;
 			break;
@@ -642,6 +645,7 @@ BOOL SlicSymbolData::GetText(MBCHAR *text, sint32 maxLen) const
 
 void SlicSymbolData::GetDebugText(MBCHAR *text, sint32 len) const
 {
+	if (!text || len <= 0) return;
 	SlicSymbolData *dataSym;
 	sint32 ival;
 	MapPoint pos;
@@ -652,69 +656,69 @@ void SlicSymbolData::GetDebugText(MBCHAR *text, sint32 len) const
 	switch(GetType()) {
 		case SLIC_SYM_IVAR:
 			GetIntValue(ival);
-			sprintf(text, "%d", ival);
-			break;
-		case SLIC_SYM_SVAR:
-			sprintf(text, "\"%s\"", m_val.m_hard_string);
-			break;
-		case SLIC_SYM_ID:
-			sprintf(text, "'%s'", GetName());
-			break;
-		case SLIC_SYM_FUNC:
-			sprintf(text, "%s()", GetName());
+			Utf8::Copy(text, len, TextFormat::Format("%d", ival).c_str());
 			break;
 		case SLIC_SYM_STRING:
-			sprintf(text, "<%d> ID_%s: \"%s\"", m_val.m_string_value,
+			Utf8::Copy(text, len, TextFormat::Format("\"%s\"", m_val.m_hard_string).c_str());
+			break;
+		case SLIC_SYM_ID:
+			Utf8::Copy(text, len, TextFormat::Format("'%s'", GetName()).c_str());
+			break;
+		case SLIC_SYM_FUNC:
+			Utf8::Copy(text, len, TextFormat::Format("%s()", GetName()).c_str());
+			break;
+		case SLIC_SYM_SVAR:
+			Utf8::Copy(text, len, TextFormat::Format("<%d> ID_%s: \"%s\"", m_val.m_string_value,
 					g_theStringDB->GetIdStr(m_val.m_string_value),
-					g_theStringDB->GetNameStr(m_val.m_string_value));
+					g_theStringDB->GetNameStr(m_val.m_string_value)).c_str());
 			break;
 		case SLIC_SYM_CITY:
 			if(GetCity(city)) {
-				sprintf(text, "City %x: %s", city.m_id,
-						city.GetName());
+				Utf8::Copy(text, len, TextFormat::Format("City %x: %s", city.m_id,
+						city.GetName()).c_str());
 			} else {
-				sprintf(text, "Invalid city (%x?)", m_val.m_city_id);
+				Utf8::Copy(text, len, TextFormat::Format("Invalid city (%x?)", m_val.m_city_id).c_str());
 			}
 			break;
 		case SLIC_SYM_UNIT:
 			if(GetUnit(u)) {
 
-				sprintf(text, "Unit %x: %s", u.m_id,
-						u.IsValid() ? u.GetName() : "<DEAD>");
+				Utf8::Copy(text, len, TextFormat::Format("Unit %x: %s", u.m_id,
+						u.IsValid() ? u.GetName() : "<DEAD>").c_str());
 			} else {
-				sprintf(text, "Invalid unit (%x?)", m_val.m_unit_id);
+				Utf8::Copy(text, len, TextFormat::Format("Invalid unit (%x?)", m_val.m_unit_id).c_str());
 			}
 			break;
 		case SLIC_SYM_ARMY:
 			if(GetArmy(army)) {
-				sprintf(text, "Army %x", army.m_id);
+				Utf8::Copy(text, len, TextFormat::Format("Army %x", army.m_id).c_str());
 			} else {
-				sprintf(text, "Invalid army (%x?)", m_val.m_army_id);
+				Utf8::Copy(text, len, TextFormat::Format("Invalid army (%x?)", m_val.m_army_id).c_str());
 			}
 			break;
 		case SLIC_SYM_LOCATION:
 			if(GetPos(pos)) {
-				sprintf(text, "Location: %d,%d",
+				Utf8::Copy(text, len, TextFormat::Format("Location: %d,%d",
 						pos.x,
-						pos.y);
+						pos.y).c_str());
 			} else {
-				sprintf(text, "Invalid location (%x,%x)?",
+				Utf8::Copy(text, len, TextFormat::Format("Invalid location (%x,%x)?",
 						m_val.m_location.x,
-						m_val.m_location.y);
+						m_val.m_location.y).c_str());
 			}
 			break;
 		case SLIC_SYM_ARRAY:
-			sprintf(text, "Array");
+			Utf8::Copy(text, len, TextFormat::Format("Array").c_str());
 			break;
 		case SLIC_SYM_STRUCT:
 			dataSym = m_val.m_struct->GetDataSymbol();
 			dataSym->GetDebugText(text, len);
 			break;
 		case SLIC_SYM_PLAYER:
-			sprintf(text, "Player");
+			Utf8::Copy(text, len, TextFormat::Format("Player").c_str());
 			break;
 		default:
-			sprintf(text, "???");
+			Utf8::Copy(text, len, TextFormat::Format("???").c_str());
 	}
 }
 

@@ -30,6 +30,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "Utf8.h"
 #include "trademanager.h"
 
 #include "aui.h"
@@ -699,7 +700,7 @@ void TradeManager::UpdateAdviceText()
 				sc.AddGold(data->m_price);
 				sc.AddInt(data->m_caravans);
 
-				MBCHAR interp[k_MAX_NAME_LEN];
+				MBCHAR interp[k_MAX_INTERP_LEN];
 				interp[0] = 0;
 
 				stringutils_Interpret(g_theStringDB->GetNameStr("SELECTED_TRADE_ADVICE"),
@@ -710,10 +711,11 @@ void TradeManager::UpdateAdviceText()
 						SlicContext sc2;
 						sc2.AddInt(data->m_caravans - (p->m_tradeTransportPoints - p->m_usedTradeTransportPoints));
 
-						strcat(interp + strlen(interp), "  ");
+						size_t used = strlen(interp);
+						used += Utf8::Copy(interp + used, sizeof(interp) - used, "  ");
 
 						stringutils_Interpret(g_theStringDB->GetNameStr("NEED_MORE_CARAVANS"),
-											  sc2, interp + strlen(interp));
+											  sc2, interp + used, sizeof(interp) - used);
 					}
 				}
 
@@ -738,7 +740,7 @@ void TradeManager::UpdateAdviceText()
 						walk.Next();
 					}
 
-					MBCHAR interp[k_MAX_NAME_LEN];
+					MBCHAR interp[k_MAX_INTERP_LEN];
 					interp[0] = 0;
 
 					if(maxData) {
@@ -750,9 +752,9 @@ void TradeManager::UpdateAdviceText()
 						stringutils_Interpret(g_theStringDB->GetNameStr("CREATE_ROUTE_ADVICE"),
 											  sc, interp);
 					} else if(m_createData.GetCount() > 0) {
-						strcpy(interp, g_theStringDB->GetNameStr("BUILD_MORE_CARAVANS"));
+						Utf8::Copy(interp, sizeof(interp), g_theStringDB->GetNameStr("BUILD_MORE_CARAVANS"));
 					} else {
-						strcpy(interp, g_theStringDB->GetNameStr("MAXIMUM_TRADE_EFFICIENCY"));
+						Utf8::Copy(interp, sizeof(interp), g_theStringDB->GetNameStr("MAXIMUM_TRADE_EFFICIENCY"));
 					}
 
 					advice->SetHyperText(interp);

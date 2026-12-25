@@ -476,7 +476,7 @@ void DiplomacyWindow::UpdateProposalList(ctp2_ListBox *propList, bool toPlayer)
 							prefix += g_player[toPlayer ? sender : receiver]->m_civilisation->GetCountryName();
 							prefix += ": ";
 
-							MBCHAR summary[3 * k_MAX_INTERP_LEN + 5] = {};
+							std::string summary;
 							GetProposalSummary(propData, sender, receiver, summary, false, response);
 							textStatic->SetText((prefix + summary).c_str());
 						}
@@ -509,8 +509,8 @@ void DiplomacyWindow::UpdateProposalList(ctp2_ListBox *propList, bool toPlayer)
 void DiplomacyWindow::GetProposalDetails(const ProposalData &prop,
 										 sint32 sender,
 										 sint32 receiver,
-										 MBCHAR *finalText,
-										 MBCHAR *exchangeText,
+										 std::string &finalText,
+										 std::string &exchangeText,
 										 bool isCounter,
 										 const Response *response)
 {
@@ -522,8 +522,9 @@ void DiplomacyWindow::GetProposalDetails(const ProposalData &prop,
 	AddProposalData(so, dbIndex, prop.first_arg);
 
 	StringId origText = GetProposalText(dbIndex, prop.tone, false, isCounter);
-	stringutils_Interpret(g_theStringDB->GetNameStr(origText), so, finalText);
+	finalText = stringutils_Interpret(g_theStringDB->GetNameStr(origText), so);
 
+	exchangeText.clear();
 	if(prop.second_type != PROPOSAL_NONE) {
 
 		dbIndex = diplomacyutil_GetDBIndex(prop.second_type);
@@ -533,14 +534,7 @@ void DiplomacyWindow::GetProposalDetails(const ProposalData &prop,
 		AddProposalData(eso, dbIndex, prop.second_arg);
 		origText = GetProposalText(dbIndex, prop.tone, true, isCounter);
 
-		MBCHAR *exch;
-		if(exchangeText)
-			exch = exchangeText;
-		else {
-			strcat(finalText, "  ");
-			exch = finalText + strlen(finalText);
-		}
-		stringutils_Interpret(g_theStringDB->GetNameStr(origText), eso, exch);
+		exchangeText = stringutils_Interpret(g_theStringDB->GetNameStr(origText), eso);
 	}
 
 	if(response) {
@@ -553,8 +547,7 @@ void DiplomacyWindow::GetProposalDetails(const ProposalData &prop,
 				tso.AddPlayer(receiver);
 				AddThreatData(tso, threatDBIndex, response->threat.arg);
 				origText = g_theDiplomacyThreatDB->Get(threatDBIndex)->GetDetails();
-				strcat(finalText, "  ");
-				stringutils_Interpret(g_theStringDB->GetNameStr(origText), tso, finalText + strlen(finalText));
+				finalText += "  " + stringutils_Interpret(g_theStringDB->GetNameStr(origText), tso);
 			}
 		}
 	}
@@ -563,7 +556,7 @@ void DiplomacyWindow::GetProposalDetails(const ProposalData &prop,
 void DiplomacyWindow::GetProposalSummary(const ProposalData &prop,
 										 sint32 sender,
 										 sint32 receiver,
-										 MBCHAR *finalText,
+										 std::string &finalText,
 										 bool isCounter,
 										 const Response *response)
 {
@@ -575,7 +568,7 @@ void DiplomacyWindow::GetProposalSummary(const ProposalData &prop,
 	AddProposalData(so, dbIndex, prop.first_arg);
 
 	StringId origText = GetProposalSummaryText(dbIndex, prop.tone, false, isCounter);
-	stringutils_Interpret(g_theStringDB->GetNameStr(origText), so, finalText);
+	finalText = stringutils_Interpret(g_theStringDB->GetNameStr(origText), so);
 
 	if(prop.second_type != PROPOSAL_NONE) {
 
@@ -586,8 +579,7 @@ void DiplomacyWindow::GetProposalSummary(const ProposalData &prop,
 		AddProposalData(eso, dbIndex, prop.second_arg);
 		origText = GetProposalSummaryText(dbIndex, prop.tone, true, isCounter);
 
-		strcat(finalText, "  ");
-		stringutils_Interpret(g_theStringDB->GetNameStr(origText), eso, finalText + strlen(finalText));
+		finalText += "  " + stringutils_Interpret(g_theStringDB->GetNameStr(origText), eso);
 	}
 
 	if(response) {
@@ -600,8 +592,7 @@ void DiplomacyWindow::GetProposalSummary(const ProposalData &prop,
 				tso.AddPlayer(receiver);
 				AddThreatData(tso, threatDBIndex, response->threat.arg);
 				origText = g_theDiplomacyThreatDB->Get(threatDBIndex)->GetDetails();
-				strcat(finalText, "  ");
-				stringutils_Interpret(g_theStringDB->GetNameStr(origText), tso, finalText + strlen(finalText));
+				finalText += "  " + stringutils_Interpret(g_theStringDB->GetNameStr(origText), tso);
 			}
 		}
 	}
