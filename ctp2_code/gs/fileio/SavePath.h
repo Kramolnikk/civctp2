@@ -2,6 +2,7 @@
 #define CTP2_SAVE_PATH_H
 
 #include <cstdio>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,16 @@ public:
 	FILE *OpenForWriting() const;
 	FILE *OpenForAppending() const;
 	FILE *OpenTemporary(SavePath &temporary) const;
+	// Compare the item that was shown or confirmed with the item on disk.
+	// This is an in-memory observation, never part of a game archive.
+	struct Stamp
+	{
+		bool observed = false, present = false;
+		uint64_t volume = 0, file = 0, bytes = 0, modified = 0;
+	};
+	bool Observe(Stamp &stamp) const;
+	bool Matches(const Stamp &stamp) const;
+	bool IsDirectory() const;
 	bool Exists() const;
 	bool IsRegularFile() const;
 	bool EnsureDirectory() const;

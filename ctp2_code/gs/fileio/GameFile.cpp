@@ -197,6 +197,40 @@ static uint32 CompressData(uint8 *inbuf, size_t insize,
 	return (err == Z_OK);
 }
 
+namespace
+{
+	// A fixed-size field is text only up to the first zero. Reject a
+	// malformed value before any consumer tries to interpret or display it.
+	template<size_t N>
+	bool ReadSaveText(FILE *file, MBCHAR (&text)[N])
+	{
+		if (c3files_fread(text, 1, N, file) != N) return false;
+		const void *end = memchr(text, 0, N);
+		return end && Utf8::Valid(text, static_cast<const MBCHAR *>(end) - text);
+	}
+
+	// Do not write uninitialised padding or an old, longer field's tail.
+	template<size_t N>
+	bool PrepareSaveText(MBCHAR (&text)[N])
+	{
+		MBCHAR *end = static_cast<MBCHAR *>(memchr(text, 0, N));
+		if (!end || !Utf8::Valid(text, end - text)) return false;
+		memset(end, 0, N - (end - text));
+		return true;
+	}
+
+	bool ReadGameLabels(FILE *file, SaveInfo *info)
+	{
+		return ReadSaveText(file, info->gameName) && ReadSaveText(file, info->leaderName) &&
+		       ReadSaveText(file, info->civName) && ReadSaveText(file, info->note);
+	}
+
+	bool ObserveTarget(const SavePath &path, SavePath::Stamp &stamp)
+	{
+		return stamp.observed ? path.Matches(stamp) : path.Observe(stamp);
+	}
+}
+
 // The load list hides foreign formats. Do not silently overwrite an
 // invisible legacy save, a replay or an unrelated file in the same folder.
 bool GameFile::CanSaveAt(const SavePath &path)
@@ -207,8 +241,10 @@ bool GameFile::CanSaveAt(const SavePath &path)
 	FILE *file = path.Open();
 	if (!file) return false;
 	char header[sizeof(k_GAME_MAGIC_VALUE)];
+	SaveInfo stored;
 	const bool match = c3files_fread(header, 1, sizeof(header), file) == sizeof(header)
-	                && !memcmp(header, k_GAME_MAGIC_VALUE, sizeof(header));
+	                && !memcmp(header, k_GAME_MAGIC_VALUE, sizeof(header))
+	                && ReadGameLabels(file, &stored);
 	c3files_fclose(file);
 	return match;
 }
@@ -225,6 +261,14 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 	Assert(k_MAX_PLAYERS > 0);
 	if (k_MAX_PLAYERS <= 0) {
 		c3errors_FatalDialogFromDB("SAVE_ERROR", "SAVE_INCORRECT_NUM_PLAYERS");
+		return GAMEFILE_ERR_STORE_FAILED;
+	}
+
+	SavePath::Stamp target = info ? info->stamp : SavePath::Stamp();
+	SavePath::Stamp backup;
+	if (!ObserveTarget(filepath, target) || (previous && !previous->Observe(backup)))
+	{
+		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
 		return GAMEFILE_ERR_STORE_FAILED;
 	}
 
@@ -449,6 +493,16 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 
 	PROGRESS( 380 );
 
+	if (!PrepareSaveText(info->gameName) || !PrepareSaveText(info->leaderName) ||
+	    !PrepareSaveText(info->civName) || !PrepareSaveText(info->note))
+	{
+		if (createInfo) delete info;
+		c3files_fclose(fpSave);
+		temporary.Remove();
+		if (showProgress) ProgressWindow::EndProgress(g_theProgressWindow);
+		c3errors_ErrorDialogFromDB("SAVE_ERROR", "SAVE_FAILED_TO_SAVE");
+		return GAMEFILE_ERR_STORE_FAILED;
+	}
 	SaveExtendedGameInfo(fpSave, info);
 
 	PROGRESS( 390 );
@@ -516,8 +570,9 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 	// save available even if a flush, close or rename fails.
 	const bool error = ferror(fpSave) != 0;
 	bool saved = c3files_fclose(fpSave) == 0 && !error;
+	saved = saved && filepath.Matches(target) && (!previous || previous->Matches(backup));
 	bool rotated = false;
-	if (saved && previous && filepath.Exists())
+	if (saved && previous && target.present)
 		saved = rotated = filepath.Replace(*previous);
 	if (saved)
 		saved = temporary.Replace(filepath);
@@ -892,29 +947,8 @@ uint32 GameFile::Restore(const SavePath &filepath)
 
 bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 {
-	size_t n = c3files_fread(info->gameName, sizeof(uint8), _MAX_PATH, saveFile);
-	if (n != _MAX_PATH)
-	{
-		return false;
-	}
-
-	n = c3files_fread(info->leaderName, sizeof(uint8), k_MAX_NAME_LEN, saveFile);
-	if (n != k_MAX_NAME_LEN)
-	{
-		return false;
-	}
-
-	n = c3files_fread(info->civName, sizeof(uint8), k_MAX_NAME_LEN, saveFile);
-	if (n != k_MAX_NAME_LEN)
-	{
-		return false;
-	}
-
-	n = c3files_fread(info->note, sizeof(uint8), _MAX_PATH, saveFile);
-	if (n != _MAX_PATH)
-	{
-		return false;
-	}
+	if (!ReadGameLabels(saveFile, info)) return false;
+	size_t n;
 
 	info->radarMapWidth = 0;
 	info->radarMapHeight = 0;
@@ -999,15 +1033,11 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 	sint32 has_robot;
 	for (sint32 i=0; i<k_MAX_PLAYERS; i++)
 	{
-		c3files_fread(&has_robot, sizeof(uint8), sizeof(sint32), saveFile);
+		if (c3files_fread(&has_robot, sizeof(has_robot), 1, saveFile) != 1) return false;
 
 		if (has_robot)
 		{
-			n = c3files_fread(info->civList[i], sizeof(uint8), k_MAX_NAME_LEN, saveFile);
-			if (n != k_MAX_NAME_LEN)
-			{
-				return false;
-			}
+			if (!ReadSaveText(saveFile, info->civList[i])) return false;
 		}
 		else
 		{
@@ -1087,11 +1117,7 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 	}
 
 	MBCHAR name[k_SCENARIO_NAME_MAX];
-	n = c3files_fread(name, sizeof(MBCHAR), k_SCENARIO_NAME_MAX, saveFile);
-	if(n != k_SCENARIO_NAME_MAX)
-	{
-		return false;
-	}
+	if (!ReadSaveText(saveFile, name)) return false;
 
 	delete [] info->scenarioName;
 	info->scenarioName = NULL;
@@ -1137,29 +1163,8 @@ bool GameFile::LoadExtendedGameInfo(FILE *saveFile, SaveInfo *info)
 bool GameFile::LoadBasicGameInfo(FILE *saveFile, SaveInfo *info)
 {
 
-	size_t n = c3files_fread(info->gameName, sizeof(uint8), _MAX_PATH, saveFile);
-	if (n != _MAX_PATH)
-	{
-		return false;
-	}
-
-	n = c3files_fread(info->leaderName, sizeof(uint8), k_MAX_NAME_LEN, saveFile);
-	if (n != k_MAX_NAME_LEN)
-	{
-		return false;
-	}
-
-	n = c3files_fread(info->civName, sizeof(uint8), k_MAX_NAME_LEN, saveFile);
-	if (n != k_MAX_NAME_LEN)
-	{
-		return false;
-	}
-
-	n = c3files_fread(info->note, sizeof(uint8), _MAX_PATH, saveFile);
-	if (n != _MAX_PATH)
-	{
-		return false;
-	}
+	if (!ReadGameLabels(saveFile, info)) return false;
+	size_t n;
 
 	info->loadType = SAVEINFOLOAD_BASIC;
 
@@ -1213,15 +1218,11 @@ bool GameFile::LoadBasicGameInfo(FILE *saveFile, SaveInfo *info)
 		sint32 has_robot;
 		for (sint32 i=0; i<k_MAX_PLAYERS; i++)
 		{
-			c3files_fread(&has_robot, sizeof(uint8), sizeof(sint32), saveFile);
+			if (c3files_fread(&has_robot, sizeof(has_robot), 1, saveFile) != 1) return false;
 
 			if (has_robot)
 			{
-				n = c3files_fread(info->civList[i], sizeof(uint8), k_MAX_NAME_LEN, saveFile);
-				if (n != k_MAX_NAME_LEN)
-				{
-					return false;
-				}
+				if (!ReadSaveText(saveFile, info->civList[i])) return false;
 			}
 			else
 			{
@@ -1271,16 +1272,12 @@ bool GameFile::LoadBasicGameInfo(FILE *saveFile, SaveInfo *info)
 	{
 		MBCHAR name[k_SCENARIO_NAME_MAX];
 		memset(name, 0, k_SCENARIO_NAME_MAX);
-		n = c3files_fread(name, sizeof(MBCHAR), k_SCENARIO_NAME_MAX, saveFile);
-		if(n != k_SCENARIO_NAME_MAX)
-		{
-			return false;
-		}
+		if (!ReadSaveText(saveFile, name)) return false;
 
 		delete [] info->scenarioName;
 		info->scenarioName = NULL;
 
-		if (strlen(name) > 0 && isalpha(name[0])) // Non alpha-numeric characters may have been saved
+		if (*name)
 		{
 			info->scenarioName = new MBCHAR[strlen(name)+1];
 			strcpy(info->scenarioName, name);
@@ -1692,6 +1689,7 @@ void GameFile::GetExtendedInfoFromProfile(SaveInfo *info)
 
 bool GameFile::ValidateGameFile(SaveInfo *info)
 {
+	if (!info->pathName.Observe(info->stamp) || !info->stamp.present) return false;
 	FILE *saveFile = info->pathName.Open();
 	if (saveFile == NULL)
 		return false;
@@ -1722,15 +1720,14 @@ bool GameFile::ValidateGameFile(SaveInfo *info)
 		return false;
 	}
 
-	bool success = LoadBasicGameInfo(saveFile, info);
-
+	const bool success = LoadBasicGameInfo(saveFile, info);
 	c3files_fclose(saveFile);
-
-	return success;
+	return success && info->pathName.Matches(info->stamp);
 }
 
 bool GameFile::FetchExtendedSaveInfo(const SavePath &fullPath, SaveInfo *info)
 {
+	if (!ObserveTarget(fullPath, info->stamp) || !info->stamp.present) return false;
 	FILE * saveFile = fullPath.Open();
 	if(saveFile == NULL)
 		return false;
@@ -1761,11 +1758,9 @@ bool GameFile::FetchExtendedSaveInfo(const SavePath &fullPath, SaveInfo *info)
 		return false;
 	}
 
-	bool success = LoadExtendedGameInfo(saveFile, info);
-
+	const bool success = LoadExtendedGameInfo(saveFile, info);
 	c3files_fclose(saveFile);
-
-	return success;
+	return success && fullPath.Matches(info->stamp);
 }
 
 namespace

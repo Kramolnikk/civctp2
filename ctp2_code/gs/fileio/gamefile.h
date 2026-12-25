@@ -90,6 +90,7 @@ public:
 	MBCHAR					gameName[_MAX_PATH];
 	MBCHAR					fileName[_MAX_PATH];
 	SavePath				pathName;
+	SavePath::Stamp         stamp;
 	MBCHAR					leaderName[k_MAX_NAME_LEN];
 	MBCHAR					civName[k_MAX_NAME_LEN];
 	MBCHAR					note[_MAX_PATH];
@@ -201,6 +202,7 @@ public:
 	MBCHAR					gameMapName[_MAX_PATH];
 	MBCHAR					fileName[_MAX_PATH];
 	SavePath				pathName;
+	SavePath::Stamp         stamp;
 	MBCHAR					note[_MAX_PATH];
 	sint32					radarMapWidth;
 	sint32					radarMapHeight;

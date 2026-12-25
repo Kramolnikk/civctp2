@@ -145,7 +145,7 @@ SavePath SavePath::PlayerFolder(const char *leader, bool create) const
 {
 	const std::string name = SuggestedName(leader);
 	const SavePath folder = Child(name.c_str());
-	if (folder.Empty() || (!create && !folder.Exists()) || !folder.EnsureDirectory())
+	if (folder.Empty() || !(create ? folder.EnsureDirectory() : folder.IsDirectory()))
 		return SavePath();
 	if (name.find("%L") == std::string::npos) return folder;
 
@@ -387,6 +387,79 @@ bool SavePath::IsRegularFile() const
 	struct stat entry;
 	return lstat(m_path.c_str(), &entry) == 0 && S_ISREG(entry.st_mode);
 #endif
+}
+
+bool SavePath::IsDirectory() const
+{
+	if (Empty()) return false;
+#ifdef _WIN32
+	const DWORD attr = GetFileAttributesW(ForIO().c_str());
+	return attr != INVALID_FILE_ATTRIBUTES &&
+	       (attr & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == FILE_ATTRIBUTE_DIRECTORY;
+#else
+	struct stat info;
+	return lstat(m_path.c_str(), &info) == 0 && S_ISDIR(info.st_mode);
+#endif
+}
+
+bool SavePath::Observe(Stamp &stamp) const
+{
+	stamp = Stamp();
+	if (Empty()) return false;
+#ifdef _WIN32
+	HANDLE handle = CreateFileW(ForIO().c_str(), FILE_READ_ATTRIBUTES,
+	                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+	                            NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	if (handle == INVALID_HANDLE_VALUE)
+	{
+		const DWORD error = GetLastError();
+		if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) return false;
+	}
+	else
+	{
+		BY_HANDLE_FILE_INFORMATION info = {};
+		const BOOL ok = GetFileInformationByHandle(handle, &info);
+		CloseHandle(handle);
+		if (!ok || (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+			return false;
+		stamp.present = true;
+		stamp.volume = info.dwVolumeSerialNumber;
+		stamp.file = (uint64_t(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+		stamp.bytes = (uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+		stamp.modified = (uint64_t(info.ftLastWriteTime.dwHighDateTime) << 32)
+		               | info.ftLastWriteTime.dwLowDateTime;
+	}
+#else
+	struct stat info;
+	if (lstat(m_path.c_str(), &info) != 0)
+	{
+		if (errno != ENOENT) return false;
+	}
+	else
+	{
+		if (!S_ISREG(info.st_mode)) return false;
+		stamp.present = true;
+		stamp.volume = info.st_dev;
+		stamp.file = info.st_ino;
+		stamp.bytes = info.st_size;
+#ifdef __APPLE__
+		const auto &time = info.st_mtimespec;
+#else
+		const auto &time = info.st_mtim;
+#endif
+		stamp.modified = uint64_t(time.tv_sec) * 1000000000 + time.tv_nsec;
+	}
+#endif
+	stamp.observed = true;
+	return true;
+}
+
+bool SavePath::Matches(const Stamp &stamp) const
+{
+	Stamp current;
+	return stamp.observed && Observe(current) && stamp.present == current.present &&
+	       stamp.volume == current.volume && stamp.file == current.file &&
+	       stamp.bytes == current.bytes && stamp.modified == current.modified;
 }
 
 bool SavePath::Exists() const

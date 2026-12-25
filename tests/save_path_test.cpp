@@ -41,6 +41,9 @@ int main()
 	assert(root.List(SavePath::Kind::FOLDERS).at(0) == folder);
 	const SavePath target = folder.Child(name.c_str());
 	assert(!target.Empty() && !target.Exists());
+	SavePath::Stamp missing, firstWrite;
+	assert(target.Observe(missing) && !missing.present && target.Matches(missing));
+	assert(!folder.Observe(firstWrite));
 	SavePath temp, other;
 	FILE *a = target.OpenTemporary(temp);
 	FILE *b = target.OpenTemporary(other);
@@ -48,11 +51,14 @@ int main()
 	assert(std::fputc('A', a) == 'A' && std::fclose(a) == 0);
 	assert(std::fputc('B', b) == 'B' && std::fclose(b) == 0);
 	assert(temp.Replace(target));
+	assert(!target.Matches(missing) && target.Observe(firstWrite) && firstWrite.present);
+	assert(target.Matches(firstWrite) && firstWrite.bytes == 1);
 	assert(!folder.RemoveEmptyDirectory());
 	assert(target.IsRegularFile() && other.IsRegularFile());
 	FILE *read = target.Open();
 	assert(read && std::fgetc(read) == 'A' && std::fclose(read) == 0);
 	assert(other.Replace(target));
+	assert(!target.Matches(firstWrite));
 	read = target.Open();
 	assert(read && std::fgetc(read) == 'B' && std::fclose(read) == 0);
 	assert(folder.List(SavePath::Kind::FILES).at(0).DisplayName() == name);

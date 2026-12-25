@@ -116,11 +116,37 @@ static aui_StringTable *    s_nameString		= NULL;
 
 
 
+namespace
+{
+	// A confirmation callback must let the current dialog release its
+	// layout before posting another message.
+	class SaveFailureAction : public aui_Action
+	{
+	public:
+		explicit SaveFailureAction(const char *id = "SAVE_DELETE_FAILED") : m_id(id) {}
+		void Execute(aui_Control *, uint32, uint32) override
+		{
+			MessageBoxDialog::Information(m_id, nullptr);
+		}
+	private:
+		const char *m_id;
+	};
+
+	void *DeleteSelection()
+	{
+		if (SaveInfo *info = g_loadsaveWindow->GetSaveInfo()) return info;
+		return g_loadsaveWindow->GetGameInfo();
+	}
+}
+
 void loadsavescreen_deleteDialog( bool response, Cookie data )
 {
 	if ( !response ) return;
 
-	loadsavescreen_delete();
+	if (data.m_voidPtr == DeleteSelection())
+		loadsavescreen_delete();
+	else
+		g_c3ui->AddAction(new SaveFailureAction("SAVE_FILE_CHANGED"));
 }
 
 
@@ -547,6 +573,11 @@ void loadsavescreen_PlayersScreenActionCallback(aui_Control *control, uint32 act
 
 void loadsavescreen_BeginLoadProcess(SaveInfo *saveInfo, const SavePath &directoryPath)
 {
+	if (!saveInfo->pathName.Matches(saveInfo->stamp))
+	{
+		MessageBoxDialog::Information("SAVE_FILE_CHANGED", nullptr);
+		return;
+	}
 	if (saveInfo->startInfoType != STARTINFOTYPE_NONE)
 	{
 		if (saveInfo->scenarioName != NULL && strlen(saveInfo->scenarioName) > 0) {
@@ -563,10 +594,9 @@ void loadsavescreen_BeginLoadProcess(SaveInfo *saveInfo, const SavePath &directo
 				strcpy(g_scenarioName, saveInfo->scenarioName);
 			} else {
 
-				MBCHAR tempStr[_MAX_PATH];
-				sprintf(tempStr, "%s%s", g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"), saveInfo->scenarioName);
-
-				MessageBoxDialog::Information(tempStr,"CantLoadScenario",NULL, nullptr, "str_ldl_MB_OK", false);
+				const std::string text = std::string(g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"))
+				                       + saveInfo->scenarioName;
+				MessageBoxDialog::Information(text.c_str(),"CantLoadScenario",NULL, nullptr, "str_ldl_MB_OK", false);
 				return;
 			}
 		} else {
@@ -599,10 +629,9 @@ void loadsavescreen_BeginLoadProcess(SaveInfo *saveInfo, const SavePath &directo
 				g_civPaths->SetCurScenarioPackPath(pack->m_path);
 			} else {
 
-				MBCHAR tempStr[_MAX_PATH];
-				sprintf(tempStr, "%s%s", g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"), saveInfo->scenarioName);
-
-				MessageBoxDialog::Information(tempStr,"CantLoadScenarioData",NULL, nullptr, "str_ldl_MB_OK", false);
+				const std::string text = std::string(g_theStringDB->GetNameStr("str_ERR_CANT_LOCATE_SCEN"))
+				                       + saveInfo->scenarioName;
+				MessageBoxDialog::Information(text.c_str(),"CantLoadScenarioData",NULL, nullptr, "str_ldl_MB_OK", false);
 				return;
 			}
 
@@ -857,6 +886,11 @@ static void FinishLoadSave(bool response, Cookie cookie)
 {
 	if (!response) return;
 	SaveInfo *info = static_cast<SaveInfo *>(cookie.m_voidPtr);
+	if (info && !info->pathName.Matches(info->stamp))
+	{
+		g_c3ui->AddAction(new SaveFailureAction("SAVE_FILE_CHANGED"));
+		return;
+	}
 	// remove window and do operation
 	if (loadsavescreen_removeMyWindow(AUI_BUTTON_ACTION_EXECUTE)) {
 		switch(g_loadsaveWindow->GetType()) {
@@ -890,12 +924,12 @@ void loadsavescreen_executePress(aui_Control *control, uint32 action, uint32 dat
 	{
 		info = g_loadsaveWindow->PrepareSave();
 		if (!info) return;
-		if (!GameFile::CanSaveAt(info->pathName))
+		if (!info->pathName.Observe(info->stamp) || !GameFile::CanSaveAt(info->pathName))
 		{
 			MessageBoxDialog::Information("SAVE_NAME_UNAVAILABLE", nullptr);
 			return;
 		}
-		if (info->pathName.Exists())
+		if (info->stamp.present)
 		{
 			MessageBoxDialog::Query(g_theStringDB->GetNameStr("SAVE_OVERWRITE"),
 			                        nullptr, FinishLoadSave, info);
@@ -919,20 +953,6 @@ void loadsavescreen_backPress(aui_Control *control, uint32 action, uint32 data, 
 	loadsavescreen_PostCleanupAction();
 }
 
-namespace
-{
-	// The confirmation still owns the dialog layout during its callback.
-	// Display any failure after its queued dismissal has released the layout.
-	class DeleteFailureAction : public aui_Action
-	{
-	public:
-		void Execute(aui_Control *, uint32, uint32) override
-		{
-			MessageBoxDialog::Information("SAVE_DELETE_FAILED", nullptr);
-		}
-	};
-}
-
 void loadsavescreen_delete( void )
 {
 	GameInfo	*gameInfo = g_loadsaveWindow->GetGameInfo();
@@ -946,6 +966,11 @@ void loadsavescreen_delete( void )
 	SaveInfo	*saveInfo = g_loadsaveWindow->GetSaveInfo();
 	if(saveInfo)
 	{
+		if (!saveInfo->pathName.Matches(saveInfo->stamp))
+		{
+			g_c3ui->AddAction(new SaveFailureAction("SAVE_FILE_CHANGED"));
+			return;
+		}
 		if (GameFile::CanSaveAt(saveInfo->pathName) && saveInfo->pathName.Remove())
 		{
 			// FIXME ? Do we want to worry about deleting .gw files?
@@ -994,7 +1019,7 @@ void loadsavescreen_delete( void )
 		}
 		else
 		{
-			g_c3ui->AddAction(new DeleteFailureAction);
+			g_c3ui->AddAction(new SaveFailureAction);
 		}
 	}
 	else
@@ -1008,23 +1033,23 @@ void loadsavescreen_delete( void )
 		for (PointerList<SaveInfo>::Walker it(gameInfo->files); safe && it.IsValid(); it.Next())
 		{
 			const SavePath &path = it.GetObj()->pathName;
-			safe = std::find(files.begin(), files.end(), path) != files.end() && GameFile::CanSaveAt(path);
+			safe = std::find(files.begin(), files.end(), path) != files.end() && path.Matches(it.GetObj()->stamp) && GameFile::CanSaveAt(path);
 		}
 		if (!safe)
 		{
-			g_c3ui->AddAction(new DeleteFailureAction);
+			g_c3ui->AddAction(new SaveFailureAction);
 			return;
 		}
 		for (PointerList<SaveInfo>::Walker it(gameInfo->files); it.IsValid(); it.Next())
 		{
-			if (!it.GetObj()->pathName.Remove())
+			if (!it.GetObj()->pathName.Matches(it.GetObj()->stamp) || !it.GetObj()->pathName.Remove())
 			{
 				safe = false;
 				break;
 			}
 		}
 		if (!safe || !gameInfo->path.RemoveEmptyDirectory())
-			g_c3ui->AddAction(new DeleteFailureAction);
+			g_c3ui->AddAction(new SaveFailureAction);
 		g_loadsaveWindow->FillListTwo(NULL);
 		g_loadsaveWindow->SetType(g_loadsaveWindow->GetType());
 #endif // WIN32
@@ -1039,8 +1064,7 @@ void loadsavescreen_deletePress(aui_Control *control, uint32 action, uint32 data
     {
 		MessageBoxDialog::Query(g_theStringDB->GetNameStr("DELETE_SAVE_CONFIRM"),
                                 nullptr,
-                                loadsavescreen_deleteDialog
-                               );
+                                loadsavescreen_deleteDialog, DeleteSelection());
 	}
 }
 
