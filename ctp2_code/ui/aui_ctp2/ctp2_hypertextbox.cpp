@@ -345,7 +345,7 @@ AUI_ERRCODE ctp2_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 		m_curStaticPos.x = 0;
 		m_curStaticPos.y = 0;
 		m_virtualHeight = 0;
-		hyperText = m_hyperText;
+		hyperText = GetHyperText();
 	}
 
 	size_t len = strlen( hyperText );

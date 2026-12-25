@@ -111,16 +111,8 @@ public:
 
 		// Keep GetHyperText() in sync with recent messages, including
 		// literal angle brackets. The layout has its own cap on rows.
-		std::string history;
-		for (const auto &line : m_lines) history += line.text;
-		if (history.size() > m_hyperMaxLen)
-		{
-			m_hyperMaxLen = static_cast<uint32>(history.size() * 2);
-			delete[] m_hyperText;
-			m_hyperText = new MBCHAR[m_hyperMaxLen + 1];
-		}
-		m_hyperCurLen = static_cast<uint32>(history.size());
-		memcpy(m_hyperText, history.c_str(), m_hyperCurLen + 1);
+		m_hyperText.clear();
+		for (const auto &line : m_lines) m_hyperText += line.text;
 		m_hyperColor = color;
 		LayoutText(m_lines.back().text.c_str(), true);
 		RepositionRanger();
