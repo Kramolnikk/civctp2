@@ -12,11 +12,26 @@ SDL_Surface *aui_SDL::m_lpdd = 0;
 uint32 aui_SDL::m_SDLClassId = aui_UniqueId();
 sint32 aui_SDL::m_SDLRefCount = 0;
 
+// SDL2 has a single text input context even when focus moves between
+// game controls. A reset can deliver a commit asynchronously, after the
+// next field has focus. A key press or a new preedit starts fresh input.
+static bool s_compositionCancelled = false;
+
+void aui_SDL::CancelComposition()
+{
+	if (!SDL_IsTextInputActive()) return;
+	s_compositionCancelled = true;
+	// X11 resets IBus on StopTextInput and has no ClearComposition callback.
+	SDL_StopTextInput();
+	SDL_StartTextInput();
+}
+
 // Deliver the preedit synchronously, in order with the text input watch.
 // Nothing else consumes this preview. In particular an extended event must
 // not leave a heap string for the independent movie and UI queues to free.
 static void PreviewText(const char *text, int start, int length)
 {
+	if (text && *text) s_compositionCancelled = false;
 	aui_Control *focus = aui_Control::GetKeyboardFocus();
 	if (focus && g_ui && focus->GetParentWindow() == g_ui->TopWindow())
 		focus->PreviewText(text, start, length);
@@ -35,12 +50,13 @@ int FilterEvents(void* userData, SDL_Event *event)
 			SDL_free(event->editExt.text);
 			return 0;
 #endif
-		// Quit event
-		case SDL_QUIT:
-		// Keyboard events
 		case SDL_KEYDOWN:
-		case SDL_KEYUP:
+			s_compositionCancelled = false;
+			return 1;
 		case SDL_TEXTINPUT:
+			return s_compositionCancelled ? 0 : 1;
+		case SDL_QUIT:
+		case SDL_KEYUP:
 		// Mouse events
 		case SDL_MOUSEMOTION:
 		case SDL_MOUSEBUTTONDOWN:

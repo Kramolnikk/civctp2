@@ -18,6 +18,7 @@
 #include <string>
 
 #if defined(__AUI_USE_SDL__)
+#include "aui_sdl.h"
 #include "aui_sdlsurface.h"
 #include <algorithm>
 #endif
@@ -966,14 +967,7 @@ void aui_TextField::CancelPreview()
 	if (m_preedit.empty()) return;
 	m_preedit.clear();
 	m_draw |= m_drawMask & k_AUI_REGION_DRAWFLAG_UPDATE;
-	// A new insertion point starts a new composition. SDL2's X11 driver
-	// resets IBus on StopTextInput, but has no ClearComposition callback.
-	// Keep the application's existing text-input state and shortcuts.
-	if (GetKeyboardFocus() == this && SDL_IsTextInputActive())
-	{
-		SDL_StopTextInput();
-		SDL_StartTextInput();
-	}
+	if (GetKeyboardFocus() == this) aui_SDL::CancelComposition();
 }
 
 bool aui_TextField::HandleText(const char *text)
