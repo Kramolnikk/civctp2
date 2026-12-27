@@ -516,6 +516,7 @@ ProfileDB::ProfileDB()
 	Var("WindowedMode"               , PV_BOOL  , &m_windowedMode               , NULL, false);
 #endif
 
+
 	Var("SleepingUnitsBoard"          , PV_BOOL  , &m_sleepingUnitsBoard         , NULL);
 	// Play the intro movie at startup (the nointromovie command line option
 	// skips it too)
@@ -610,6 +611,7 @@ BOOL ProfileDB::Parse(FILE *file)
 	}
 
 	char line[8192];
+	bool hasListSort = false;
 	sint32 linenum = 0;
 	while (fgets(line, sizeof(line), file))
 	{
@@ -632,6 +634,23 @@ BOOL ProfileDB::Parse(FILE *file)
 		}
 		*value++ = 0;
 		name[strcspn(name, " \t")] = 0;
+
+		if (stricmp(name, "ListSort") == 0)
+		{
+			hasListSort = true;
+			for (auto &entry : m_listSort)
+			{
+				char *end;
+				const auto column = strtoll(value, &end, 10);
+				while (*end == ' ' || *end == '\t') ++end;
+				entry.value = (*end == ',' || !*end) && column >= INT_MIN && column <= INT_MAX
+				            ? static_cast<sint32>(column) : 0;
+				// Empty and missing fields keep their positions.
+				char *comma = strchr(value, ',');
+				value = comma ? comma + 1 : value + strlen(value);
+			}
+			continue;
+		}
 
 		PointerList<ProfileVar>::Walker walk(m_vars);
 		bool found = false;
@@ -684,6 +703,10 @@ BOOL ProfileDB::Parse(FILE *file)
 			}
 			walk.Next();
 		}
+
+		// Import older profiles only when the combined setting is absent.
+		if (!found && !hasListSort && strnicmp(name, "Sort", 4) == 0)
+			SetValueByName(name, atoi(value));
 	}
 
 	return !ferror(file);
@@ -926,6 +949,13 @@ void ProfileDB::Save()
 			}
 			walk.Next();
 		}
+		const char *separator = "ListSort=";
+		for (const auto &entry : m_listSort)
+		{
+			fprintf(file, "%s%d", separator, entry.value);
+			separator = ",";
+		}
+		fputc('\n', file);
 		const bool written = !ferror(file);
 		const bool closed = (fclose(file) == 0);
 		if (written && closed && temporary.Replace(destination)) return;
@@ -958,6 +988,10 @@ sint32 ProfileDB::GetValueByName(const char * name) const
 		}
 	}
 
+	for (const auto &entry : m_listSort)
+		if (stricmp(entry.name, name) == 0)
+			return entry.value;
+
 	return 0;
 }
 
@@ -976,4 +1010,8 @@ void ProfileDB::SetValueByName(const char *name, sint32 value)
 		}
 		walk.Next();
 	}
+
+	for (auto &entry : m_listSort)
+		if (stricmp(entry.name, name) == 0)
+			entry.value = value;
 }

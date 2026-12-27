@@ -1816,7 +1816,8 @@ void CityData::Revolt(sint32 &playerToJoin, bool causeIsExternal)
 			so->AddCivilisation(orgowner);
 			so->AddCivilisation(newowner);
 			so->AddCity(m_home_city);
-			g_slicEngine->Execute(so);
+			// The incoming city has not changed hands yet.
+			g_slicEngine->Execute(so, &city_pos);
 		}
 		else
 		{
@@ -4396,7 +4397,7 @@ bool CityData::GrowOrStarve()
 					so->AddRecipient(GetOwner()) ;
 					so->AddCity(m_home_city) ;
 					so->AddPlayer(m_owner);
-					g_slicEngine->Execute(so) ;
+					g_slicEngine->ExecuteAt(so, m_home_city) ;
 				}
 				else if (m_starvation_turns == (sint32)(GetStarvationProtection()/2))
 				{
@@ -4404,7 +4405,7 @@ bool CityData::GrowOrStarve()
 					so->AddRecipient(GetOwner()) ;
 					so->AddCity(m_home_city) ;
 					so->AddPlayer(m_owner);
-					g_slicEngine->Execute(so) ;
+					g_slicEngine->ExecuteAt(so, m_home_city) ;
 				}
 
 				m_starvation_turns--;
@@ -4783,7 +4784,7 @@ sint32 CityData::SupportBuildings(bool projectedOnly)
 					so->AddRecipient(GetOwner());
 					so->AddCity(m_home_city);
 					so->AddBuilding(cheapBuilding);
-					g_slicEngine->Execute(so);
+					g_slicEngine->ExecuteAt(so, m_home_city);
 				}
 			}
 
@@ -5322,7 +5323,7 @@ bool CityData::BeginTurn()
 			so->AddCity(m_home_city);
 			so->AddRecipient(m_owner);
 			so->AddPlayer(m_owner);
-			g_slicEngine->Execute(so);
+			g_slicEngine->ExecuteAt(so, m_home_city);
 			m_lastCelebrationMsg = sint16(g_turn->GetRound());
 		}
 
@@ -6519,7 +6520,7 @@ void CityData::FinishUprising(Army sa, UPRISING_CAUSE cause)
 		SlicObject *so = new SlicObject("206CrisisSlaveRevolt");
 		so->AddCity(m_home_city);
 		so->AddRecipient(m_owner);
-		g_slicEngine->Execute(so);
+		g_slicEngine->ExecuteAt(so, m_home_city);
 	}
 
 	if (startedBattle) // battle in case city has units
@@ -11980,7 +11981,7 @@ void CityData::InsurgentSpawn()
 				SlicObject *so = new SlicObject("999InsurgentSpawn");
 				so->AddRecipient(m_owner);
 				so->AddCity(m_home_city);
-				g_slicEngine->Execute(so);  //forgot this?
+				g_slicEngine->ExecuteAt(so, m_home_city);  //forgot this?
 			}
 		}
 }
@@ -12009,7 +12010,7 @@ void CityData::RiotCasualties()
 			so->AddRecipient(m_owner);
 			so->AddCity(m_home_city);
 			so->AddGold(casualties);
-			g_slicEngine->Execute(so);
+			g_slicEngine->ExecuteAt(so, m_home_city);
 		}
 	}
 
@@ -12232,7 +12233,7 @@ void CityData::GiveTradeRouteGold()
 						so->AddCity(toCity);
 						so->AddCivilisation(fromCity.GetOwner());
 						so->AddCivilisation(route->GetPiratingArmy().GetOwner());
-						g_slicEngine->Execute(so);
+						g_slicEngine->ExecuteAt(so, m_home_city);
 					}
 				}
 			}

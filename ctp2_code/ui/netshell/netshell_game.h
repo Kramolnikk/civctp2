@@ -31,7 +31,7 @@
 
 // Should match the value in anet.inf
 // Private LAN protocol with UTF-8 names and diplomacy keys.
-#define GAMEID 30012
+#define GAMEID 30013
 
 #include "aui_action.h"
 
