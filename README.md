@@ -1,3 +1,67 @@
+# Chimera — Combined Hotseat and LAN Multiplayer
+
+Chimera is an experimental multiplayer mode that combines Hotseat and LAN in a single game.
+
+For example, five people can play five different civilizations using just three computers. Two players share the first computer, two share the second, and one plays on the third.
+
+### Main features
+
+- Up to 8 seats and 4 network connections in Chimera.
+- Each player has a name and a civilization, even when sharing a computer.
+- Players choose how many seats they need and which seats to take in the multiplayer lobby.
+- A private **Ready** screen hides the map between local turns. The game remembers each local player's camera position and zoom level.
+- The host can hand an additional civilization over to the AI and give it back to a human player during the game.
+- Saved games preserve seat assignments even if the computers reconnect in a different order.
+- The host can resume a Chimera save as a regular LAN game. The AI then takes over the additional seats.
+
+### Getting started
+
+The host enables **Chimera: ON** below the chat in the TCP/IP LAN lobby. In a new game, each computer uses buttons **1–4** to select its number of human players. For the example above, choose **2, 2, 1**. When loading a game, the same buttons select a saved group. Check the roster in the chat and confirm readiness on each computer.
+
+This branch also supports up to 31 civilizations in regular LAN games and includes a shared mechanism for changing player types.
+
+### Compatibility and testing
+
+All participants need compatible builds with Chimera support.
+
+Testing covered DirectX and SDL builds, game creation and loading, local and network turn handoffs, changes of control, chat and city production queues. In two tests with diagnostic builds, a host with one seat and a client with two seats loaded a saved game and completed the turn sequence **1 → 2 → 3 → 1**.
+
+Chimera remains experimental. In one reported game with both human and AI players, an AI player stopped passing the turn after a reload. The cause remains unknown.
+
+---
+
+# «Химера» — объединение Hotseat и LAN
+
+«Химера» — экспериментальный режим, который позволяет объединить Hotseat и LAN в одной партии.
+
+Например, пять человек могут играть за пять разных цивилизаций, используя всего три компьютера. За первым компьютером играют двое, за вторым — ещё двое, за третьим — один человек.
+
+### Основные возможности
+
+- До 8 игровых мест и 4 сетевых подключений в «Химере».
+- У каждого игрока своё имя и своя цивилизация, даже если за компьютером играют несколько человек.
+- В сетевом лобби можно указать число игроков за каждым компьютером и выбрать конкретные места.
+- При передаче хода между местными игроками экран **Ready** скрывает карту. Игра запоминает положение камеры и масштаб для каждого местного игрока.
+- Во время партии хост может передать управление дополнительной цивилизацией ИИ и вернуть его человеку.
+- При загрузке сохраняется распределение мест, даже если компьютеры подключились в другом порядке.
+- Хост может продолжить сохранённую «Химеру» в режиме обычной LAN-игры. Тогда дополнительные места переходят под управление ИИ.
+
+### Как начать
+
+Хост включает **Chimera: ON** под чатом в лобби TCP/IP LAN. В новой партии кнопками **1–4** на каждом компьютере выбирают число людей, которые будут за ним играть. Для примера выше выберите **2, 2, 1**. При загрузке партии теми же кнопками выбирают сохранённую группу. Проверьте состав в чате и подтвердите готовность на каждом компьютере.
+
+Ветка также поддерживает до 31 цивилизации в обычной LAN-игре и включает общий механизм смены типа игрока.
+
+### Совместимость и проверка
+
+Всем участникам нужны совместимые сборки с поддержкой «Химеры».
+
+Проверены сборки DirectX и SDL, создание и загрузка партий, передача хода за одним компьютером и по сети, смена управления, чат и очереди производства в городах. В двух проверках на диагностических сборках хост с одним местом и клиент с двумя загрузили сохранённую партию и прошли круг ходов **1 → 2 → 3 → 1**.
+
+Режим остаётся экспериментальным. Известен случай, когда после загрузки партии с людьми и ИИ один из компьютерных игроков перестал передавать ход. Причина пока не установлена.
+
+---
+
 [![Build Status](https://travis-ci.com/civctp2/civctp2.svg?branch=master)](https://travis-ci.com/civctp2/civctp2)
 
 ## Apolyton Call to Power II Source Code Project
