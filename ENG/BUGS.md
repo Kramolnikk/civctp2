@@ -281,6 +281,7 @@ Standalone hidden defects are excluded from bugfixes; these cards document work 
 - [Highlight checkboxes and fields in Advanced settings](IDEA-074.md)
 - [Finding the cause of a LAN resync](IDEA-079.md)
 - [Identifying a game and its source save](IDEA-080.md)
+- [Keep the assigned research when dismissing the research window](IDEA-081.md)
 
 ## Experimental rules
 
