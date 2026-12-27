@@ -25,6 +25,12 @@ The peers can diverge earlier. In a replay without the [army movement and groupi
 | `code=1 reason=change-army.mismatch` | The unit’s army on the client matches neither the previous nor the new army. Compare `current`, `old` and `new` in the client log. |
 | `move.no-direction` | The game could not determine a direction. `orderPoint` is the tile stored in the order, sometimes the start of the path. `step` is the step index, or −1 for a direct order without a path. |
 
+## Rejected special orders
+
+If a red circle with a slash appears, look for `refused` in your own log. This also works in single-player games. For example, `BombardOrder out-of-range` means the target was beyond bombardment range. The entry `gold=100/210` means the player had 100 gold and needed 210.
+
+The `at` and `target` fields show the army’s position and the order’s target. The `mp` field gives the lowest remaining movement in the army, `used` counts units that have already used a special action and `queue` counts queued orders. Bombardment, inciting a revolution and inciting a slave uprising report the specific reason. Other orders may report the generic code `illegal`.
+
 ## Format and size
 
 Timestamps use UTC. `start` records the platform and build. New and loaded games record their mode. Single-player games use `single`, hotseat games use `hotseat`, play by email uses `email` and network games use `multiplayer`. The `exit` event marks shutdown. Resyncing does not log another game start.
