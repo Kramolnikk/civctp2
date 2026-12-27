@@ -54,6 +54,8 @@
 #include "playerselectwindow.h"
 #include "allinonewindow.h"
 #include "passwordscreen.h"
+#include "MessageBoxDialog.h"
+#include "StrDB.h"
 
 #include "ctp2_Switch.h"
 #include "spnewgamewindow.h"
@@ -98,6 +100,7 @@ AUI_ERRCODE LobbyWindow::InitCommon( void )
 	s_startedLeavingAt = 0;
 
 	m_wait = false;
+	m_joinError = nullptr;
 
 	AUI_ERRCODE errcode = AUI_ERRCODE_OK;
 	m_PPStrings = new aui_StringTable(
@@ -541,6 +544,14 @@ AUI_ERRCODE LobbyWindow::Idle( void )
 				GetInputField())->SetKeyboardFocus();
 		}
 	}
+	if (m_joinError && !aui_Ldl::GetObject("MessageBoxDialog"))
+	{
+		// Defer until the password dialog has finished closing.
+		const char *message = g_theStringDB->GetNameStr(m_joinError);
+		MessageBoxDialog::Information(message ? message : "Incompatible game version.",
+			"LanJoinError", NULL, nullptr, "str_ldl_MB_OK", false);
+		m_joinError = nullptr;
+	}
 	if(g_netfunc->GetStatus() == NETFunc::READY || (s_startedLeavingAt > 0 && time(0) > s_startedLeavingAt + k_LEAVE_LOBBY_TIMEOUT)) {
 
 		if ( s_dbw )
@@ -683,7 +694,12 @@ void LobbyWindow::PasswordScreenDone( const MBCHAR *password )
 			}
 
 			g_playersetup.SetReadyToLaunch(false);
-			if(g_netfunc->Join(g, temp) == NETFunc::OK) {
+			const NETFunc::STATUS status = g_netfunc->Join(g, temp);
+			if (status == NETFunc::LAN_VERSION_UNKNOWN)
+				m_joinError = "str_ldl_lan_unversioned";
+			else if (status == NETFunc::LAN_VERSION_MISMATCH)
+				m_joinError = "str_ldl_lan_version";
+			else if (status == NETFunc::OK) {
 				g_gamesetup = nf_GameSetup(g);
 
 				g_gamesetup.SetSavedId( ((uint32 *)g->GetUserField())[ 1 ] );

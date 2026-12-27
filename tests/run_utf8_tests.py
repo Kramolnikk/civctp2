@@ -13,10 +13,27 @@ TESTS = ROOT / "tests"
 FILEIO = CODE / "gs/fileio"
 
 
+def check_anet_ids():
+    # Community game servers identify CtP2 by this value, even when two
+    # individual rooms require different packet versions.
+    for arch in ("", "ARM", "ARM64", "x64"):
+        path = CODE / "ctp" / arch / "anet.inf"
+        values = [line.strip() for line in path.read_bytes().splitlines()
+                  if line.strip().startswith(b"SessionType=")]
+        assert values == [b"SessionType=1504"], (path, values)
+    for path, key in ((CODE / "net/io/net_anet.h", "CIV3_SPECIES"),
+                      (CODE / "ui/netshell/netshell_game.h", "GAMEID")):
+        values = [line.split()[2] for line in path.read_text("utf8").splitlines()
+                  if line.split()[:2] == ["#define", key]]
+        assert values == ["1504"], (path, values)
+    print("Anet game ID 1504 verified in code and all four launch profiles")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--font", type=Path, help="also read the installed unifont.hex")
     args = parser.parse_args()
+    check_anet_ids()
     win = os.name == "nt"
     cases = {
         "utf8": [FILEIO / "Utf8.cpp"],
@@ -26,6 +43,7 @@ def main():
         "archive_record": [],
         "army_label": [],
         "net_text": [],
+        "room_protocol": [],
         "map_text": [],
         "map_archive": [],
         "asset_path": [],

@@ -85,6 +85,7 @@ protected:
 	aui_StringTable *m_PPStrings;
 
 	bool m_wait;
+	const char *m_joinError;
 
 	aui_Action *m_dbActionArray[ 1 ];
 

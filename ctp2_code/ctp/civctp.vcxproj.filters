@@ -3226,6 +3226,9 @@
     <ClInclude Include="..\ui\netshell\LobbyText.h">
       <Filter>ui\netshell</Filter>
     </ClInclude>
+    <ClInclude Include="..\ui\netshell\RoomProtocol.h">
+      <Filter>ui\netshell</Filter>
+    </ClInclude>
     <ClInclude Include="..\gs\fileio\SavePath.h">
       <Filter>gs\fileio</Filter>
     </ClInclude>

@@ -93,6 +93,7 @@ ctp_ctp2_SOURCES = \
 	ui/interface/GreatLibraryText.h \
 	ui/interface/MessagePreview.h \
 	ui/netshell/LobbyText.h \
+	ui/netshell/RoomProtocol.h \
 	ctp/ctp2_utils/appstrings.cpp \
 	ctp/ctp2_utils/c3cmdline.cpp \
 	ctp/ctp2_utils/c3debug.cpp \

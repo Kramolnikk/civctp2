@@ -40,8 +40,10 @@
 #include "c3.h"
 #include "Utf8.h"
 #include "netfunc.h"
+#include "RoomProtocol.h"
+#include "StrDB.h"
 #include "c3files.h"
-#include <algorithm>
+#include <set>
 
 #if defined(_DEBUG)
 #include "debug.h"           // Os::SetThreadName
@@ -61,6 +63,8 @@
 namespace
 {
     char const  COUNT_MAX   = 255u;
+    // A peer can send several setup updates before its departure is reported.
+    std::set<dpid_t> s_rejectedPlayers;
 }
 
 /// Operating system dependent wrapper functions
@@ -2089,9 +2093,13 @@ bool NETFunc::Players::ReadyToLaunch(void) {
 
 
 
-	for(i = begin(); i!=end(); i++)
-		if(!((*i)->IsReadyToLaunch()))
+	for (i = begin(); i != end(); ++i)
+	{
+		Player &player = **i;
+		if (!player.IsReadyToLaunch()
+		    || (s_game && s_theHost && !RoomProtocol::CompatiblePlayer(player.GetBlob(), player.GetBlobLen())))
 			return false;
+	}
 	return true;
 };
 
@@ -2447,7 +2455,10 @@ NETFunc::STATUS NETFunc::SetPlayerSetupPlayer(PlayerSetup *p) {
 		return ERR;
 	p->m_player.id = s_player.m_player.id;
 	s_player.m_player = p->m_player;
-	if(dpSetPlayerBlob(s_dp, s_player.GetId(), p->m_player.blob, p->m_player.bloblen) != dp_RES_OK)
+	dp_playerId_t &local = s_player.m_player;
+	if (s_game)
+		RoomProtocol::AdvertisePlayer(local.blob, local.bloblen);
+	if(dpSetPlayerBlob(s_dp, s_player.GetId(), local.blob, local.bloblen) != dp_RES_OK)
 		return ERR;
 	s_setplayer = false;
 	return OK;
@@ -2553,7 +2564,15 @@ NETFunc::STATUS NETFunc::SetGameSetupPacket(GameSetup *g) {
 	return OK;
 }
 
+void NETFunc::GameSetup::PrepareRoom()
+{
+	// A restored game can still contain a previous experimental session type.
+	m_session.sessionType = s_GameType;
+	RoomProtocol::AdvertiseRoom(m_session.szUserField);
+}
+
 NETFunc::STATUS NETFunc::SetGameSetupSession(GameSetup *g) {
+	g->PrepareRoom();
 	gameSetup = *g;
 	s_setgame = true;
 	if(!gameSetup.IsSyncLaunch())
@@ -2873,6 +2892,7 @@ NETFunc::STATUS NETFunc::Reset() {
 	if(!s_playerset)
 		return ERR;
 	s_status = READY;
+	s_rejectedPlayers.clear();
 	messages.clear();
 
 
@@ -2885,6 +2905,14 @@ NETFunc::STATUS NETFunc::Join(Game *g, const char *password) {
 		return ERR;
 
 	if(s_status == OK) {
+
+		// Only check game rooms. Joining an Anet lobby itself requires no tag.
+		switch (RoomProtocol::Check(g->GetUserField()))
+		{
+			case RoomProtocol::Match::Unknown:   return LAN_VERSION_UNKNOWN;
+			case RoomProtocol::Match::Different: return LAN_VERSION_MISMATCH;
+			case RoomProtocol::Match::Compatible: break;
+		}
 
 		if(strlen(g->GetPassword()) != strlen(password) || strncmp(g->GetPassword(), password, dp_SNAMELEN)) {
 
@@ -2934,6 +2962,7 @@ NETFunc::STATUS NETFunc::Create(GameSetup *g) {
 
 	if(s_status == OK) {
 		Close();
+		g->PrepareRoom();
 		g->SetLaunched(false);
 		gameSetup = *g;
 		s_theHost = true;
@@ -3152,6 +3181,7 @@ bool NETFunc::Handle(Message *m) {
 				if((m_session.m_session.flags & dp_OBJECTDELTA_FLAG_INOPENSESS) == 0) {
 					p->flags |= dp_OBJECTDELTA_FLAG_INOPENSESS;
 					s_mutes.Clr();
+					s_rejectedPlayers.clear();
 					players.Clr();
 				}
 				s.m_flags |= dp_OBJECTDELTA_FLAG_INOPENSESS;
@@ -3189,8 +3219,30 @@ bool NETFunc::Handle(Message *m) {
 			}
 
 			if(p->flags & dp_OBJECTDELTA_FLAG_INOPENSESS) {
-				if(p->status == dp_RES_DELETED)
+				if (p->status == dp_RES_DELETED)
+				{
 					s_mutes.Del(&t);
+					s_rejectedPlayers.erase(t.GetId());
+				}
+				// Old clients can skip the room check. Anet reports an empty
+				// record first, so wait for the actual player setup before kicking.
+				else if (s_game && s_theHost && !t.IsMe()
+				         && t.GetBlobLen() >= RoomProtocol::PlayerFields
+				         && !RoomProtocol::CompatiblePlayer(t.GetBlob(), t.GetBlobLen()))
+				{
+					s_canlaunch = false;
+					if (!s_rejectedPlayers.count(t.GetId()) && Kick(&t) == OK)
+					{
+						s_rejectedPlayers.insert(t.GetId());
+						const char *text = g_theStringDB->GetNameStr("str_ldl_lan_peer_version");
+						std::string notice(text ? text : "Incompatible game version");
+						const char *end = static_cast<const char *>(memchr(t.GetName(), 0, sizeof(t.m_player.name)));
+						if (end && Utf8::Valid(t.GetName(), end - t.GetName()))
+							notice += std::string(" ") + t.GetName();
+						PushChatMessage(notice.c_str());
+					}
+					return true;
+				}
 
 				if(s_theHost && gameSetup.IsSyncLaunch()) {
 
@@ -3445,6 +3497,7 @@ NETFunc::STATUS NETFunc::Close(void) {
 
 
 		s_mutes.Clr();
+		s_rejectedPlayers.clear();
 		players.Clr();
 		s_status = CLOSE;
 		return OK;
@@ -3511,7 +3564,7 @@ NETFunc::Message *NETFunc::GetMessage(void) {
 	return m;
 }
 
-void NETFunc::PushChatMessage(char *m)
+void NETFunc::PushChatMessage(const char *m)
 {
 	// Local translated notices do not travel over anet.
 	std::string payload(1, Chat::SYSTEM);

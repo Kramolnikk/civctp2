@@ -111,7 +111,9 @@ enum STATUS
 	WAITDELAY,
 	CREATEPLAYER,
 	OPEN,
-	RESET
+	RESET,
+	LAN_VERSION_UNKNOWN,
+	LAN_VERSION_MISMATCH
 };
 
 static void StringMix(sint32 c, char *mix, const char *msg, ...);
@@ -1210,6 +1212,8 @@ public:
 
 	GameSetup(Game *g);
 
+	void PrepareRoom();
+
 	~GameSetup();
 
 	bool ValidSaveFields() const;
@@ -1399,7 +1403,7 @@ public:
 
 	TransportSetup *GetTransport(void);
 
-	void PushChatMessage(char *m);
+	void PushChatMessage(const char *m);
 
 	static void PushMessage(Message *m);
 

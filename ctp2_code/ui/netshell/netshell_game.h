@@ -29,9 +29,8 @@
 #ifndef __NETSHELL_GAME_H__
 #define __NETSHELL_GAME_H__
 
-// Should match the value in anet.inf
-// Private LAN protocol with UTF-8 names and diplomacy keys.
-#define GAMEID 30013
+// Keep the Anet game ID fixed. RoomProtocol.h handles packet compatibility.
+#define GAMEID 1504
 
 #include "aui_action.h"
 

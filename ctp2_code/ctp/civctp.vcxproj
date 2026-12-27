@@ -19851,6 +19851,7 @@
     <ClInclude Include="..\ui\aui_common\TextFit.h" />
     <ClInclude Include="..\ui\interface\MessagePreview.h" />
     <ClInclude Include="..\ui\netshell\LobbyText.h" />
+    <ClInclude Include="..\ui\netshell\RoomProtocol.h" />
     <ClInclude Include="..\gs\fileio\SavePath.h" />
     <ClInclude Include="..\gs\fileio\DisplayText.h" />
     <ClInclude Include="..\gs\fileio\Graphemes.h" />
