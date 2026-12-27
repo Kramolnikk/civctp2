@@ -239,6 +239,8 @@ Standalone hidden defects are excluded from bugfixes; these cards document work 
 - [Surrender to a selected player](IDEA-042.md)
 - [Negative points for civilian killings and piracy](IDEA-043.md)
 - [Translucent improvement previews in the cheat editor](IDEA-044.md)
+- [Finding the cause of a LAN resync](IDEA-079.md)
+- [Identifying a game and its source save](IDEA-080.md)
 
 ## Experimental rules
 
