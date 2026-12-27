@@ -4,6 +4,7 @@ Full descriptions of conditions, reproduction, changes, and validation.
 
 ## Game bugs
 
+- [An incomplete profile prevents map creation](AE-278.md)
 - [Keyboard layout does not switch in Windows](AE-174.md)
 
 - [City Walls barely protect against religious conversion](AE-173.md)
