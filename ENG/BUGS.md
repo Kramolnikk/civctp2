@@ -2,7 +2,37 @@
 
 Full descriptions of conditions, reproduction, changes, and validation.
 
+[Interface and LAN fixes](PR12.md)
+
 ## Game bugs
+
+- [An observer sees a settler expelled but hears no siren](AE-297.md)
+
+- [The save note border flickers on Windows SDL](AE-294.md)
+
+- [Clicking a city near the screen edge shifts the map](AE-293.md)
+
+- [Auto-Explore hides Unload](AE-291.md)
+
+- [A unit takes a detour to adjacent ruins](AE-290.md)
+
+- [Black stripes on the minimap when revealing terrain](AE-287.md)
+
+- [The previous tile stays highlighted after scrolling](AE-286.md)
+
+- [Research and building images shift on hover](AE-285.md)
+
+- [Hovering darkens all menu text](AE-284.md)
+
+- [Blue highlight persists after leaving a menu](AE-283.md)
+
+- [Clicks near the edges of End Turn are lost](AE-282.md)
+
+- [City growth estimate changes when clicked between turns](AE-281.md)
+
+- [Messages show an eye button with no action](AE-280.md)
+
+- [The eye button overlaps the frame of a modal dialog](AE-279.md)
 
 - [An incomplete profile prevents map creation](AE-278.md)
 - [Keyboard layout does not switch in Windows](AE-174.md)
@@ -231,7 +261,7 @@ Standalone hidden defects are excluded from bugfixes; these cards document work 
 - [Save the current city build queue](IDEA-033.md)
 - [Highlight the city count when the empire exceeds its city limit](IDEA-034.md)
 - [Remember list sorting after restarting the game](IDEA-035.md)
-- [Go to the city from technology theft notifications](IDEA-036.md)
+- [Go to the event location from a message](IDEA-036.md)
 - [Show obsolete wonders in grey in the city window](IDEA-037.md)
 - [Support up to 31 civilisations in LAN games](IDEA-038.md)
 - [Keyboard navigation for available production items](IDEA-039.md)
@@ -248,6 +278,7 @@ Standalone hidden defects are excluded from bugfixes; these cards document work 
 - [Compare rush prices across cities](IDEA-064.md)
 - [Keep the selected city visible after sorting](IDEA-065.md)
 - [Keep playing with a ruin report open](IDEA-078.md)
+- [Highlight checkboxes and fields in Advanced settings](IDEA-074.md)
 - [Finding the cause of a LAN resync](IDEA-079.md)
 - [Identifying a game and its source save](IDEA-080.md)
 

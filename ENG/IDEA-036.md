@@ -1,9 +1,16 @@
-# Go to the city from technology theft notifications
+# Go to the event location from a message
 
-The city owner’s notifications for successful and thwarted technology theft both include the standard eye button. It centers the map on the city the spy targeted.
+The eye button returns the camera to the event location. A report could previously name a city without providing coordinates, and destroying the city could break the link.
 
-## How to verify
+| Message | Camera destination |
+| --- | --- |
+| Successful or foiled technology theft | The city targeted by the spy |
+| Low fuel | The aircraft's tile when the warning appeared |
+| Ruins explored | The discovery tile, even for empty ruins |
+| Event in a city that no longer exists | The saved city tile if known to the recipient |
 
-1. Move a spy next to a foreign city whose owner has a technology your civilization lacks, then attempt to steal it.
-2. As the city owner, open the successful theft notification and click the eye button. The camera should center on the city where the technology was stolen.
-3. Repeat until the owner receives the notification that the attempted theft was prevented. Click the eye button and check that the map centers on the city that thwarted the attempt.
+A destination specified by the scenario takes precedence. Rival wonder announcements and general fallout reports do not reveal another player's city. During a revolt the previous and new owners can locate the city. Other players can do so only if they see it. On a map with multiple layers, open the relevant layer first.
+
+## How to check
+
+Pan away after receiving a message and click the eye. Windows SDL checks covered both outcomes of technology theft, ruins, a destroyed city and visibility during a revolt. If there is no useful action, [the button stays hidden](AE-280.md).
