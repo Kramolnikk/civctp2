@@ -796,6 +796,7 @@ AUI_ERRCODE aui_BitmapFont::RenderLine(
 		if ( !bound ) return AUI_ERRCODE_INVALIDPARAM;
 	}
 
+	GlyphInfo tab;
 	sint32 tabBase = penPos->x;
 	const MBCHAR *lastBreakPtr = NULL;
 	sint32 lastBreakPos = 0;
@@ -832,26 +833,21 @@ AUI_ERRCODE aui_BitmapFont::RenderLine(
 			break;
 
 		case '\t':
-
-			if ( m_tabSkip > 0 )
+			// Loading the first tab initializes the default stop from the space glyph.
+			gi = GetGlyphInfo('\t');
+			if (!gi) return AUI_ERRCODE_HACK;
+			if (m_tabSkip > 0)
 			{
-				gi = GetGlyphInfo( '\t' );
-				Assert( gi != NULL );
-				if ( !gi ) return AUI_ERRCODE_HACK;
+				do
+					tabBase += m_tabSkip;
+				while (tabBase <= penPos->x);
 
-				sint32 tab = tabBase;
-				if ( m_tabSkip > 0 )
-				{
-					while ( (tab += m_tabSkip) <= penPos->x )
-						;
-
-					tabBase = tab;
-					gi->advance = sint16(tab - penPos->x);
-				}
-				else
-					gi->advance = 0;
+				// Keep the column-dependent advance out of the glyph cache.
+				tab = *gi;
+				tab.advance = static_cast<sint16>(tabBase - penPos->x);
+				gi = &tab;
 			}
-
+			// Fall through. Tabs and spaces are both word breaks.
 		case ' ':
 			if ( wrap && !midWordBreaksOnly )
 			{
