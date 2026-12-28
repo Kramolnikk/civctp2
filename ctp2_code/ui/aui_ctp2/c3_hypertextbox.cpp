@@ -383,18 +383,7 @@ AUI_ERRCODE c3_HyperTextBox::LayoutText(const MBCHAR *hyperText, bool literal)
 
 			while ( ptr != subStop )
 			{
-				aui_Static *hs = CreateHyperStatic(
-					ptr,
-					static_cast<uint32>(subStop - ptr),
-					m_hyperTtffile,
-					m_hyperPointSize,
-					m_hyperBold,
-					m_hyperItalic,
-					m_hyperColor,
-					m_hyperUnderline,
-					m_hyperShadow,
-					m_hyperShadowColor,
-					m_hyperFlags );
+				aui_Static *hs = CreateHyperStatic(ptr, static_cast<uint32>(subStop - ptr));
 				Assert( hs != NULL );
 				if ( !hs ) return AUI_ERRCODE_MEMALLOCFAILED;
 

@@ -319,8 +319,6 @@ BOOL aui_TextField::SetFieldText(const MBCHAR *text, size_t caretPos)
 	const size_t length = Utf8::Copy(m_Text, m_maxFieldLen, text);
 	// Inserting a joiner or a mark can merge adjacent clusters.
 	m_selStart = m_selEnd = Utf8::Graphemes(m_Text).Ceil(std::min(caretPos, length));
-	m_viewStart = 0;
-
 	if ( GetKeyboardFocus() == this ) g_winFocus = this;
 
 	m_viewStart = 0;
@@ -546,7 +544,7 @@ AUI_ERRCODE aui_TextField::DrawThis( aui_Surface *surface, sint32 x, sint32 y )
 		k_AUI_BITMAPFONT_DRAWFLAG_JUSTLEFT,
 		winTextColor, 0, selStart, selEnd, winHighLightTextColor, winHighLightColor);
 
-	const int offset = m_Font->GetStringWidth(std::string(text, caret - view).c_str());
+	const int offset = m_Font->GetStringWidth(text, text + (caret - view));
 	if (GetKeyboardFocus() == this)
 	{
 		SDL_Rect input = { m_window->X() + rect.left + offset, m_window->Y() + rect.top, 1, m_height };
@@ -572,16 +570,19 @@ size_t aui_TextField::VisibleStart(const char *text, size_t view, size_t caret) 
 {
 	if (view >= caret) return caret;
 	const char *end = text + caret;
-	const Utf8::Graphemes stops(text);
-	while (view < caret)
-	{
-		const char *visible = text + view;
+	auto fits = [&](size_t offset) {
+		const char *visible = text + offset;
 		RECT rect = { 0, 0, m_width - 1, m_height };
 		POINT pen = { 0, 0 };
 		m_Font->GetLineInfo(&rect, &pen, NULL, NULL, &visible, end, true, true);
-		if (visible == end) break;
+		return visible == end;
+	};
+	if (fits(view)) return view;
+
+	const Utf8::Graphemes stops(text);
+	do
 		view = stops.Right(view);
-	}
+	while (view < caret && !fits(view));
 	return view;
 }
 
@@ -636,10 +637,8 @@ size_t aui_TextField::MouseOffset(const aui_MouseEvent &mouse, bool nearest)
 	// For a click/drag choose the nearest caret. A double click instead
 	// selects the word under the pointer, even on its last glyph.
 	const size_t right = stops.Right(left);
-	const std::string prefix(visible, m_Text + left - visible);
-	const std::string through(visible, m_Text + right - visible);
-	const sint32 first = m_Font->GetStringWidth(prefix.c_str());
-	const sint32 last = m_Font->GetStringWidth(through.c_str());
+	const sint32 first = m_Font->GetStringWidth(visible, m_Text + left);
+	const sint32 last = m_Font->GetStringWidth(visible, m_Text + right);
 	return x - first < last - x ? left : right;
 }
 

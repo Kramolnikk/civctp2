@@ -50,7 +50,6 @@
 #include "c3.h"
 #include "Utf8.h"
 #include "Graphemes.h"
-#include <memory>
 #include "HexFont.h"
 #include "aui_bitmapfont.h"
 #include "CivPaths.h"
@@ -649,30 +648,27 @@ aui_BitmapFont::GlyphInfo *aui_BitmapFont::GetGlyphInfo(uint32 c)
 
 
 
+AUI_ERRCODE aui_BitmapFont::WrapLine(const MBCHAR *&cursor, const MBCHAR *end, sint32 width)
+{
+	RECT bounds = {0, 0, width, 0};
+	POINT pen = {0, 0};
+	const MBCHAR *fit = cursor;
+	AUI_ERRCODE result = GetLineInfo(&bounds, &pen, NULL, NULL, &fit, end, true);
+	if (AUI_SUCCESS(result))
+		cursor += Utf8::FitGraphemes(cursor, end, fit - cursor, Utf8::Overflow::Wrap);
+	return result;
+}
+
 AUI_ERRCODE aui_BitmapFont::GetLineBreaks(const MBCHAR *text, sint32 width,
-                                              std::vector<size_t> &ends)
+                                          std::vector<size_t> &ends)
 {
 	ends.clear();
-	RECT wrap = {0, 0, width, 0};
 	const MBCHAR *stop = text + Utf8::Prefix(text, k_AUI_BITMAPFONT_MAXSTRLEN);
-	std::unique_ptr<Utf8::Graphemes> clusters;
 	const MBCHAR *next = text;
 	while (next < stop)
 	{
-		const MBCHAR *begin = next;
-		POINT pen = {0, 0};
-		AUI_ERRCODE result = GetLineInfo(&wrap, &pen, NULL, NULL, &next, stop, true);
+		AUI_ERRCODE result = WrapLine(next, stop, width);
 		if (!AUI_SUCCESS(result)) return result;
-
-		// Prefer a word boundary. If the word itself is too long, keep a
-		// complete grapheme even when it is wider than the whole control.
-		if (next < stop && (next == begin || next[-1] != '\n'))
-		{
-			if (!clusters) clusters.reset(new Utf8::Graphemes(text));
-			size_t cut = clusters->Floor(next - text);
-			if (text + cut <= begin) cut = clusters->Right(begin - text);
-			next = std::min(stop, text + cut);
-		}
 		ends.push_back(next - text);
 	}
 	return AUI_ERRCODE_OK;
@@ -975,24 +971,16 @@ AUI_ERRCODE aui_BitmapFont::GetLineInfo(
 
 
 
-sint32 aui_BitmapFont::GetStringWidth( const MBCHAR * a_String )
+sint32 aui_BitmapFont::GetStringWidth(const MBCHAR *text, const MBCHAR *end)
 {
-	Assert(a_String);
-	if (!a_String ) return 0;
+	Assert(text);
+	if (!text) return 0;
+	if (!end) end = text + strlen(text);
 
-	POINT penPos = { 0, 0 };
-
-	(void) RenderLine(NULL, NULL, NULL,
-	                  &penPos,
-	                  &a_String,
-	                  a_String + strlen(a_String)
-	                 );
-
-	return penPos.x;
+	POINT pen = {0, 0};
+	GetLineInfo(NULL, &pen, NULL, NULL, &text, end);
+	return pen.x;
 }
-
-
-
 
 AUI_ERRCODE aui_BitmapFont::RenderGlyph(
 	aui_Surface *destSurf,
@@ -1209,9 +1197,8 @@ bool aui_BitmapFont::TruncateString( MBCHAR *name, sint32 width )
 		penPos.x = 0;
 		string = name;
 		GetLineInfo(&wrap, &penPos, NULL, NULL, &string, stop, true, true);
-		const Utf8::Graphemes clusters(name);
-		const size_t maxBytes = static_cast<size_t>(stop - name - 3);
-		const size_t used = clusters.Floor(std::min<size_t>(string - name, maxBytes));
+		const size_t limit = std::min(string, stop - 3) - name;
+		const size_t used = Utf8::FitGraphemes(name, stop, limit, Utf8::Overflow::Truncate);
 		strcpy(name + used, "...");
 
 		return true;

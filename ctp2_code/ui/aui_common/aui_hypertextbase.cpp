@@ -149,18 +149,7 @@ AUI_ERRCODE aui_HyperTextBase::AddHyperStatics( const MBCHAR *hyperText )
 	size_t len = strlen( hyperText );
 	if ( !len ) return AUI_ERRCODE_OK;
 
-	aui_Static *hs = CreateHyperStatic(
-		hyperText,
-		static_cast<uint32>(len),
-		m_hyperTtffile,
-		m_hyperPointSize,
-		m_hyperBold,
-		m_hyperItalic,
-		m_hyperColor,
-		m_hyperUnderline,
-		m_hyperShadow,
-		m_hyperShadowColor,
-		m_hyperFlags );
+	aui_Static *hs = CreateHyperStatic(hyperText, static_cast<uint32>(len));
 	Assert( hs != NULL );
 	if ( !hs ) return AUI_ERRCODE_MEMALLOCFAILED;
 
@@ -184,20 +173,8 @@ void aui_HyperTextBase::RemoveHyperStatics(void)
 }
 
 
-aui_Static *aui_HyperTextBase::CreateHyperStatic(
-	const MBCHAR *string,
-	uint32 len,
-	MBCHAR ttffile[ MAX_PATH + 1 ],
-	sint32 pointSize,
-	sint32 bold,
-	sint32 italic,
-	COLORREF color,
-	sint32 underline,
-	BOOL shadow,
-	COLORREF shadowColor,
-	uint32 flags )
+aui_Static *aui_HyperTextBase::CreateHyperStatic(const MBCHAR *string, uint32 len)
 {
-
 	AUI_ERRCODE errcode = AUI_ERRCODE_OK;
 	aui_Static *hs = new aui_Static(
 		&errcode,
@@ -210,19 +187,17 @@ aui_Static *aui_HyperTextBase::CreateHyperStatic(
 
 	hs->SetBlindness( TRUE );
 
-	hs->TextFlags() = flags;
-	hs->SetTextColor( color );
-	hs->SetTextUnderline( underline );
-	hs->SetTextShadow( shadow );
-	hs->SetTextShadowColor( shadowColor );
+	hs->TextFlags() = m_hyperFlags;
+	hs->SetTextColor(m_hyperColor);
+	hs->SetTextUnderline(m_hyperUnderline);
+	hs->SetTextShadow(m_hyperShadow);
+	hs->SetTextShadowColor(m_hyperShadowColor);
 
-	hs->SetTextFont( ttffile );
-	hs->SetTextFontSize( pointSize );
-	hs->SetTextBold( bold );
-	hs->SetTextItalic( italic );
-
+	hs->SetTextFont(m_hyperTtffile);
+	hs->SetTextFontSize(m_hyperPointSize);
+	hs->SetTextBold(m_hyperBold);
+	hs->SetTextItalic(m_hyperItalic);
 	hs->TextReloadFont();
-
 
 	hs->Resize(
 		hs->GetTextFont()->GetStringWidth( hs->GetText() ),

@@ -17,6 +17,7 @@ namespace TextFit
 
 		const Utf8::Graphemes stops(text);
 		storage = "...";
+		std::string candidate;
 		size_t low = 0;
 		size_t high = stops.Count();
 		while (low + 1 < high)
@@ -25,7 +26,7 @@ namespace TextFit
 			// A file name often differs only at the end. Prefer the
 			// suffix when only one extra character fits.
 			const size_t tail = position == Middle ? (keep + 1) / 2 : 0;
-			std::string candidate(text, stops.Offset(keep - tail));
+			candidate.assign(text, stops.Offset(keep - tail));
 			candidate += "...";
 			candidate += text + stops.Offset(stops.Count() - tail);
 			if (fits(candidate.c_str()))

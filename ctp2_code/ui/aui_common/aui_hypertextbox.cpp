@@ -204,12 +204,13 @@ const MBCHAR *aui_HyperTextBox::PlaceHyperStatic(aui_Static *item,
 		}
 		if (next < end)
 		{
-			const Utf8::Graphemes clusters(item->GetText());
-			const size_t split = clusters.Floor(next - begin);
-			size_t bytes = split ? split : clusters.Right(0);
-			if (!bytes || bytes > size_t(end - begin)) bytes = end - begin;
-			next = begin + bytes;
-			item->SetText(begin, static_cast<uint32>(bytes));
+			// The displayed label may have normalized line endings.
+			const char *label = item->GetText();
+			const size_t bytes = Utf8::FitGraphemes(label, label + strlen(label),
+			                                        next - begin, Utf8::Overflow::Wrap);
+			if (!bytes || bytes > size_t(end - begin)) next = end;
+			else next = begin + bytes;
+			item->SetText(begin, static_cast<uint32>(next - begin));
 			item->Resize(item->GetTextFont()->GetStringWidth(item->GetText()), item->Height());
 		}
 	}
@@ -387,18 +388,7 @@ AUI_ERRCODE aui_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 			const MBCHAR *subStop = ptr + len;
 			while ( ptr != subStop )
 			{
-				aui_Static *hs = CreateHyperStatic(
-					ptr,
-					static_cast<uint32>(subStop - ptr),
-					m_hyperTtffile,
-					m_hyperPointSize,
-					m_hyperBold,
-					m_hyperItalic,
-					m_hyperColor,
-					m_hyperUnderline,
-					m_hyperShadow,
-					m_hyperShadowColor,
-					m_hyperFlags );
+				aui_Static *hs = CreateHyperStatic(ptr, static_cast<uint32>(subStop - ptr));
 				Assert( hs != NULL );
 				if ( !hs ) return AUI_ERRCODE_MEMALLOCFAILED;
 

@@ -35,6 +35,11 @@ namespace Utf8
 		size_t Index(size_t offset) const;
 	};
 
+	// Round a byte limit down to a grapheme boundary. Wrapping must advance
+	// by at least one grapheme, even if the row is too narrow for it.
+	enum class Overflow { Wrap, Truncate };
+	size_t FitGraphemes(const char *begin, const char *end, size_t limit, Overflow mode);
+
 	bool DefaultIgnorable(uint32_t code);
 
 	// If consecutive scalars compose to one glyph, measure and paint it

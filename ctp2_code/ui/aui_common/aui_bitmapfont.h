@@ -191,6 +191,9 @@ public:
 		bool modWordBreaksOnly = false );
 
 
+	// Advance over a complete row, even when its first glyph is too wide.
+	AUI_ERRCODE WrapLine(const MBCHAR *&cursor, const MBCHAR *end, sint32 width);
+
 	// End offsets in the original UTF-8 bytes, including any separator.
 	AUI_ERRCODE GetLineBreaks(const MBCHAR *text, sint32 width, std::vector<size_t> &ends);
 
@@ -205,10 +208,8 @@ public:
 		bool midWordBreaksOnly = false );
 
 
-
-
-	sint32 GetStringWidth( const MBCHAR *string );
-
+	// Measure the first line in [text, end), or a NUL-terminated string.
+	sint32 GetStringWidth(const MBCHAR *text, const MBCHAR *end = NULL);
 
 	AUI_ERRCODE RenderGlyph(
 		aui_Surface *destSurf,

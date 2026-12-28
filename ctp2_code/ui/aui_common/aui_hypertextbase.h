@@ -47,18 +47,7 @@ public:
 protected:
 	virtual AUI_ERRCODE AddHyperStatics( const MBCHAR *hyperText );
 	void RemoveHyperStatics( void );
-	aui_Static *CreateHyperStatic(
-		const MBCHAR *string,
-		uint32 len,
-		MBCHAR ttffile[ MAX_PATH + 1 ],
-		sint32 pointSize,
-		sint32 bold,
-		sint32 italic,
-		COLORREF color,
-		sint32 underline,
-		BOOL shadow,
-		COLORREF shadowColor,
-		uint32 flags );
+	aui_Static *CreateHyperStatic(const MBCHAR *string, uint32 len);
 
 	AUI_ERRCODE DrawThisHyperText(
 		aui_Surface *destSurf,

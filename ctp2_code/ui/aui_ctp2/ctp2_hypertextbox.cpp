@@ -141,19 +141,7 @@ void ctp2_HyperTextBox::FormatText
 {
 	for (MBCHAR const * ptr = a_Text; ptr < a_TextEnd; )
 	{
-		aui_Static *	hs		=
-			CreateHyperStatic(ptr,
-							  static_cast<uint32>(a_TextEnd - ptr),	// may be corrected later
-							  m_hyperTtffile,
-							  m_hyperPointSize,
-							  m_hyperBold,
-							  m_hyperItalic,
-							  m_hyperColor,
-							  m_hyperUnderline,
-							  m_hyperShadow,
-							  m_hyperShadowColor,
-							  m_hyperFlags
-							 );
+		aui_Static *hs = CreateHyperStatic(ptr, static_cast<uint32>(a_TextEnd - ptr));
 		Assert(hs);
 		if (!hs) return;
 

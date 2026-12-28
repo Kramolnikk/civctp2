@@ -7,6 +7,21 @@
 
 namespace
 {
+	// utf8proc tracks context across pairs (e.g. flags and ZWJ sequences).
+	struct GraphemeBreaks
+	{
+		utf8proc_int32_t previous = -1;
+		utf8proc_int32_t state = 0;
+
+		bool Before(utf8proc_int32_t current)
+		{
+			const bool boundary = previous < 0 ||
+				utf8proc_grapheme_break_stateful(previous, current, &state);
+			previous = current;
+			return boundary;
+		}
+	};
+
 	bool LetterOrNumber(uint32_t code)
 	{
 		const auto category = utf8proc_category(code);
@@ -29,19 +44,24 @@ Utf8::Graphemes::Graphemes(const std::wstring &text)
 
 void Utf8::Graphemes::Build(const char *text, bool wide)
 {
+	// Each scalar starts at most one grapheme. Reserve space for the
+	// end offset too, without counting UTF-8 continuation bytes as stops.
+	const char *end = text;
+	size_t scalars = 0;
+	for (; *end; ++end)
+		if (!Continuation(*end)) ++scalars;
+	m_stops.reserve(scalars + 1);
+
 	const char *cursor = text;
-	const char *end = text + std::strlen(text);
-	utf8proc_int32_t previous = -1;
-	utf8proc_int32_t state = 0;
+	GraphemeBreaks breaks;
 	size_t position = 0;
 	while (cursor < end)
 	{
 		const auto current = static_cast<utf8proc_int32_t>(Next(cursor, end));
-		if (previous < 0 || utf8proc_grapheme_break_stateful(previous, current, &state))
+		if (breaks.Before(current))
 			m_stops.push_back({position, LetterOrNumber(current)});
 		position = wide ? position + ((sizeof(wchar_t) == 2 && current > 0xffff) ? 2 : 1)
 		                : static_cast<size_t>(cursor - text);
-		previous = current;
 	}
 	m_stops.push_back({position, false});
 }
@@ -97,6 +117,25 @@ size_t Utf8::Graphemes::Right(size_t offset, bool word) const
 	return m_stops[i].offset;
 }
 
+size_t Utf8::FitGraphemes(const char *begin, const char *end, size_t limit, Overflow mode)
+{
+	const size_t length = end - begin;
+	if (limit >= length) return length;
+
+	// Scan just the measured part, including the character at the cut.
+	// It may be a combining mark belonging to the preceding character.
+	GraphemeBreaks breaks;
+	const char *cursor = begin;
+	size_t cut = 0;
+	while (cursor < end)
+	{
+		const size_t offset = cursor - begin;
+		if (offset > limit && (cut != 0 || mode == Overflow::Truncate)) break;
+		if (breaks.Before(Next(cursor, end))) cut = offset;
+	}
+	return cut == 0 && mode == Overflow::Wrap ? length : cut;
+}
+
 bool Utf8::DefaultIgnorable(uint32_t code)
 {
 	return code >= 0xad && utf8proc_get_property(code)->ignorable;
@@ -110,6 +149,11 @@ uint32_t Utf8::NextGlyph(const char *&cursor, const char *end)
 		const char *next = cursor;
 		utf8proc_int32_t pair[] = {static_cast<utf8proc_int32_t>(code),
 		                            static_cast<utf8proc_int32_t>(Next(next, end))};
+		// Hangul Jamo combine algorithmically, outside the pair table.
+		const auto *second = utf8proc_get_property(pair[1]);
+		if (!second->comb_issecond && second->boundclass != UTF8PROC_BOUNDCLASS_V &&
+		    second->boundclass != UTF8PROC_BOUNDCLASS_T)
+			break;
 		if (utf8proc_normalize_utf32(pair, 2, UTF8PROC_STABLE | UTF8PROC_COMPOSE) != 1)
 			break;
 		code = pair[0];

@@ -80,6 +80,25 @@ int main()
 	auto bytes = [](const char *value) { return std::strlen(value) <= 9; };
 	assert(std::string(TextFit::Label(mixed, TextFit::Middle, storage, bytes)) == u8"Ł...中");
 
+	// A measured cut can land inside a multi-byte character or cluster.
+	// Compare every byte position with the full index used by edit fields.
+	const char row[] = u8"e\u0301Е\u0308👩‍🚀🇵🇱🇨🇿क्ष\r\nX";
+	const char *rowEnd = row + sizeof(row) - 1;
+	const Utf8::Graphemes index(row);
+	for (size_t i = 0; i <= index.Count(); ++i)
+	{
+		const size_t start = index.Offset(i);
+		const char *p = row + start;
+		for (size_t limit = 0; limit <= sizeof(row) - start; ++limit)
+		{
+			const size_t floor = index.Floor(start + limit) - start;
+			const size_t wrap = floor ? floor : index.Right(start) - start;
+			assert(Utf8::FitGraphemes(p, rowEnd, limit, Utf8::Overflow::Truncate) == floor);
+			assert(Utf8::FitGraphemes(p, rowEnd, limit, Utf8::Overflow::Wrap) == wrap);
+		}
+	}
+	assert(Utf8::FitGraphemes(row, row + 1, 0, Utf8::Overflow::Wrap) == 1);
+
 	const Utf8::Graphemes empty("");
 	assert(empty.Left(0) == 0 && empty.Right(0) == 0 && empty.Floor(10) == 0);
 	const Utf8::Graphemes text(u8"Ae\u0301B 👩‍🚀🇵🇱🇨🇿");
@@ -100,6 +119,13 @@ int main()
 	assert(Utf8::NextGlyph(cursor, end) == 0x1eb1 && cursor == letters + 8);
 	assert(Utf8::NextGlyph(cursor, end) == 32);
 	assert(Utf8::NextGlyph(cursor, end) == 0x416 && cursor == end);
+	// Hangul uses both algorithmic steps. The Bengali vowel uses the
+	// composition table even though its second part has combining class zero.
+	const char syllables[] = u8"\u1100\u1161\u11a8\u09c7\u09be";
+	cursor = syllables;
+	end = syllables + sizeof(syllables) - 1;
+	assert(Utf8::NextGlyph(cursor, end) == 0xac01 && cursor == syllables + 9);
+	assert(Utf8::NextGlyph(cursor, end) == 0x09cb && cursor == end);
 	const char player[] = u8"Київ Łódź Δ 風";
 	assert(sizeof(player) == 24);
 	assert(LobbyText::Room("Spiel von %s", player, 31) == u8"Spiel von Київ Łódź Δ");

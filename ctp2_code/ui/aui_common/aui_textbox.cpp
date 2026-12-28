@@ -123,7 +123,7 @@ AUI_ERRCODE aui_TextBox::AppendText
 	Assert( text != NULL );
 	if ( !text ) return AUI_ERRCODE_INVALIDPARAM;
 
-	if ( !strlen( text ) ) return AppendText(" ", color, bold, italic );
+	if ( !*text ) return AppendText(" ", color, bold, italic );
 
 	m_curColor = color;
 	m_curBold = bold;
@@ -154,65 +154,44 @@ AUI_ERRCODE aui_TextBox::CalculateItems(const MBCHAR * text)
 
 	if ( cur == stop ) return AUI_ERRCODE_OK;
 
-	const Utf8::Graphemes clusters(text);
-	size_t length = 0;
 	aui_Static **itemPtr = m_items + m_curItem;
-
+	while (cur < stop)
 	{
-		do
+		const MBCHAR *begin = cur;
+		AUI_ERRCODE result = m_textfont->WrapLine(cur, stop, m_width);
+		if (!AUI_SUCCESS(result)) return result;
+
+		if (++m_numItems > k_AUI_TEXTBOX_MAXITEMS)
 		{
-			const MBCHAR *start = cur;
-			RECT wrap = { 0, 0, m_width, 0 };
-			POINT penPos = { 0, 0 };
+			m_numItems = k_AUI_TEXTBOX_MAXITEMS;
+			RemoveItem((*itemPtr)->Id());
+		}
 
-			m_textfont->GetLineInfo(
-				&wrap,
-				&penPos,
-				NULL,
-				NULL,
-				&start,
-				stop,
-				TRUE);
+		(*itemPtr)->SetText(begin, static_cast<uint32>(cur - begin));
 
-			// A narrow rectangle may not fit even one glyph. Make progress
-			// by a whole cluster and let the row fit its visible label.
-			const size_t pos = cur - text;
-			const size_t cut = clusters.Floor(start - text);
-			length = (cut > pos ? cut : clusters.Right(pos)) - pos;
+		COLORREF color = m_curColor;
 
-			if (++m_numItems > k_AUI_TEXTBOX_MAXITEMS)
-			{
-				m_numItems = k_AUI_TEXTBOX_MAXITEMS;
-				RemoveItem((*itemPtr)->Id());
-			}
+		if ( color == k_AUI_UI_NOCOLOR )
+		{
+			if ( !m_curItem )
+				color = m_items[ k_AUI_TEXTBOX_MAXITEMS - 1 ]->
+					GetTextColor();
+			else
+				color = (*(itemPtr - 1))->GetTextColor();
+		}
+		(*itemPtr)->SetTextColor( color );
 
-			const std::string line(cur, length);
-			(*itemPtr)->SetText(line.c_str());
+		(*itemPtr)->SetTextBold( m_curBold );
 
-			COLORREF color = m_curColor;
+		(*itemPtr)->SetTextItalic( m_curItalic );
 
-			if ( color == k_AUI_UI_NOCOLOR )
-			{
-				if ( !m_curItem )
-					color = m_items[ k_AUI_TEXTBOX_MAXITEMS - 1 ]->
-						GetTextColor();
-				else
-					color = (*(itemPtr - 1))->GetTextColor();
-			}
-			(*itemPtr)->SetTextColor( color );
+		AddItem( (aui_Item *)*itemPtr++ );
 
-			(*itemPtr)->SetTextBold( m_curBold );
-
-			(*itemPtr)->SetTextItalic( m_curItalic );
-
-			AddItem( (aui_Item *)*itemPtr++ );
-
-			if ( ++m_curItem == k_AUI_TEXTBOX_MAXITEMS )
-			{
-				m_curItem = 0;
-				itemPtr = m_items;
-			}
-		} while ( (cur += length) < stop );
+		if ( ++m_curItem == k_AUI_TEXTBOX_MAXITEMS )
+		{
+			m_curItem = 0;
+			itemPtr = m_items;
+		}
 	}
 
 	// The ring is the source of truth after an old row has scrolled out.
