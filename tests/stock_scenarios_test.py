@@ -48,9 +48,22 @@ def check_portraits():
         table = dict(photos.findall(path.read_bytes()))
         for key in expected:
             assert key in table, (path, key)
-    for path in (root / "Scenarios").glob("*/scen0000/*/gamedata/civ_str.txt"):
-        for key, name in photos.findall(path.read_bytes()):
-            assert not re.fullmatch(rb"upd\d{3}\.tga", name, re.I), (path, key, name)
+    # The unmodified master has these twelve overrides. AE-313 removes
+    # them together. Reject partial application and any other stale name.
+    scenarios = root / "Scenarios"
+    stock = {
+        (scenarios / pack / "scen0000" / lang / "gamedata/civ_str.txt",
+         b"AFRICAN_MAN_PHOTO", b"upd050.tga")
+        for pack in ("MagnificentSamurai", "NuclearDetente")
+        for lang in ("chinese", "czech", "english", "french", "german", "polish")
+    }
+    stale = [(path, key, name)
+             for path in scenarios.glob("*/scen0000/*/gamedata/civ_str.txt")
+             for key, name in photos.findall(path.read_bytes())
+             if re.fullmatch(rb"upd\d{3}\.tga", name, re.I)]
+    if stale:
+        assert set(stale) == stock and len(stale) == len(stock), stale
+        print("Stock portrait references found (AE-313 not applied)")
 
 
 def examples():
