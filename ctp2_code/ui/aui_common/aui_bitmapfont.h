@@ -237,7 +237,7 @@ public:
 
 protected:
 
-	aui_Surface *ReserveGlyph(sint32 width);
+	aui_Surface *ReserveGlyph(RECT &box, sint32 width);
 
 	MBCHAR m_descriptor[ k_AUI_BITMAPFONT_MAXDESCLEN + 1 ];
 
