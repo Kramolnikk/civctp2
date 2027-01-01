@@ -71,11 +71,7 @@ private:
 
 	void Hide();
 
-	void UpdateResourceList();
-
-	void UpdateStatusList();
-
-	void UpdateSpecialistList();
+	void UpdateCityLists(bool includeSpecialists);
 
 	void UpdateGovernor();
 
@@ -143,7 +139,6 @@ private:
 	static void SearchCallback(aui_Control *control, uint32 action, uint32 data, Cookie cookie);
 	ctp2_ListBox *VisibleCityList() const;
 	std::vector<uint32> SelectedCities() const;
-	bool MatchesSearch(const Unit &city) const;
 	void ToggleSearch();
 	void UpdateSearch();
 	void UpdateSearchTitle();
@@ -185,7 +180,6 @@ private:
 	ctp2_Static *m_titleBar;
 	bool m_searching;
 	std::string m_search;
-	std::string m_searchKey;
 	std::vector<uint32> m_originalSelection;
 };
 
