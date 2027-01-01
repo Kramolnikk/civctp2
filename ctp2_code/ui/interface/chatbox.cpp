@@ -190,10 +190,10 @@ void ChatBox::SetActive(bool active)
 	m_active = active;
 }
 
-void ChatBox::AddLine(sint32 playerNum, const MBCHAR *text, const MBCHAR *prefix)
+void ChatBox::AddLine(sint32 playerNum, const std::string &text)
 {
 	const COLORREF color = g_colorSet->GetColorRef(g_colorSet->ComputePlayerColor(playerNum));
-	m_chatWindow->GetTextBox()->Append(std::string(prefix ? prefix : "") + text, color);
+	m_chatWindow->GetTextBox()->Append(text, color);
 
 	if (g_c3ui->GetWindow(m_chatWindow->Id()) == NULL)
 	{

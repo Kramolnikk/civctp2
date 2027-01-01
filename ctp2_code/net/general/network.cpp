@@ -2458,7 +2458,7 @@ void Network::AddChatText(MBCHAR *str, uint8 from, BOOL priv)
 		 g_player[from]->m_civilisation->GetLeaderName() : ".");
 	const ChatText &line = m_chatList->AddLine(from, name ? name : ".", str, priv != FALSE);
 	if (g_chatBox)
-		g_chatBox->AddLine(from, line.m_text.c_str(), line.m_prefix.c_str());
+		g_chatBox->AddLine(from, line.m_displayText);
 }
 
 void Network::SendChatText(MBCHAR *str, size_t len)

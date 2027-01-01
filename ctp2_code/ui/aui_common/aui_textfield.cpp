@@ -12,7 +12,6 @@
 
 #include "soundmanager.h"
 #include "gamesounds.h"
-#include "chatbox.h"
 
 #include "ldl_data.hpp"
 #include <string>

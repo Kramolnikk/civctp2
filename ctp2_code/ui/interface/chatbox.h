@@ -8,6 +8,7 @@
 #include "colorset.h"
 #include "c3window.h"
 #include "net_const.h"
+#include <string>
 
 #define k_CHATBOX_LINE_LENGTH			(k_MAX_CHAT_LEN + 1)
 
@@ -83,7 +84,7 @@ public:
 	bool IsActive(void) { return m_active; }
 	void SetActive(bool active);
 
-	void AddLine(sint32 playerNum, const MBCHAR *text, const MBCHAR *prefix = NULL);
+	void AddLine(sint32 playerNum, const std::string &text);
 
 private:
 

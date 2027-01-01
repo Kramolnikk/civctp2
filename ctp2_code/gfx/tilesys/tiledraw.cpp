@@ -4875,7 +4875,7 @@ sint32 TiledMap::DrawChatLine(aui_Surface *surface, const ChatText &line, sint32
 	if (!m_font) return x;
 
 	const sint32 height = m_font->GetMaxHeight();
-	std::string text = line.m_prefix + line.m_text;
+	std::string text = line.m_displayText;
 	// The map surface extends past the visible screen on either side.
 	const sint32 right = std::min<sint32>(surface->Width(), g_backgroundViewport.right);
 	if (text.empty() || x >= right) return x;
