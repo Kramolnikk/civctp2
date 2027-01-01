@@ -112,7 +112,6 @@ public:
 	bool        FindHiResFile(const MBCHAR * relPath, sint32 scale, MBCHAR * outPath, size_t size) const;
 
 	void        InsertExtraDataPath(MBCHAR const * path);
-	void        ResetExtraDataPaths(void);
 
 	void FindAndSetLocalizedPath();
 	const LanguageRecord* FindLanguage();

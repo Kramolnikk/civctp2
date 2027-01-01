@@ -42,10 +42,6 @@
 
 #include "SlicText.h"
 
-void stringutils_HackColor(BOOL on)
-{
-}
-
 //----------------------------------------------------------------------------
 //
 // Name       : stringutils_Interpret

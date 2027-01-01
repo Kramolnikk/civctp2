@@ -42,7 +42,6 @@ public:
 		const MBCHAR *hyperText,
 		uint32 maxlen = 0xffffffff );
 	virtual AUI_ERRCODE	AppendHyperText( const MBCHAR *hyperText );
-	// Set before appending text; existing runs retain their font descriptors.
 
 protected:
 	virtual AUI_ERRCODE AddHyperStatics( const MBCHAR *hyperText );

@@ -327,46 +327,6 @@ BOOL aui_TextField::SetFieldText(const MBCHAR *text, size_t caretPos)
 #endif
 }
 
-#ifdef __AUI_USE_DIRECTX__
-BOOL aui_TextField::SetMultiLine( BOOL multiLine )
-{
-	BOOL wasMultiLine = m_multiLine;
-
-	if ( (m_multiLine = multiLine) != wasMultiLine )
-	{
-		uint32 style = GetWindowLong( m_hwnd, GWL_STYLE );
-		SetWindowLong( m_hwnd, GWL_STYLE, style ^ ES_MULTILINE );
-	}
-
-	return wasMultiLine;
-}
-
-BOOL aui_TextField::SetPasswordReady( BOOL passwordReady )
-{
-	BOOL wasPasswordReady = m_passwordReady;
-
-	if ( (m_passwordReady = passwordReady) != wasPasswordReady )
-	{
-		uint32 style = GetWindowLong( m_hwnd, GWL_STYLE );
-		SetWindowLong( m_hwnd, GWL_STYLE, style ^ ES_PASSWORD );
-	}
-
-	return wasPasswordReady;
-}
-#endif // __AUI_USE_DIRECTX__
-
-BOOL aui_TextField::SetIsFileName( BOOL isFileName )
-{
-	BOOL wasFileName = m_isFileName;
-
-	if ( (m_isFileName = isFileName) != wasFileName )
-	{
-
-	}
-
-	return wasFileName;
-}
-
 size_t aui_TextField::SetMaxFieldLen( size_t maxFieldLen )
 {
 	size_t prevMaxFieldLen = m_maxFieldLen;
@@ -420,7 +380,7 @@ AUI_ERRCODE aui_TextField::ReleaseKeyboardFocus( void )
 void aui_TextField::HitEnter()
 {
 #ifdef __AUI_USE_DIRECTX__
-	if (IsMultiLine()) return;
+	if (m_multiLine) return;
 #endif
 	if (GetActionFunc())
 		GetActionFunc()(this, AUI_TEXTFIELD_ACTION_EXECUTE, 0, GetCookie());

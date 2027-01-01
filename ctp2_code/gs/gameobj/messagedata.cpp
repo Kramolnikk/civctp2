@@ -695,11 +695,6 @@ sint32 MessageData::GetExpiration() const
 	return m_expiration;
 }
 
-void MessageData::ToString(MBCHAR *s)
-{
-
-}
-
 void MessageData::SetTitle(MBCHAR *title)
 {
 	delete [] m_title;

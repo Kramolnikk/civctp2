@@ -553,9 +553,7 @@ void SlicObject::SetMessageTitle(const MBCHAR *text)
 
 	static MBCHAR interpretedText[k_MAX_TEXT_LEN];
 
-	stringutils_HackColor(FALSE);
 	stringutils_Interpret(text, *this, interpretedText, k_MAX_TEXT_LEN);
-	stringutils_HackColor(TRUE);
 
 	m_frame->GetMessageData()->SetTitle(interpretedText);
 }

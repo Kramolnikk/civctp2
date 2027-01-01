@@ -93,8 +93,7 @@ void NetMessage::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	PULLBYTETYPE(m_data->m_sender, PLAYER_INDEX);
 	PULLBYTETYPE(m_data->m_msgType, MESSAGE_TYPE);
 	PULLLONG(m_data->m_timestamp);
-	// ctp2-redux: m_text is a pointer; PULLSTRING copied the text to wherever
-	// it pointed. Now it gets an allocation of its own.
+	// A nonempty message owns its buffer.
 	MBCHAR *text;
 	PULLNEWSTRING(text);
 	if(text) {

@@ -100,18 +100,8 @@ public:
 	size_t	GetFieldText(MBCHAR *text, size_t maxCount);
 	BOOL	SetFieldText(const MBCHAR *text, size_t caretPos = -1);
 
-#ifdef __AUI_USE_DIRECTX__
-	BOOL	IsMultiLine( void ) const { return m_multiLine; }
-	BOOL	SetMultiLine( BOOL multiLine );
+	void SetIsFileName(BOOL isFileName) { m_isFileName = isFileName; }
 
-	BOOL	IsPasswordReady( void ) const { return m_passwordReady; }
-	BOOL	SetPasswordReady( BOOL passwordReady );
-#endif
-
-	BOOL	IsFileName( void ) const { return m_isFileName; }
-	BOOL	SetIsFileName( BOOL isFileName );
-
-	size_t	GetMaxFieldLen( void ) const { return m_maxFieldLen; }
 	size_t	SetMaxFieldLen( size_t maxFieldLen );
 	size_t	GetTextLength();
 

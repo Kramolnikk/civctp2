@@ -126,7 +126,6 @@ enum STATUS
 	LAN_VERSION_MISMATCH
 };
 
-static void StringMix(sint32 c, char *mix, const char *msg, ...);
 static char *StringDup(const char *s);
 
 class Timer

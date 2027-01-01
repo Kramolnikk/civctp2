@@ -193,31 +193,6 @@ sint32 adialup_willdial(void)
 	return adialup_autodial_enabled() && !adialup_is_active();
 }
 
-void NETFunc::StringMix(sint32 c, char *mix, const char *msg, ...) {
-	va_list al;
-	va_start(al, msg);
-	strcpy(mix, msg);
-
-	char * arg = va_arg(al, char *);
-	char str[] = "% ";
-
-	for(sint32 i = 1; i <= c; i++) {
-		str[1] = static_cast<char>('0' + i);
-
-		char * next = strstr(mix, str);
-		if(next) {
-			char *tmp = strdup(next + strlen(str));
-			strcpy(next + strlen(arg), tmp);
-			strncpy(next, arg, strlen(arg));
-			free(tmp);
-		}
-
-		arg = va_arg(al, char *);
-	}
-
-	va_end(al);
-}
-
 char *NETFunc::StringDup(const char *s)
 {
 	return (s) ? strcpy(new char[strlen(s) + 1], s) : NULL;

@@ -51,8 +51,6 @@ class SlicContext;
 
 #define k_MAX_INTERP_LEN 4096
 
-void stringutils_HackColor(BOOL on);
-
 void stringutils_Interpret
 (
 	MBCHAR const *  msg,

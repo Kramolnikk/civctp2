@@ -131,7 +131,6 @@ public:
 
 	// Keep the full label for sorting and resizing. Fit a copy when drawn.
 	AUI_ERRCODE SetFittedText(const MBCHAR *text, TextFit::Position position = TextFit::End);
-	AUI_ERRCODE	SetText2(const MBCHAR *fmt,...);
 
 	virtual AUI_ERRCODE AppendText(const MBCHAR * text);
 

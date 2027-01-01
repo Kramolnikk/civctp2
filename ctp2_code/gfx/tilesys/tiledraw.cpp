@@ -3072,17 +3072,6 @@ void TiledMap::DrawNumber(aui_Surface *surface, sint32 num, sint32 color, sint32
     LockSurface();
 }
 
-void TiledMap::SlowDrawText(aui_Surface *surface, char *buf, sint32 color, sint32 x, sint32 y)
-{
-	if (!surface) surface = m_surface;
-
-    UnlockSurface();
-
-    primitives_DrawText(surface, x - 32, y - 8, buf, color , 1);
-
-    LockSurface();
-
-}
 
 void TiledMap::DrawTransitionTile(aui_Surface *surface, const MapPoint &pos, sint32 xpos, sint32 ypos)
 {

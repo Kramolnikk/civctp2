@@ -50,7 +50,6 @@
 #include "CivPaths.h"
 #include "c3errors.h"
 #include "c3ui.h"
-#include "pointerlist.h"
 #include "profileDB.h"
 #include "soundmanager.h"
 #if !defined(USE_SDL)
@@ -82,7 +81,6 @@
 #include <errno.h> //for extern int errno when mounting
 #include <libgen.h>
 #include <mntent.h>
-#include <dirent.h>
 #include <paths.h>
 #include <pwd.h>
 #include "cifm.h"
@@ -151,40 +149,14 @@ FILE* c3files_fopen(C3DIR dirID, MBCHAR const * s1, MBCHAR const * s2, bool chec
 	return fopen(s, s2);
 }
 
-FILE* c3files_freopen(const MBCHAR *s1, const MBCHAR *s2, FILE *file)
-{
-#ifdef __linux__
-	return freopen(CI_FixName(s1), s2, file);
-#else
-	return freopen(s1, s2, file);
-#endif
-}
-
 sint32 c3files_fclose(FILE *file)
 {
 	return (sint32)fclose(file);
 }
 
-sint32 c3files_fscanf(FILE *file, const MBCHAR *s, ...)
-{
-	va_list		valist;
-	sint32		val;
-
-	va_start(valist, s);
-	val = (sint32)fscanf(file, s, valist);
-	va_end(valist);
-
-	return val;
-}
-
 size_t c3files_fread(void *p, size_t i1, size_t i2, FILE *file)
 {
 	return fread(p, i1, i2, file);
-}
-
-sint32 c3files_fgetc(FILE *file)
-{
-	return (sint32)fgetc(file);
 }
 
 sint32 c3files_fgetpos(FILE *file, fpos_t *pos)
@@ -217,18 +189,6 @@ sint32 c3files_fprintf(FILE *file, const MBCHAR *s, ...)
 }
 
 
-sint32 c3files_fputc(sint32 i, FILE *file)
-{
-	return (sint32)fputc(i, file);
-}
-
-
-sint32 c3files_fputs(const MBCHAR *s, FILE *file)
-{
-	return (sint32)fputs(s, file);
-}
-
-
 sint32 c3files_fsetpos(FILE *file, const fpos_t *pos)
 {
 	return (sint32)fsetpos(file, pos);
@@ -250,24 +210,6 @@ sint32 c3files_ftell(FILE *file)
 sint32 c3files_feof(FILE *file)
 {
 	return (sint32)feof(file);
-}
-
-
-sint32 c3files_ferror(FILE *file)
-{
-	return (sint32)ferror(file);
-}
-
-
-void c3files_clearerr(FILE *file)
-{
-	clearerr(file);
-}
-
-
-sint32 c3files_fflush(FILE *file)
-{
-	return (sint32)fflush(file);
 }
 
 
@@ -361,104 +303,6 @@ bool c3files_CreateDirectory(const MBCHAR *path)
 	return mkdir(CI_FixName(path), mask) == 0;
 #endif
 }
-
-bool c3files_getfilelist(C3SAVEDIR dirID, MBCHAR *ext, PointerList<MBCHAR> *list)
-{
-#if defined(WIN32)
-	MBCHAR strbuf[256];
-#endif
-	MBCHAR path[_MAX_PATH];
-
-	g_civPaths->GetSavePath(dirID, path);
-
-#if defined(WIN32)
-	if (ext) sprintf(strbuf,"*.%s",ext);
-	else strcpy(strbuf, "*.*");
-
-	strcat(path,strbuf);
-
-	WIN32_FIND_DATA fileData;
-	HANDLE          lpFileList = FindFirstFile(path, &fileData);
-
-	if (lpFileList ==  INVALID_HANDLE_VALUE) return false;
-
-	MBCHAR *lpFileName = new MBCHAR[256];
-	strcpy(lpFileName,fileData.cFileName);
-	list->AddTail(lpFileName);
-
-	while (FindNextFile(lpFileList,&fileData))
-	{
-		lpFileName = new MBCHAR[256];
-		strcpy(lpFileName,fileData.cFileName);
-		list->AddTail(lpFileName);
-	}
-
-	FindClose(lpFileList);
-#elif defined(LINUX)
-	DIR *dir = opendir(CI_FixName(path));
-	if (!dir)
-		return FALSE;
-	struct dirent *dent = NULL;
-
-	while ((dent = readdir(dir)))
-	{
-		char *p = strrchr(dent->d_name, '.');
-		if (p != NULL && 1 == strlen(p)) // filter '.' and '..' directories
-		{
-			continue;
-		}
-		if (ext != NULL && (p == NULL || (0 != strcasecmp(++p, ext))))
-		{
-			continue;
-		}
-		MBCHAR *lpFileName = new char[NAME_MAX];
-		strcpy(lpFileName, dent->d_name);
-		list->AddTail(lpFileName);
-	}
-
-	closedir(dir);
-#endif
-
-	return true;
-}
-
-#if defined(WIN32)
-bool c3files_getfilelist_ex(C3SAVEDIR dirID, MBCHAR *ext, PointerList<WIN32_FIND_DATA> *list)
-{
-	MBCHAR strbuf[256];
-	MBCHAR path[_MAX_PATH];
-
-	g_civPaths->GetSavePath(dirID, path);
-
-	if (ext) sprintf(strbuf,"*.%s",ext);
-	else strcpy(strbuf, "*.*");
-
-	strcat(path,strbuf);
-
-	WIN32_FIND_DATA *   lpFileData  = new WIN32_FIND_DATA;
-	HANDLE              lpFileList  = FindFirstFile(path, lpFileData);
-
-	if (lpFileList == INVALID_HANDLE_VALUE)
-	{
-		delete lpFileData;
-		return false;
-	}
-
-	list->AddTail(lpFileData);
-
-	lpFileData = new WIN32_FIND_DATA;
-	while (FindNextFile(lpFileList,lpFileData))
-	{
-		list->AddTail(lpFileData);
-		lpFileData = new WIN32_FIND_DATA;
-	}
-	delete lpFileData;
-
-	FindClose(lpFileList);
-
-	return true;
-}
-#endif // _WIN32
 
 const MBCHAR *c3files_GetCTPHomeDir()
 {

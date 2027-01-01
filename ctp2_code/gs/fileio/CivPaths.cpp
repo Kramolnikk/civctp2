@@ -502,11 +502,6 @@ void CivPaths::InsertExtraDataPath(MBCHAR const *path)
 	m_extraDataPaths.insert(m_extraDataPaths.begin(), path);
 }
 
-void CivPaths::ResetExtraDataPaths()
-{
-	m_extraDataPaths.clear();
-}
-
 void CivPaths::FindAndSetLocalizedPath()
 {
 	Assert(g_theProfileDB);

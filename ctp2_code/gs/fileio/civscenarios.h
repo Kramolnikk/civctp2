@@ -11,7 +11,6 @@
 #define k_SCENARIO_DESC_MAX				512
 
 #define k_SCENARIO_PACK_LIST_FILENAME	"packlist.txt"
-#define k_SCENARIO_FOLDER_PREFIX		"scen"
 #define k_SCENARIO_INFO_FILENAME		"scenario.txt"
 
 #define k_SCENARIO_DEFAULT_SAVED_GAME_NAME	"savegame.c2g"

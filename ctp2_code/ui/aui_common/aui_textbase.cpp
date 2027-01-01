@@ -31,7 +31,6 @@
 
 #include "c3.h"
 #include "Utf8.h"
-#include "TextFormat.h"
 #include "aui_textbase.h"
 
 #include "aui_ui.h"
@@ -307,20 +306,6 @@ AUI_ERRCODE aui_TextBase::SetFittedText(const MBCHAR *text, TextFit::Position po
 	m_textflags |= k_AUI_BITMAPFONT_DRAWFLAG_ELLIPSIS;
 	m_ellipsis = position;
 	return SetText(text);
-}
-
-AUI_ERRCODE	aui_TextBase::SetText2(const MBCHAR *fmt,...)
-{
-
-	Assert(fmt != NULL );
-	if ( !fmt )
-		return AUI_ERRCODE_INVALIDPARAM;
-
-	va_list args;
-	va_start(args, fmt);
-	const std::string text = TextFormat::VFormat(fmt, args);
-	va_end(args);
-	return SetText(text.c_str());
 }
 
 AUI_ERRCODE aui_TextBase::AppendText(MBCHAR const * text)
