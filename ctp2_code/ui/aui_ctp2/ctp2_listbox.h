@@ -44,7 +44,10 @@ class ctp2_Listbox;
 #include "windows.h"        // BOOL, POINT
 #include "ctp2_listitem.h"	// ctp2_ListItem
 
+#include <initializer_list>
 #include <vector>
+
+namespace DisplayText { struct Label; }
 
 struct  aui_MouseEvent;
 class   aui_Surface;
@@ -101,8 +104,8 @@ public:
 
 	void Clear();
 	// Opt in per column. Accessors return the unabridged text of a row.
-	using SortText = const MBCHAR *(*)(ctp2_ListItem *);
-	void SetTextSortColumn(sint32 column, SortText label);
+	using SortText = DisplayText::Label (*)(ctp2_ListItem *, sint32);
+	void SetTextSortColumns(std::initializer_list<sint32> columns, SortText label);
 	void RestoreSortPreference(const char * profileKey, sint32 defaultColumn = -1);
 
 	virtual AUI_ERRCODE SortByColumn( sint32 column, BOOL ascending );

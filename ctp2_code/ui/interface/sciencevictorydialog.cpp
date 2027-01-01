@@ -30,6 +30,7 @@
 
 #include "c3.h"
 #include "sciencevictorydialog.h"
+#include "DisplayText.h"
 
 #include "aui_blitter.h"
 #include "aui_ldl.h"
@@ -493,7 +494,7 @@ sint32 ScienceVictoryDialog::CompareMainframeCities(ctp2_ListItem *item1,
 	switch(column) {
 		case 0:
 
-			return(stricmp(cityData1->GetName(), cityData2->GetName()));
+			return DisplayText::Compare(cityData1->GetName(), cityData2->GetName());
 		case 1:
 			{
 

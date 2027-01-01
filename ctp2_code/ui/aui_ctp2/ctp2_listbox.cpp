@@ -342,12 +342,15 @@ void ctp2_ListBox::RestoreSortPreference(const char * profileKey, sint32 default
 	GetHeaderSwitchByIndex(ascending ? value : -value)->SetState(ascending ? 1 : 2);
 }
 
-void ctp2_ListBox::SetTextSortColumn(sint32 column, SortText label)
+void ctp2_ListBox::SetTextSortColumns(std::initializer_list<sint32> columns, SortText label)
 {
-	if (column < 0) return;
-	if (static_cast<size_t>(column) >= m_textColumns.size())
-		m_textColumns.resize(static_cast<size_t>(column) + 1);
-	m_textColumns[column] = label;
+	for (sint32 column : columns)
+	{
+		if (column < 0) continue;
+		if (static_cast<size_t>(column) >= m_textColumns.size())
+			m_textColumns.resize(static_cast<size_t>(column) + 1);
+		m_textColumns[column] = label;
+	}
 }
 
 AUI_ERRCODE ctp2_ListBox::SortByColumn(
@@ -387,7 +390,7 @@ AUI_ERRCODE ctp2_ListBox::SortByColumn(
 	{
 		DisplayText::SortRows(m_numRows, ascending != FALSE,
 			[this, column](sint32 i) {
-				return m_textColumns[column](static_cast<ctp2_ListItem *>(GetItemByIndex(i)));
+				return m_textColumns[column](static_cast<ctp2_ListItem *>(GetItemByIndex(i)), column);
 			},
 			[this](sint32 a, sint32 b) { SwitchItems(a, b); });
 	}

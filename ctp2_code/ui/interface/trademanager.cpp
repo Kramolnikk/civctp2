@@ -31,6 +31,7 @@
 
 #include "c3.h"
 #include "Utf8.h"
+#include "DisplayText.h"
 #include "trademanager.h"
 
 #include "aui.h"
@@ -101,6 +102,40 @@ static const MBCHAR *   s_tradeAdviceBlock  = "TradeAdvice";
 #define k_PRICE_COL_SUM_INDEX 6
 #define k_CARAVANS_COL_SUM_INDEX 7
 
+static DisplayText::Label TradeCityLabel(const Unit &city, bool groupByOwner)
+{
+	if (!city.IsValid()) return nullptr;
+	return DisplayText::Label(city.GetName(), groupByOwner ? city.GetOwner() : 0);
+}
+
+static DisplayText::Label MarketLabel(ctp2_ListItem *row, sint32 column)
+{
+	const CreateListData *data = static_cast<CreateListData *>(row->GetUserDataPtr());
+	if (!data) return nullptr;
+	if (column == k_GOOD_COL_INDEX || column == k_GOODICON_COL_INDEX)
+		return g_theResourceDB->Get(data->m_resource)->GetNameText();
+	return TradeCityLabel(column == k_CITY_COL_INDEX ? data->m_source : data->m_destination,
+	                      column == k_NATION_COL_INDEX);
+}
+
+template<bool isExport>
+static DisplayText::Label RouteLabel(ctp2_ListItem *row, sint32 column)
+{
+	const TradeRoute route(row->GetUserDataUint32());
+	if (!route.IsValid()) return nullptr;
+	if (column == k_GOOD_COL_SUM_INDEX || column == k_GOODICON_COL_SUM_INDEX)
+	{
+		ROUTE_TYPE type;
+		sint32 resource;
+		route.GetSourceResource(type, resource);
+		return type == ROUTE_TYPE_RESOURCE ? g_theResourceDB->Get(resource)->GetNameText()
+		    : g_theStringDB->GetNameStr("ROUTE_TYPE_FOOD");
+	}
+	const bool nation = column == k_NATION_COL_SUM_INDEX;
+	const bool source = nation ? !isExport : column == k_CITY_COL_SUM_INDEX;
+	return TradeCityLabel(source ? route.GetSource() : route.GetDestination(), nation);
+}
+
 TradeManager::TradeManager(AUI_ERRCODE *err)
 {
 	m_window = (ctp2_Window *)aui_Ldl::BuildHierarchyFromRoot(s_tradeManagerBlock);
@@ -134,16 +169,22 @@ TradeManager::TradeManager(AUI_ERRCODE *err)
 	aui_Ldl::SetActionFuncAndCookie(s_tradeManagerBlock, "ShowAdviceButton", ShowAdvice, nullptr);
 
 	if(m_createList) {
+		m_createList->SetTextSortColumns({k_CITY_COL_INDEX, k_GOOD_COL_INDEX, k_GOODICON_COL_INDEX,
+		                                  k_TOCITY_COL_INDEX, k_NATION_COL_INDEX}, MarketLabel);
 		m_createList->RestoreSortPreference("SortTradeMarket");
 		m_createList->SetActionFuncAndCookie(ListSelect, nullptr);
 	}
 
+	const auto routeColumns = {k_CITY_COL_SUM_INDEX, k_GOOD_COL_SUM_INDEX, k_GOODICON_COL_SUM_INDEX,
+	                           k_TOCITY_COL_SUM_INDEX, k_NATION_COL_SUM_INDEX};
 	if(m_summaryList) {
+		m_summaryList->SetTextSortColumns(routeColumns, RouteLabel<true>);
 		m_summaryList->RestoreSortPreference("SortTradeExport");
 		m_summaryList->SetActionFuncAndCookie(SummaryListSelect, nullptr);
 	}
 
 	if(m_importList) {
+		m_importList->SetTextSortColumns(routeColumns, RouteLabel<false>);
 		m_importList->RestoreSortPreference("SortTradeImport");
 		m_importList->SetActionFuncAndCookie(SummaryListSelect, nullptr);
 	}
@@ -1010,39 +1051,10 @@ sint32 TradeManager::CompareCreateItems(ctp2_ListItem *item1, ctp2_ListItem *ite
 	if(!data1 || !data2) return 0;
 
 	switch(column) {
-		case k_CITY_COL_INDEX:
-			Assert(data1->m_source.IsValid());
-			Assert(data2->m_source.IsValid());
-			if(data1->m_source.IsValid() && data2->m_source.IsValid()) {
-				return stricmp(data1->m_source.GetName(), data2->m_source.GetName());
-			}
-			return 0;
-		case k_GOOD_COL_INDEX:
-		case k_GOODICON_COL_INDEX:
-			return stricmp(g_theResourceDB->Get(data1->m_resource)->GetNameText(),
-						   g_theResourceDB->Get(data2->m_resource)->GetNameText());
-		case k_TOCITY_COL_INDEX:
-			Assert(data1->m_destination.IsValid());
-			Assert(data2->m_destination.IsValid());
-			if(data1->m_destination.IsValid() && data2->m_destination.IsValid()) {
-				return stricmp(data1->m_destination.GetName(), data2->m_destination.GetName());
-			}
-			return 0;
 		case k_PRICE_COL_INDEX:
 			return data1->m_price - data2->m_price;
 		case k_CARAVANS_COL_INDEX:
 			return data1->m_caravans - data2->m_caravans;
-		case k_NATION_COL_INDEX:
-			Assert(data1->m_destination.IsValid());
-			Assert(data2->m_destination.IsValid());
-			if(data1->m_destination.IsValid() && data2->m_destination.IsValid()) {
-				if(data1->m_destination.GetOwner() == data2->m_destination.GetOwner()) {
-					return stricmp(data1->m_destination.GetName(), data2->m_destination.GetName());
-				} else {
-					return data1->m_destination.GetOwner() - data2->m_destination.GetOwner();
-				}
-			}
-			return 0;
 		default:
 			Assert(FALSE);
 			return 0;
@@ -1068,13 +1080,6 @@ sint32 TradeManager::CompareSummaryItems(ctp2_ListItem *item1, ctp2_ListItem *it
 	route2.GetSourceResource(rtype2, resource2);
 
 	switch(column) {
-		case k_CITY_COL_SUM_INDEX:
-			Assert(route1.GetSource().IsValid());
-			Assert(route2.GetSource().IsValid());
-			if(route1.GetSource().IsValid() && route2.GetSource().IsValid()) {
-				return stricmp(route1.GetSource().GetName(), route2.GetSource().GetName());
-			}
-			return 0;
 		case k_PIRACY_COL_SUM_INDEX:
 		{
 			sint32 pl1 = -1;
@@ -1090,22 +1095,6 @@ sint32 TradeManager::CompareSummaryItems(ctp2_ListItem *item1, ctp2_ListItem *it
 			return pl1 - pl2;
 		}
 
-		case k_GOOD_COL_SUM_INDEX:
-		case k_GOODICON_COL_SUM_INDEX:
-		{
-			const MBCHAR *str1 = rtype1 == ROUTE_TYPE_RESOURCE ? g_theResourceDB->Get(resource1)->GetNameText() :
-				g_theStringDB->GetNameStr("ROUTE_TYPE_FOOD");
-			const MBCHAR *str2 = rtype2 == ROUTE_TYPE_RESOURCE ? g_theResourceDB->Get(resource2)->GetNameText() :
-				g_theStringDB->GetNameStr("ROUTE_TYPE_FOOD");
-			return stricmp(str1, str2);
-		}
-		case k_TOCITY_COL_SUM_INDEX:
-			Assert(route1.GetDestination().IsValid());
-			Assert(route2.GetDestination().IsValid());
-			if(route1.GetDestination().IsValid() && route2.GetDestination().IsValid()) {
-				return stricmp(route1.GetDestination().GetName(), route2.GetDestination().GetName());
-			}
-			return 0;
 		case k_PRICE_COL_SUM_INDEX:
 			return route1->GetValue() - route2->GetValue();
 		case k_CARAVANS_COL_SUM_INDEX:
@@ -1129,18 +1118,6 @@ sint32 TradeManager::CompareSummaryItems(ctp2_ListItem *item1, ctp2_ListItem *it
 					return good1->GetGold() < good2->GetGold() ? -1 : 1;
 				return 0;
 			}
-		case k_NATION_COL_SUM_INDEX:
-		{
-			// The flag identifies the trade partner, which is the seller on import.
-			const Unit city1 = isExport ? route1.GetDestination() : route1.GetSource();
-			const Unit city2 = isExport ? route2.GetDestination() : route2.GetSource();
-			Assert(city1.IsValid() && city2.IsValid());
-			if (!city1.IsValid() || !city2.IsValid())
-				return 0;
-			if (city1.GetOwner() != city2.GetOwner())
-				return city1.GetOwner() - city2.GetOwner();
-			return stricmp(city1.GetName(), city2.GetName());
-		}
 		default:
 			Assert(FALSE);
 			return 0;

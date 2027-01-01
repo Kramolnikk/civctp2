@@ -70,6 +70,15 @@ int main()
 		assert(reads == 5);
 		for (int i = 0; i < 5; ++i) assert(rows[i] == (ascending ? forward[i] : backward[i]));
 	}
+	// The trading nation remains the primary order. Case folding applies
+	// only to the city names within each nation.
+	const int nations[] = {3, 3, 5, 5, 1};
+	int trade[] = {0, 1, 2, 3, 4};
+	DisplayText::SortRows(5, true,
+		[&](int i) { return DisplayText::Label(cities[trade[i]], nations[trade[i]]); },
+		[&](int a, int b) { std::swap(trade[a], trade[b]); });
+	const int grouped[] = {4, 1, 0, 2, 3};
+	for (int i = 0; i < 5; ++i) assert(trade[i] == grouped[i]);
 	std::puts("UTF-8 display order and inverse index passed");
 
 	// Unit-width graphemes allow exact checks without a platform font.

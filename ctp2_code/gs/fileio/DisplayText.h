@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Search and ordering of translated labels only. Never use a display key
@@ -17,18 +18,28 @@ namespace DisplayText
 	std::string SortKey(const char *text);
 	int Compare(const char *left, const char *right);
 
+	// Some views group labels by a numeric field, e.g. the trading nation.
+	// Text is borrowed only until the key for this row is built.
+	struct Label
+	{
+		Label(const char *name, int group = 0) : text(name), section(group) {}
+		const char *text;
+		int section;
+	};
+
 	// Build both directions of the view without moving the records.
 	// Equal display names retain database order, including after reload.
 	template<class Index, class Name>
 	void BuildIndex(Index count, Index *order, Index *rank, Name name, bool ascending = true)
 	{
 		if (count <= 0) return;
-		std::vector<std::string> keys;
+		std::vector<std::pair<int, std::string>> keys;
 		keys.reserve(count);
 		for (Index i = 0; i < count; ++i)
 		{
 			order[i] = i;
-			keys.push_back(SortKey(name(i)));
+			const Label label = name(i);
+			keys.emplace_back(label.section, SortKey(label.text));
 		}
 		std::stable_sort(order, order + count, [&keys, ascending](Index a, Index b)
 		{
