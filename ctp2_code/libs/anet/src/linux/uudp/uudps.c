@@ -366,6 +366,7 @@ commInit(
 	addr_t addr;
 	uudps_peer2_t addr2;
 	uint16 port;	/* in host byte ordering */
+	int bindResult;
 	comm_t	*comm = (comm_t *) commPtr;
 
 	DPRINT(("commInit: uudps\n"));
@@ -431,7 +432,15 @@ commInit(
 	sockAddr.sin_family = AF_INET;
 	sockAddr.sin_addr.s_addr = INADDR_ANY;
 	sockAddr.sin_port = htons(port);
-	if (bind(comm->uudp_sock, (const sockaddr *)&sockAddr, sizeof(sockAddr))) {
+	bindResult = bind(comm->uudp_sock, (const sockaddr *)&sockAddr, sizeof(sockAddr));
+	/* Like the Windows Internet transport, let a second instance join
+	 * as a client. LAN participants must keep the same broadcast port. */
+	if (bindResult && errno == EADDRINUSE && !comm->lan && port == UUDP_SOCKET_DEFAULT) {
+		port = UUDP_SOCKET_ANY;
+		sockAddr.sin_port = htons(port);
+		bindResult = bind(comm->uudp_sock, (const sockaddr *)&sockAddr, sizeof(sockAddr));
+	}
+	if (bindResult) {
 		DPRINT(("commInit: bind failure\n"));
 		dcstDestroy(comm->uudp_handles);
 		dcstDestroy(comm->uudp_secondary);
