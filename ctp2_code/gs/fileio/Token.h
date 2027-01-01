@@ -154,9 +154,14 @@ struct TokenData {
 class Token
 {
 public:
-	enum class Lookup { Normal, ScenarioStrings, BaseOnly, DirectText };
+	enum class Lookup { Normal, BaseOnly, DirectText };
+	struct StringTables
+	{
+		std::vector<std::string> primary;
+		std::vector<std::string> defaults;
+	};
 	Token(char const *fn, C3DIR dir, sint32 count = 0, TokenData *tokens = NULL,
-	      Lookup lookup = Lookup::Normal);
+	      Lookup lookup = Lookup::Normal, StringTables *tables = nullptr);
     /// @todo Remove when no longer referenced (backwards compatibility)
 	Token(const char *fn, sint32, TokenData *il, C3DIR dir);
 	~Token();
@@ -180,7 +185,6 @@ public:
 	void GetNumber(sint32 &n);
 	void GetFloat(double &n);
 	bool LoadDefaults() const { return m_loadDefaults; }
-	const std::vector<std::string> &ScenarioDefaults() const { return m_scenarioDefaults; }
 
 	char const * ErrStr();
 
@@ -210,7 +214,7 @@ private:
 	void CopyString(char *str, size_t capacity);
 	Lookup m_lookup;
 	bool m_loadDefaults = true;
-	std::vector<std::string> m_scenarioDefaults;
+	StringTables *m_tables;
 
 	friend bool token_ParseValNext(Token *aToken, sint32 t, sint32 &val);
 	friend bool token_ParseFloatNext(Token *aToken, sint32 t, double &val);

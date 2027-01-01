@@ -104,8 +104,7 @@ typedef sint32      DriveIdType;
 // Class declarations
 //----------------------------------------------------------------------------
 
-FILE*		c3files_fopen(C3DIR dirID, const MBCHAR *, const MBCHAR *, bool checkScenario = true,
-                        std::string *scenarioDefault = nullptr);
+FILE*		c3files_fopen(C3DIR dirID, const MBCHAR *, const MBCHAR *, bool checkScenario = true);
 sint32		c3files_fclose(FILE *);
 
 size_t		c3files_fread(void *, size_t, size_t, FILE *);

@@ -547,12 +547,12 @@ bool StringDB::Parse(MBCHAR *filename)
 {
 	// Keep numbered duplicates and explicit empty entries in the selected
 	// language. Extra tables only supply keys the previous passes did not set.
+	Token::StringTables files;
 	std::unique_ptr<Token> table(new Token(filename, C3DIR_GAMEDATA, 0, nullptr,
-	                                       Token::Lookup::ScenarioStrings));
+	                                       Token::Lookup::Normal, &files));
 	if (!ReadTable(*table, Entries::KeepAll)) return false;
 
-	const auto defaults = table->ScenarioDefaults();
-	for (const std::string &path : defaults)
+	for (const std::string &path : files.defaults)
 	{
 		if (!table->LoadDefaults()) break;
 		table.reset(new Token(path.c_str(), C3DIR_DIRECT, 0, nullptr, Token::Lookup::DirectText));
@@ -562,7 +562,7 @@ bool StringDB::Parse(MBCHAR *filename)
 	if (table->LoadDefaults())
 	{
 		// Even an initial import is consumed by the constructor.
-		table.reset(new Token("Strings.txt", C3DIR_GAMEDATA, 0, nullptr, Token::Lookup::BaseOnly));
+		table.reset(new Token("Strings.txt", C3DIR_GAMEDATA, 0, nullptr, Token::Lookup::BaseOnly, &files));
 		if (!ReadTable(*table, Entries::MissingOnly)) return false;
 	}
 

@@ -46,6 +46,7 @@
 #include "c3.h"
 #include "Token.h"
 #include "TextResource.h"
+#include <algorithm>
 
 #include "c3errors.h"
 #include "c3files.h"
@@ -193,7 +194,8 @@ Token::Token
 	 C3DIR	        dir,
 	 sint32         a_ImportCount,
 	 TokenData *    it,
-	 Lookup         lookup
+	 Lookup         lookup,
+	 StringTables * tables
 )
 :
     m_fin               (lookup == Lookup::DirectText ? c3files_OpenText(fn)
@@ -210,7 +212,8 @@ Token::Token
     m_importFile		(NULL),
     m_savedLineNumber   (0),
     m_savedFin          (NULL),
-	m_lookup            (lookup)
+	m_lookup            (lookup),
+	m_tables            (tables)
 {
 	Assert(ValidateAllTokens());
 
@@ -334,6 +337,42 @@ bool Token::HandleImport(void)
 	MBCHAR		fileName[_MAX_PATH];
 	GetString(fileName);
 
+	// Only the missing-key pass may skip an import. Repetitions in a
+	// translation create numbered variants, and overrides can share a name.
+	if (m_tables)
+	{
+		const bool primary = m_lookup != Lookup::BaseOnly;
+		char path[_MAX_PATH];
+		std::string fallback;
+		if (!g_civPaths->FindFile(m_dir, fileName, path, false, true, primary, true,
+		                          primary ? &fallback : nullptr))
+		{
+			g_abort_parse = TRUE;
+			return false;
+		}
+		auto &files = m_tables->primary;
+		if (!primary && std::find(files.begin(), files.end(), path) != files.end())
+			return false;
+
+		m_importFile = c3files_OpenText(path);
+		if (primary && m_importFile)
+		{
+			files.emplace_back(path);
+			if (!fallback.empty()) m_tables->defaults.push_back(fallback);
+		}
+	}
+	else
+	{
+		m_importFile = c3files_fopen(m_dir, fileName, "r", m_lookup != Lookup::BaseOnly);
+	}
+
+	if (!m_importFile)
+	{
+		c3errors_ErrorDialog("Token.cpp", "Could not open import file '%s'", fileName);
+		g_abort_parse = TRUE;
+		return false;
+	}
+
 	g_saved_parse_line = g_parse_line;
 	g_parse_line = 1;
 
@@ -341,18 +380,6 @@ bool Token::HandleImport(void)
 	strcpy(m_filename, fileName);
 
 	m_savedFin = m_fin;
-	std::string fallback;
-	m_importFile = c3files_fopen(m_dir, fileName, "r", m_lookup != Lookup::BaseOnly,
-	                             m_lookup == Lookup::ScenarioStrings ? &fallback : nullptr);
-	if (m_importFile && !fallback.empty()) m_scenarioDefaults.push_back(fallback);
-
-	if (!m_importFile)
-    {
-		c3errors_ErrorDialog ("Token.cpp", "Could not open import file '%s'", fileName);
-		g_abort_parse = TRUE;
-        return false;
-	}
-
     m_fin = m_importFile;
 	return true;
 }
