@@ -84,6 +84,9 @@ public:
 	tech_WLList<nf_AIPlayer *> *m_aiplayerList;
 
 	bool m_receivedGuids;
+	bool m_sentDataCRC;
+	uint32 m_lastDataCRC;
+	dpid_t m_dataHost;
 	CivGuid m_civGuids[k_MAX_PLAYERS];
 
 
@@ -159,6 +162,7 @@ public:
 		CONTROL_FIRST = 0,
 
 		CONTROL_GAMENAMESTATICTEXT = CONTROL_FIRST,
+		CONTROL_HOSTADDRESS,
 		CONTROL_GAMENAMETEXTFIELD,
 		CONTROL_PLAYSTYLESTATICTEXT,
 		CONTROL_PLAYSTYLEDROPDOWN,

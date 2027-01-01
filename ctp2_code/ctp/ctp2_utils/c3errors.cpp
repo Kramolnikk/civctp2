@@ -37,6 +37,7 @@
 #include "c3.h"
 #include "TextFormat.h"
 #include "c3errors.h"
+#include "autotest.h"   // ctp2-redux test mode: no dialogs, log instead
 
 #include <cstdio>
 #include <string>
@@ -62,6 +63,11 @@ static std::wstring DisplayText(const std::string &text)
 
 static sint32 ShowErrorMessage(const std::string &title, const std::string &text, sint32 flags)
 {
+	if (autotest_Active())
+	{
+		autotest_Log("error dialog: %s: %s", title.c_str(), text.c_str());
+		return IDYES;
+	}
 #ifdef WIN32
 	return MessageBoxW(NULL, DisplayText(text).c_str(), DisplayText(title).c_str(), flags);
 #else

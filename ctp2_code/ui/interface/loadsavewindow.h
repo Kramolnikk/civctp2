@@ -23,7 +23,7 @@ class TextTab;
 class c3_ListBox;
 class aui_TabGroup;
 
-sint32 loadsavescreen_displayMyWindow(uint32 type);
+sint32 loadsavescreen_displayMyWindow(uint32 type, bool exportAsHotseat = false);
 sint32 loadsavescreen_removeMyWindow(uint32 action);
 AUI_ERRCODE loadsavescreen_Initialize( aui_Control::ControlActionCallback
 									   *callback = NULL );
@@ -99,6 +99,8 @@ public:
 	void SetType(uint32 type);
 	uint32 GetType() { return m_type; }
 	bool IsLoadMode() const;
+	virtual bool HandleKey(uint32 wParam);
+	void QueueFileActivation(sint32 index) { m_doubleClickedFile = index; }
 
 	void SetGameName(const MBCHAR *name);
 	void SetSaveName(const MBCHAR *name);
@@ -137,6 +139,10 @@ public:
 	SaveInfo *PrepareSave(const MBCHAR *usePath = NULL, const MBCHAR *useName = NULL);
 
 private:
+	void PostChildrenCallback(aui_MouseEvent *mouseData) override;
+	void ActivateFile(sint32 index);
+	sint32 m_doubleClickedFile = -1;
+
 	bool        CreateSaveInfoIfNeeded(SaveInfo *& info);
 	static void CapturePowerGraph(SaveInfo *info, sint32 width, sint32 height);
 
@@ -165,6 +171,7 @@ private:
 
 	c3_Static		*m_playerText;
 	c3_Static		*m_civText;
+	c3_Static		*m_fileId;
 
 	c3_ListBox		*m_listOne;
 	c3_ListBox		*m_listTwo;

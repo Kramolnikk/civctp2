@@ -259,7 +259,7 @@ STATUSBAR_TILEIMP_OCEANMTN_BUTTON	"Przekształć dowolny segment oceaniczny na g
 TOOLTIP_TILEIMP_OCEANMTN_BUTTON		"Góry Śródoceaniczne"
 
 # Messages Tab
-STATUSBAR_MESSAGES_MAINTAB		"Wszystkie wiadomości w grze zapisywane w tej zakładce. Kliknij prawym przyciskiem, aby otworzyć menu."
+STATUSBAR_MESSAGES_MAINTAB		"Archiwum wiadomości. Kliknij prawym przyciskiem, aby otworzyć menu."
 TOOLTIP_MESSAGES_MAINTAB		"Wiadomości"
 STATUSBAR_MESSAGES_READMESSAGE_BUTTON	"Kliknij dwukrotnie lewym przyciskiem, aby przejść do miejsca wiadomości."
 TOOLTIP_MESSAGES_READMESSAGE_BUTTON	"Przeczytaj wiadomość"
@@ -310,6 +310,8 @@ STATUSBAR_MINIMAP_SHOW_RELATIONS_BUTTON			"Kliknij tu aby pokazać lub ukryć st
 TOOLTIP_MINIMAP_SHOW_RELATIONS_BUTTON			"Pokaż/Ukryj Stosunki"
 STATUSBAR_MINIMAP_RESET_CENTER_BUTTON			"Kliknij tu aby zresetować wyśrodkowanie mapy."
 TOOLTIP_MINIMAP_RESET_CENTER_BUTTON			"Zresetuj wyśrodkowanie mapy"
+STATUSBAR_MINIMAP_ZOOM_OUT			"Kliknij tu aby oddalić mapę."
+STATUSBAR_MINIMAP_ZOOM_IN			"Kliknij tu aby przybliżyć mapę."
 
 # Empire Manager Screen
 #
@@ -330,6 +332,7 @@ STATUSBAR_DOMADV_FOOD_COLLECTED_BUTTON		""
 
 #	Production Window
 STATUSBAR_DOMADV_PROD_MILUPKEEP_BUTTON	"To jest całkowity koszt utrzymania Twoich wojsk."
+STATUSBAR_DOMADV_PROD_FRANCHISES			"Produkcja, którą wysyłają Ci Twoje koncesje w obcych miastach. Najpierw pokrywa utrzymanie Twoich jednostek, nadwyżka trafia do robót publicznych."
 TOOLTIP_DOMADV_PROD_MILUPKEEP_BUTTON	"Utrzymanie wojska"
 STATUSBAR_DOMADV_PROD_PW_BUTTON		"To jest całkowita ilość złota przeznaczona na Roboty Publiczne."
 TOOLTIP_DOMADV_PROD_PW_BUTTON			"Roboty Publiczne"
@@ -404,6 +407,7 @@ TOOLTIP_SCIADV_MAIN_GOLDTOSCI_DISPLAY	"Złoto wydane na naukę"
 STATUSBAR_SCIADV_MAIN_SCIFROMCITIES_DISPLAY	"To jest produkcja naukowa pochodząca od naukowców w twoich miastach."
 TOOLTIP_SCIADV_MAIN_SCIFROMCITIES_DISPLAY	"Nauka z miast"
 STATUSBAR_SCIADV_MAIN_CHGRESEARCH_BUTTON	"Kliknij tu aby wybrać nowy temat badań."
+STATUSBAR_SCIADV_MAIN_GOALPATH_BUTTON		"Kliknij tu aby przełączyć między listą wszystkich wynalazków a wynalazkami wciąż potrzebnymi do osiągnięcia celu badań, w kolejności badań."
 TOOLTIP_SCIADV_MAIN_CHGRESEARCH_BUTTON	"Zmień aktualne badania"
 STATUSBAR_SCIADV_MAIN_NOWRESEARCHING_BUTTON	"To jest wynalazek, który aktualnie badasz."
 TOOLTIP_SCIADV_MAIN_NOWRESEARCHING_BUTTON	"Aktualne badania"

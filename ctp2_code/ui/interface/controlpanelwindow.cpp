@@ -157,6 +157,7 @@
 #include "AdvanceRecord.h"
 #include "advanceutil.h"
 #include "ArmyData.h"
+#include "ArmyPool.h"                   // g_theArmyPool
 #include "cellunitlist.h"
 #include "Cell.h"
 #include "World.h"                      // g_theWorld
@@ -922,12 +923,6 @@ void StatsMenuCallback(ctp2_Menu *menu, CTP2_MENU_ACTION action, sint32 itemInde
 	}
 }
 
-static bool IsNetworkGame()
-{
-	// The dropdown may be built before the network session becomes active.
-	return g_netfunc || g_network.IsNetworkLaunch() || g_network.IsActive();
-}
-
 void OptionsMenuCallback(ctp2_Menu *menu, CTP2_MENU_ACTION action, sint32 itemIndex, Cookie cookie)
 {
 	if (action!= (uint32)CTP2_MENU_ACTION_SELECT)
@@ -952,27 +947,23 @@ void OptionsMenuCallback(ctp2_Menu *menu, CTP2_MENU_ACTION action, sint32 itemIn
 
 			break;
 	case	CP_MENU_ITEM_5:
-			if (!g_network.IsClient())
-			{
-				uint32 type = (g_network.IsActive()) ? LSS_SAVE_MP : LSS_SAVE_GAME;
-				g_isScenario = FALSE;
-				loadsavescreen_displayMyWindow( type );
-			}
+			optionsscreen_savegamePress(NULL, AUI_BUTTON_ACTION_EXECUTE, 0, nullptr);
 			break;
 	case	CP_MENU_ITEM_6:
-			if (!IsNetworkGame())
+			if (optionsscreen_allowGameChanges())
 			{
 				optionwarningscreen_displayMyWindow(OWS_LOAD);
 			}
 			break;
 	case	CP_MENU_ITEM_7:
-			if(!g_network.IsActive())
+			if (optionsscreen_allowGameChanges())
 			{
 				optionwarningscreen_displayMyWindow(OWS_RESTART);
 			}
 			break;
 	case	CP_MENU_ITEM_8:
-			optionwarningscreen_displayMyWindow(OWS_QUITTOSHELL);
+			if (optionsscreen_allowGameChanges())
+				optionwarningscreen_displayMyWindow(OWS_QUITTOSHELL);
 			break;
 	case	CP_MENU_ITEM_9:
 			optionwarningscreen_displayMyWindow(OWS_QUIT);
@@ -1159,23 +1150,20 @@ void ControlPanelWindow::BuildMainMenu()
 // Keep the Options dropdown in sync with Esc, including after a key remap.
 static void AddGameOptions(ctp2_MenuBar *mb, ctp2_Menu *menu)
 {
-	const bool network = IsNetworkGame();
 	const bool sharedTurns = g_turn ? (g_turn->IsHotSeat() || g_turn->IsEmail())
 	                                : (g_startHotseatGame || g_startEmailGame);
-	const bool allowEditorAndRestart = !network && !sharedTurns;
+	const bool allowChanges = optionsscreen_allowGameChanges();
+	const bool allowEditorAndRestart = allowChanges && !sharedTurns;
 	if (allowEditorAndRestart)
 	{
 		mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_Cheat_Mode_Case"),
 			KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_OPEN_SCENARIO_EDITOR)),(void *)CP_MENU_ITEM_4);
 	}
 
-	if (!network || (g_network.IsActive() ? g_network.IsHost() : g_network.IsLaunchHost()))
-	{
-		mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_SaveGame"),
-			KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_SAVE_GAME)),(void *)CP_MENU_ITEM_5);
-	}
+	mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_SaveGame"),
+		KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_SAVE_GAME)),(void *)CP_MENU_ITEM_5);
 
-	if (!network)
+	if (allowChanges)
 	{
 		mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_LoadGame"),
 			KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_LOAD_GAME)),(void *)CP_MENU_ITEM_6);
@@ -1184,6 +1172,11 @@ static void AddGameOptions(ctp2_MenuBar *mb, ctp2_Menu *menu)
 	{
 		mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_Restart"),
 			KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_RESTART)),(void *)CP_MENU_ITEM_7);
+	}
+	if (allowChanges)
+	{
+		mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_NewGame"),
+			KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_NEW_GAME)),(void *)CP_MENU_ITEM_8);
 	}
 }
 
@@ -1314,8 +1307,6 @@ void ControlPanelWindow::RebuildMenus()
 	mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_Advanced"),
 		KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_ADVANCED_OPTIONS)),(void *)CP_MENU_ITEM_3);
 	AddGameOptions(mb, menu);
-	mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_NewGame"),
-		KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_NEW_GAME)),(void *)CP_MENU_ITEM_8);
 	mb->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_Quit"),
 		KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_QUIT)),(void *)CP_MENU_ITEM_9);
 }
@@ -1590,8 +1581,6 @@ void ControlPanelWindow::BuildOptionsMenu()
 	m_mainMenuBar->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_Advanced"),
 		KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_ADVANCED_OPTIONS)),(void *)CP_MENU_ITEM_3);
 	AddGameOptions(m_mainMenuBar, menu);
-	m_mainMenuBar->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_NewGame"),
-		KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_NEW_GAME)),(void *)CP_MENU_ITEM_8);
 	m_mainMenuBar->AddMenuItem(menu, g_theStringDB->GetNameStr("str_ldl_Quit"),
 		KeyListItem::GetKeyFromKMScreen(theKeyMap->get_keycode(KEY_FUNCTION_QUIT)),(void *)CP_MENU_ITEM_9);
 }
@@ -1637,6 +1626,43 @@ struct OrderDataRec
 	OrderRecord *rec;
 };
 
+// A disband order for the armies of a box selection, waiting for the
+// player's confirmation.
+struct GroupOrderData
+{
+	DynamicArray<Army>  armies;
+	OrderRecord *       rec;
+};
+
+static void PerformGroupOrder(const DynamicArray<Army> & armies, const OrderRecord * rec)
+{
+	for (sint32 i = 0; i < armies.Num(); ++i)
+	{
+		Army army = armies[i];
+		if (!g_theArmyPool->IsValid(army)) continue;   // may have gone meanwhile
+
+		ArmyData * data = army.AccessData();
+		if (data)
+		{
+			data->PerformOrder(rec);
+		}
+	}
+}
+
+static void PerformGroupOrderAfterConfirmation(bool response, Cookie userData)
+{
+	GroupOrderData * order = static_cast<GroupOrderData *>(userData.m_voidPtr);
+	if (response && order)
+	{
+		PerformGroupOrder(order->armies, order->rec);
+		if (g_selected_item)
+		{
+			g_selected_item->ClearGroupSelection();
+		}
+	}
+	delete order;
+}
+
 void ControlPanelWindow::BeginOrderDelivery(OrderRecord *rec)
 {
 	m_currentOrder = NULL;
@@ -1644,6 +1670,27 @@ void ControlPanelWindow::BeginOrderDelivery(OrderRecord *rec)
 
 	if (rec==NULL)
 		return;
+
+	// A box selection of several armies: an order without a target goes to
+	// every army of it that can carry it out here, each as a single army
+	// gets it below; orders that need a target are for single armies.
+	if (g_selected_item && g_selected_item->HasGroupSelection())
+	{
+		GroupOrderData * order = new GroupOrderData;
+		order->rec = rec;
+		g_selected_item->GetGroupOrderArmies(rec, order->armies);
+
+		if (order->armies.Num() > 0 && strcmp(rec->GetEventName(), "DisbandArmyOrder") == 0)
+		{
+			MessageBoxDialog::Query("str_ldl_Disband_selected_units", "VerifyDisbandUnit",
+			                        PerformGroupOrderAfterConfirmation, (void *)order);
+			return;
+		}
+
+		PerformGroupOrder(order->armies, rec);
+		delete order;
+		return;
+	}
 
 	MapPoint pos;
 
@@ -3015,6 +3062,7 @@ void ControlPanelWindow::BuildList (sint32 index)
 	if (m_contextMenu==NULL)
 		return;
 
+	m_contextMenuForMessages = false;
 	m_contextMenu->Clear();
 
 	if(index == SELECT_TYPE_NONE)
@@ -3055,12 +3103,23 @@ void ControlPanelWindow::ShowMessageLogContextMenu()
 	if (m_contextMenu==NULL)
 		return;
 
+	m_contextMenuForMessages = true;
 	m_contextMenu->Clear();
 	m_contextMenu->AddItem(g_theStringDB->GetNameStr("CONTEXT_MSG_CLEAR_ALL"), NULL, (void *)k_CONTEXT_MSG_CLEAR_ALL);
 	m_contextMenu->AddItem(g_theStringDB->GetNameStr("CONTEXT_MSG_MARK_READ"), NULL, (void *)k_CONTEXT_MSG_MARK_READ);
 	m_contextMenu->SetOpenAbove(true);
 	m_contextMenu->Open();
 	m_contextMenu->SetOpenAbove(false);
+}
+
+bool ControlPanelWindow::DismissMessageLogContextMenu()
+{
+	// City and army commands reuse the same menu window.
+	if (!m_contextMenuForMessages || !m_contextMenu || !m_contextMenu->IsOnTop())
+		return false;
+
+	m_contextMenu->Close();
+	return true;
 }
 
 void ControlPanelWindow::ClearAllMessages()

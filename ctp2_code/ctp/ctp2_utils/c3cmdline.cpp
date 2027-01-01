@@ -1935,7 +1935,7 @@ void ResyncCommand::Execute(sint32 argc, char **argv)
 		return;
 
 	if(g_network.IsHost()) {
-		g_network.Resync(atoi(argv[1]));
+		g_network.Resync(atoi(argv[1]), "manual.console");
 	}
 }
 
@@ -3093,7 +3093,7 @@ void ChatMaskCommand::Execute(sint32 argc, char **argv)
 
 void ChatCommand::Execute(sint32 argc, char **argv)
 {
-	MBCHAR str[k_MAX_CHAT_LEN];
+	MBCHAR str[k_MAX_CHAT_LEN + 1];
 	size_t pos = 0;
 	for (sint32 i = 1; i < argc; ++i) {
 		const size_t length = strlen(argv[i]);

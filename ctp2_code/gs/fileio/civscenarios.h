@@ -44,6 +44,7 @@ struct ScenarioPack {
 };
 
 class SaveInfo;
+class SavePath;
 
 enum CIV_SCEN_ERR {
 	CIV_SCEN_OK,
@@ -83,6 +84,7 @@ public:
 
 
 	bool SelectScenario(ScenarioPack *pack, Scenario *scen);
+	static bool FindSavedGame(const MBCHAR *directory, SavePath &path);
 	BOOL ScenarioHasSavedGame(Scenario *scen);
 
 

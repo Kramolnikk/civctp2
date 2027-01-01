@@ -2,7 +2,7 @@
 #
 # Project      : Call To Power 2
 # File type    : String text file
-# Description  : Tooltip and status bar strings (English)
+# Description  : Tooltip and status bar strings (Czech)
 # Id           : $Id:$
 #
 #----------------------------------------------------------------------------
@@ -259,7 +259,7 @@ STATUSBAR_TILEIMP_OCEANMTN_BUTTON			"Přemění jakékoli mořské políčko na 
 TOOLTIP_TILEIMP_OCEANMTN_BUTTON				"Středooceánské hory"
 
 # Messages Tab
-STATUSBAR_MESSAGES_MAINTAB				"Všechny zprávy ve hře jsou zde archivovány. Klikněte pravým tlačítkem pro popup menu."
+STATUSBAR_MESSAGES_MAINTAB				"Archiv zpráv. Pravým tlačítkem otevřete nabídku."
 TOOLTIP_MESSAGES_MAINTAB				"Herní zprávy"
 STATUSBAR_MESSAGES_READMESSAGE_BUTTON			"Dvojklikem levým tlačítkem přejděte na místo zprávy."
 TOOLTIP_MESSAGES_READMESSAGE_BUTTON			"Přečíst zprávu"
@@ -310,6 +310,8 @@ STATUSBAR_MINIMAP_SHOW_RELATIONS_BUTTON			"Klikni pro zobrazení nebo skrytí vz
 TOOLTIP_MINIMAP_SHOW_RELATIONS_BUTTON			"Zobrazit/skrýt vztahy"
 STATUSBAR_MINIMAP_RESET_CENTER_BUTTON			"Klikni pro obnovení výchozího vycentrování radarové mapy."
 TOOLTIP_MINIMAP_RESET_CENTER_BUTTON			"Obnovit vycentrování radarové mapy"
+STATUSBAR_MINIMAP_ZOOM_OUT			"Klikni pro oddálení radarové mapy."
+STATUSBAR_MINIMAP_ZOOM_IN			"Klikni pro přiblížení radarové mapy."
 
 # Empire Manager Screen
 #
@@ -330,6 +332,7 @@ STATUSBAR_DOMADV_FOOD_COLLECTED_BUTTON			""
 
 #	Production Window
 STATUSBAR_DOMADV_PROD_MILUPKEEP_BUTTON			"Toto jsou celkové náklady na údržbu tvých ozbrojených sil."
+STATUSBAR_DOMADV_PROD_FRANCHISES			"Výroba, kterou ti posílají tvé franšízy v cizích městech. Nejprve platí údržbu tvých jednotek, přebytek jde do veřejných prací."
 TOOLTIP_DOMADV_PROD_MILUPKEEP_BUTTON			"Vojenská údržba"
 STATUSBAR_DOMADV_PROD_PW_BUTTON				"Toto je celkové zlato přispěné na veřejné práce."
 TOOLTIP_DOMADV_PROD_PW_BUTTON				"Veřejné práce"
@@ -404,6 +407,7 @@ TOOLTIP_SCIADV_MAIN_GOLDTOSCI_DISPLAY			"Zlato vydané na vědu"
 STATUSBAR_SCIADV_MAIN_SCIFROMCITIES_DISPLAY		"Toto je množství vědecké produkce pocházející od vědců ve tvých městech."
 TOOLTIP_SCIADV_MAIN_SCIFROMCITIES_DISPLAY		"Věda z měst"
 STATUSBAR_SCIADV_MAIN_CHGRESEARCH_BUTTON		"Klikni zde pro výběr nového vynálezu ke zkoumání."
+STATUSBAR_SCIADV_MAIN_GOALPATH_BUTTON		"Klikni zde pro přepnutí mezi seznamem všech vynálezů a vynálezy stále potřebnými pro tvůj výzkumný cíl, v pořadí výzkumu."
 TOOLTIP_SCIADV_MAIN_CHGRESEARCH_BUTTON			"Změnit aktuální výzkum"
 STATUSBAR_SCIADV_MAIN_NOWRESEARCHING_BUTTON		"Toto je vynález, který právě zkoumáš."
 TOOLTIP_SCIADV_MAIN_NOWRESEARCHING_BUTTON		"Aktuální výzkum"

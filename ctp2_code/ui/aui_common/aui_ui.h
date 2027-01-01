@@ -205,10 +205,12 @@ public:
 		return m_blitter->ColorBlt(m_secondary, destRect, color, flags);
 	};
 
-	sint32 PrimaryHeight()  { return m_primary->Height(); };
-	sint32 PrimaryWidth()   { return m_primary->Width(); };
-	sint32 SecondaryHeight(){ return m_secondary->Height(); };
-	sint32 SecondaryWidth() { return m_secondary->Width(); };
+	sint32 PrimaryHeight()  { return m_primary->LogicalHeight(); };
+	sint32 PrimaryWidth()   { return m_primary->LogicalWidth(); };
+	sint32 SecondaryHeight(){ return m_secondary->LogicalHeight(); };
+	sint32 SecondaryWidth() { return m_secondary->LogicalWidth(); };
+	// ctp2-redux: monitor pixels per game pixel of the frame (see aui_Surface)
+	sint32 Scale()          { return m_primary ? m_primary->Scale() : 1; };
 	bool HasPrimary()       { return m_primary   != NULL; };
 	bool HasSecondary()     { return m_secondary != NULL; };
 
@@ -366,7 +368,7 @@ public:
 	AUI_ERRCODE AddDirtyRect( sint32 left, sint32 top, sint32 right, sint32 bottom );
 
 	// Returns an unhandled window only when its own background was hit.
-	aui_Window *HandleMouseWheel(sint32 deltaY);
+	aui_Window *HandleMouseWheel(sint32 delta, bool horizontalOnly = false);
 
 	AUI_ERRCODE HandleMouseEvents(
 		sint32 numEvents = 0,

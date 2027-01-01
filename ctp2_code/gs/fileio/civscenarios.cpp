@@ -233,7 +233,7 @@ BOOL CivScenarios::FindScenarioFromSaveFile(const SavePath &file, ScenarioPack *
 {
 	*pack = NULL;
 	*scen = NULL;
-	if (file.DisplayName() != k_SCENARIO_DEFAULT_SAVED_GAME_NAME) return FALSE;
+	if (stricmp(file.DisplayName().c_str(), k_SCENARIO_DEFAULT_SAVED_GAME_NAME) != 0) return FALSE;
 	SavePath::Stamp stamp;
 	if (!file.Observe(stamp) || !stamp.present) return FALSE;
 	for (sint32 i = 0; i < m_numScenarioPacks; ++i)
@@ -242,7 +242,8 @@ BOOL CivScenarios::FindScenarioFromSaveFile(const SavePath &file, ScenarioPack *
 		for (sint32 j = 0; j < candidate.m_numScenarios; ++j)
 		{
 			Scenario &entry = candidate.m_scenarios[j];
-			if (!SavePath(entry.m_path).Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME).Matches(stamp)) continue;
+			SavePath candidateFile;
+			if (!FindSavedGame(entry.m_path, candidateFile) || !candidateFile.Matches(stamp)) continue;
 			return FindScenario(entry.SaveKey().c_str(), pack, scen);
 		}
 	}
@@ -260,11 +261,12 @@ bool CivScenarios::SelectScenario(ScenarioPack *pack, Scenario *scen)
 		c3errors_ErrorDialog("Scenario", "Invalid scenario directory or UTF-8 description.");
 		return false;
 	}
-	if (ScenarioHasSavedGame(scen))
+	SavePath templatePath;
+	if (FindSavedGame(scen->m_path, templatePath))
 	{
 		// Check the template before replacing any live database with a mod.
 		SaveInfo info;
-		info.pathName = SavePath(scen->m_path).Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME);
+		info.pathName = templatePath;
 		const bool ok = GameFile::ValidateGameFile(&info) && info.isScenario;
 		if (!ok)
 		{
@@ -280,17 +282,47 @@ bool CivScenarios::SelectScenario(ScenarioPack *pack, Scenario *scen)
 	return g_civApp->InitializeAppDB();
 }
 
+bool CivScenarios::FindSavedGame(const MBCHAR *directory, SavePath &path)
+{
+	if (!directory || !*directory) return false;
+
+	const SavePath folder(directory);
+	path = folder.Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME);
+	if (path.IsRegularFile()) return true;
+
+#ifndef WIN32
+	// A scenario from Windows may spell savegame.c2g differently.
+	// Keep the actual filename for both the header and the game. If two
+	// files match, directory order must not decide which game to start.
+	bool found = false;
+	for (const SavePath &file : folder.List(SavePath::Kind::FILES))
+	{
+		if (strcasecmp(file.DisplayName().c_str(), k_SCENARIO_DEFAULT_SAVED_GAME_NAME) != 0) continue;
+		if (found) return false;
+		path = file;
+		found = true;
+	}
+	return found;
+#else
+	return false;
+#endif
+}
+
 BOOL CivScenarios::ScenarioHasSavedGame(Scenario *scen)
 {
-	return scen && SavePath(scen->m_path).Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME).IsRegularFile();
+	SavePath path;
+	return scen && FindSavedGame(scen->m_path, path);
 }
 
 SaveInfo *CivScenarios::LoadSaveInfo(Scenario *scen)
 {
-	if (!ScenarioHasSavedGame(scen)) return NULL;
-	const SavePath file = SavePath(scen->m_path).Child(k_SCENARIO_DEFAULT_SAVED_GAME_NAME);
+	SavePath path;
+	if (!scen || !FindSavedGame(scen->m_path, path)) return NULL;
+
 	SaveInfo *info = new SaveInfo;
-	if (GameFile::FetchExtendedSaveInfo(file, info)) return info;
+	info->pathName = path;
+	if (GameFile::FetchExtendedSaveInfo(path, info)) return info;
+
 	delete info;
 	return NULL;
 }

@@ -1,13 +1,36 @@
 #!/usr/bin/env python3
 """Run the codec executable and compare the engine resource check with the tool."""
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
 import tempfile
 
-check = runpy.run_path(str(Path(__file__).resolve().parents[1] /
-                           "tools/utf8_resources.py"))["check"]
+root = Path(__file__).resolve().parents[1]
+check = runpy.run_path(str(root / "tools/utf8_resources.py"))["check"]
+
+
+def ids(path):
+    return set(re.findall(rb'(?m)^([A-Za-z0-9_]+)[ \t]+"', path.read_bytes()))
+
+
+# Console strings are appended by playtest builds after the shared game
+# strings are indexed. Loading them earlier can change IDs in saved messages.
+data = root / "ctp2_data"
+for console in data.glob("*/gamedata/console_str.txt"):
+    duplicates = ids(console) & ids(console.with_name("add_str.txt"))
+    assert not duplicates, (console, sorted(duplicates))
+
+# Complete translations disable default imports. Every save error needs
+# a local entry even if this language was added after the UTF-8 conversion.
+save_errors = {key for key in ids(data / "english/gamedata/err_str.txt")
+               if key.startswith(b"SAVE_")}
+for errors in data.glob("*/gamedata/err_str.txt"):
+    missing = save_errors - ids(errors)
+    assert not missing, (errors, sorted(missing))
+
+
 binary = Path(sys.argv[1]).resolve()
 subprocess.run([str(binary)], check=True)
 examples = [(b"", 1), ("Białystok Київ Δίκη\r\n".encode(), 2),

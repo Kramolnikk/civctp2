@@ -62,10 +62,11 @@ int main()
 		assert(valid("", 0, 512));
 		assert(!NetText::ValidTail(reinterpret_cast<const unsigned char *>(""), 0, header, 0, 512));
 		assert(!valid("", 65535, 512));
-		std::string limit(k_MAX_CHAT_LEN - 3, 'a');
+		std::string limit(k_MAX_CHAT_LEN - 2, 'a');
 		limit += u8"Ł";
-		assert(valid(limit, 199, k_MAX_CHAT_LEN));
-		assert(!valid(limit + "b", 200, k_MAX_CHAT_LEN));
+		assert(limit.size() == k_MAX_CHAT_LEN);
+		assert(valid(limit, limit.size(), k_MAX_CHAT_LEN + 1));
+		assert(!valid(limit + "b", limit.size() + 1, k_MAX_CHAT_LEN + 1));
 	}
 	const std::string key = u8"Łódź";
 	assert(NetText::MatchesName(key.c_str(), key.size(), u8"Łódź Ж"));

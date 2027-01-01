@@ -6,10 +6,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
+static constexpr wchar_t kSeparators[] = L"\\/";
 #else
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+static constexpr char kSeparators[] = "/";
 #endif
 
 #ifdef _WIN32
@@ -61,12 +63,8 @@ SavePath SavePath::Join(const Native &name) const
 {
 	if (m_path.empty() || name.empty()) return SavePath();
 	SavePath result = *this;
-	if (!result.m_path.empty() && result.m_path.back() != '/' && result.m_path.back() != '\\')
-#ifdef _WIN32
-		result.m_path += L'\\';
-#else
-		result.m_path += '/';
-#endif
+	if (m_path.find_last_of(kSeparators) != m_path.size() - 1)
+		result.m_path += kSeparators[0];
 	result.m_path += name;
 	return result;
 }
@@ -209,11 +207,7 @@ SavePath SavePath::Child(const char *gameName) const
 
 SavePath::Native SavePath::FileName() const
 {
-#ifdef _WIN32
-	return m_path.substr(m_path.find_last_of(L"/\\") + 1);
-#else
-	return m_path.substr(m_path.find_last_of('/') + 1);
-#endif
+	return m_path.substr(m_path.find_last_of(kSeparators) + 1);
 }
 
 SavePath SavePath::ChildWithNameOf(const SavePath &file) const
@@ -402,14 +396,40 @@ bool SavePath::IsDirectory() const
 #endif
 }
 
-bool SavePath::Observe(Stamp &stamp) const
+SavePath SavePath::Parent() const
+{
+	const size_t last = m_path.find_last_not_of(kSeparators);
+	if (last == Native::npos) return *this;
+	const size_t separator = m_path.find_last_of(kSeparators, last);
+	if (separator == Native::npos) return SavePath();
+
+	// Keep the separator of the root, but drop redundant ones between names.
+	size_t end = m_path.find_last_not_of(kSeparators, separator) + 1;
+	if (end == 0) end = 1;
+#ifdef _WIN32
+	if (end == 2 && m_path[1] == ':') ++end;
+#endif
+	SavePath folder;
+	folder.m_path = m_path.substr(0, end);
+	return folder;
+}
+
+bool SavePath::SameDirectory(const SavePath &other) const
+{
+	Stamp left, right;
+	return Inspect(left, true) && left.present && other.Inspect(right, true) && right.present
+	    && left.volume == right.volume && left.file == right.file;
+}
+
+bool SavePath::Inspect(Stamp &stamp, bool directory) const
 {
 	stamp = Stamp();
 	if (Empty()) return false;
 #ifdef _WIN32
 	HANDLE handle = CreateFileW(ForIO().c_str(), FILE_READ_ATTRIBUTES,
 	                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-	                            NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	                            NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT |
+	                            (directory ? FILE_FLAG_BACKUP_SEMANTICS : 0), NULL);
 	if (handle == INVALID_HANDLE_VALUE)
 	{
 		const DWORD error = GetLastError();
@@ -420,7 +440,8 @@ bool SavePath::Observe(Stamp &stamp) const
 		BY_HANDLE_FILE_INFORMATION info = {};
 		const BOOL ok = GetFileInformationByHandle(handle, &info);
 		CloseHandle(handle);
-		if (!ok || (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+		if (!ok || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+		    ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) != directory)
 			return false;
 		stamp.present = true;
 		stamp.volume = info.dwVolumeSerialNumber;
@@ -437,7 +458,7 @@ bool SavePath::Observe(Stamp &stamp) const
 	}
 	else
 	{
-		if (!S_ISREG(info.st_mode)) return false;
+		if (directory ? !S_ISDIR(info.st_mode) : !S_ISREG(info.st_mode)) return false;
 		stamp.present = true;
 		stamp.volume = info.st_dev;
 		stamp.file = info.st_ino;

@@ -415,7 +415,12 @@ uint32 GameFile::Save(const SavePath &filepath, SaveInfo *info, const SavePath *
 	PROGRESS( 130 );
 
 	if(saveEverything)
-		g_turn->Serialize(archive);
+	{
+		// Network players already become local humans when a save is loaded offline.
+		const SaveInfo::ExportMode mode = info ? info->exportMode : SaveInfo::ExportMode::Current;
+		g_turn->Serialize(archive, mode == SaveInfo::ExportMode::Current
+			? g_turn->IsHotSeat() != FALSE : mode == SaveInfo::ExportMode::Hotseat);
+	}
 
 	PROGRESS( 140 );
 
@@ -618,7 +623,7 @@ bool GameFile::RestoreGame(SaveInfo &info, CivArchive &archive, sint32 version)
 	g_saveFileVersion = version;
 	SetProfileFromExtendedInfo(&info);
 	archive.m_gameFile = true;
-	g_civApp->InitializeGame(&archive);
+	g_civApp->StartSavedGame(archive, g_isScenario ? "new" : info.fileId);
 	if (!g_civApp->IsGameLoaded())
 	{
 		g_theProfileDB->SetGameName(previous.gameName);
@@ -1058,6 +1063,25 @@ namespace
 		}
 	}
 
+	// Use the full file so the same ID can be checked with a standard CRC32
+	// tool. The caller has finished reading this stream and will close it.
+	static void GetSaveId(FILE *file, MBCHAR (&id)[9])
+	{
+		strcpy(id, "?");
+		if (c3files_fseek(file, 0, SEEK_SET) != 0)
+			return;
+
+		Bytef buffer[4096];
+		uLong crc = crc32(0L, Z_NULL, 0);
+		size_t count;
+		while ((count = c3files_fread(buffer, 1, sizeof(buffer), file)) != 0)
+		{
+			crc = crc32(crc, buffer, static_cast<uInt>(count));
+		}
+		if (!ferror(file) && c3files_feof(file))
+			snprintf(id, sizeof(id), "%08lX", static_cast<unsigned long>(crc));
+	}
+
 	const char *ReadSave(const SavePath &path, SaveInfo &info, bool previews,
 	                     CivArchive *archive, sint32 &version)
 	try
@@ -1089,6 +1113,7 @@ namespace
 			archive->ResetForLoad();
 			if (!ComponentVersions(*archive)) return "LOAD_INCORRECT_VERSION_INFO";
 		}
+		if (archive || previews) GetSaveId(file.get(), info.fileId);
 		if (!path.Matches(info.stamp)) return "SAVE_FILE_CHANGED";
 		info.loadType = previews ? SAVEINFOLOAD_EXTENDED : SAVEINFOLOAD_BASIC;
 		return NULL;

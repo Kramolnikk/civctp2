@@ -9,7 +9,7 @@
 #include "c3window.h"
 #include "net_const.h"
 
-#define k_CHATBOX_LINE_LENGTH k_MAX_CHAT_LEN
+#define k_CHATBOX_LINE_LENGTH			(k_MAX_CHAT_LEN + 1)
 
 
 

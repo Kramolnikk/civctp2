@@ -2999,6 +2999,25 @@ Alligators are found in <L:DATABASE_TERRAIN,TERRAIN_SWAMP>Swamps<e>.  They are a
 [TERRAIN_SWAMP_GOOD_ONE_HISTORICAL]
 [END]
 
+[TERRAIN_FOREST_GOOD_THREE_PREREQ]
+W zwykłej grze:
+
+<L:DATABASE_TERRAIN,TERRAIN_FOREST>Las<e>
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_STATISTICS]
++15 <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Żywność<e>
++10 <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Handel<e>
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_GAMEPLAY]
+W <L:DATABASE_TERRAIN,TERRAIN_FOREST>lasach<e> rosną różne gatunki grzybów. Grzyby jadalne sprzedaje się świeże, marynowane lub suszone. Rzadkie gatunki osiągają wysokie ceny.
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_HISTORICAL]
+Grzyby zbierane w lesie to najczęściej owocniki. W glebie lub drewnie rozrasta się grzybnia, czyli sieć cienkich nitek zwanych strzępkami. Wiele owocników składa się z trzonu i kapelusza. Na blaszkach lub w rurkach pod kapeluszem powstają drobne zarodniki, dzięki którym grzyby się rozprzestrzeniają. U purchawek zarodniki dojrzewają wewnątrz owocnika.
+[END]
+
 [TERRAIN_FOREST_GOOD_TWO_GAMEPLAY]
 Found exclusively in <L:DATABASE_TERRAIN,TERRAIN_FOREST>Forest<e> areas, Bears are hunted for their pelts, their claws and even their internal organs, which have medicinal value.
 [END]
@@ -3025,6 +3044,26 @@ Cotton is planted in <L:DATABASE_TERRAIN,TERRAIN_GRASSLAND>Grassland<e> areas.  
 [END]
 
 [TERRAIN_GRASSLAND_GOOD_ONE_HISTORICAL]
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_PREREQ]
+W zwykłej grze:
+
+<L:DATABASE_TERRAIN,TERRAIN_WATER_SHELF>Szelf kontynentalny<e>
+<L:DATABASE_TERRAIN,TERRAIN_WATER_KELP>Ławice wodorostów<e>
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_STATISTICS]
++10 <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Żywność<e>
++5 <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Handel<e>
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_GAMEPLAY]
+Na <L:DATABASE_TERRAIN,TERRAIN_WATER_SHELF>szelfie kontynentalnym<e> i wśród <L:DATABASE_TERRAIN,TERRAIN_WATER_KELP>ławic wodorostów<e> meduzy tworzą duże skupiska tam, gdzie jest dużo planktonu. W Azji Wschodniej solone i suszone meduzy są przysmakiem.
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_HISTORICAL]
+Meduzy żyją w morzach od ponad 500 milionów lat. Ich ciała składają się niemal wyłącznie z wody. Nie mają serca, mózgu ani kości. Chwytają zdobycz za pomocą komórek parzydełkowych na czułkach. W Chinach meduzy jada się od ponad 1700 lat. Również w Japonii i Korei podaje się je w postaci sałatki z cienkich, chrupiących pasków. Wielkie skupiska meduz mogą zatykać sieci rybackie i ujęcia wody chłodzącej w elektrowniach.
 [END]
 
 [TERRAIN_WATER_SHALLOW_GOOD_ONE_GAMEPLAY]

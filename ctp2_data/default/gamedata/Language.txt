@@ -67,6 +67,7 @@ LANGUAGE_ENGLISH {
 	IsoCode "en"
 	Description INFO_ENGLISH
 	Directory "english"
+
 	Default
 }
 
@@ -117,6 +118,12 @@ LANGUAGE_SPANISH {
 	IsoCode "es"
 	Description INFO_SPANISH
 	Directory "spanish"
+}
+
+LANGUAGE_RUSSIAN {
+	IsoCode "ru"
+	Description INFO_RUSSIAN
+	Directory "russian"
 }
 
 ## end ##########################################################

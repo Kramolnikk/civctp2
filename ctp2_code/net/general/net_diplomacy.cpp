@@ -80,7 +80,7 @@ void netdiplomacy_PacketizeArgument(DiplomacyArg &arg, uint8 *buf, uint16 &size)
 	PUSHDOUBLE(arg.percent);
 }
 
-void netdiplomacy_UnpacketizeArgument(DiplomacyArg &arg, uint8 *buf, uint16 &pos)
+void netdiplomacy_UnpacketizeArgument(DiplomacyArg &arg, uint8 *buf, uint16 &pos, uint16 size)
 {
 	PULLBYTE(arg.playerId);
 	PULLLONG(arg.cityId);
@@ -102,12 +102,12 @@ void netdiplomacy_PacketizeProposalData(ProposalData &data, uint8 *buf, uint16 &
 	PUSHBYTE(data.tone);
 }
 
-void netdiplomacy_UnpacketizeProposalData(ProposalData &data, uint8 *buf, uint16 &pos)
+void netdiplomacy_UnpacketizeProposalData(ProposalData &data, uint8 *buf, uint16 &pos, uint16 size)
 {
 	PULLBYTETYPE(data.first_type, PROPOSAL_TYPE);
-	netdiplomacy_UnpacketizeArgument(data.first_arg, buf, pos);
+	netdiplomacy_UnpacketizeArgument(data.first_arg, buf, pos, size);
 	PULLBYTETYPE(data.second_type, PROPOSAL_TYPE);
-	netdiplomacy_UnpacketizeArgument(data.second_arg, buf, pos);
+	netdiplomacy_UnpacketizeArgument(data.second_arg, buf, pos, size);
 	PULLBYTETYPE(data.tone, DIPLOMATIC_TONE);
 }
 
@@ -135,7 +135,10 @@ void NetDipProposal::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	PULLSHORT(m_prop.priority);
 	PULLBYTE(m_prop.senderId);
 	PULLBYTE(m_prop.receiverId);
-	netdiplomacy_UnpacketizeProposalData(m_prop.detail, buf, pos);
+	// ctp2-redux: both index the diplomats
+	net_PlayerIndex(m_prop.senderId);
+	net_PlayerIndex(m_prop.receiverId);
+	netdiplomacy_UnpacketizeProposalData(m_prop.detail, buf, pos, size);
 
 	bool execute;
 	NewProposal curProp = Diplomat::GetDiplomat(m_prop.senderId).GetMyLastNewProposal(m_prop.receiverId);
@@ -168,10 +171,10 @@ void netdiplomacy_PacketizeThreatData(ThreatData &threat, uint8 *buf, uint16 &si
 	netdiplomacy_PacketizeArgument(threat.arg, buf, size);
 }
 
-void netdiplomacy_UnpacketizeThreatData(ThreatData &threat, uint8 *buf, uint16 &pos)
+void netdiplomacy_UnpacketizeThreatData(ThreatData &threat, uint8 *buf, uint16 &pos, uint16 size)
 {
 	PULLLONGTYPE(threat.type, THREAT_TYPE);
-	netdiplomacy_UnpacketizeArgument(threat.arg, buf, pos);
+	netdiplomacy_UnpacketizeArgument(threat.arg, buf, pos, size);
 }
 
 NetDipState::NetDipState(sint32 player, sint32 other)
@@ -239,14 +242,14 @@ void NetDipState::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	PULLSHORT(m_proposal.priority);
 	PULLLONG(m_proposal.senderId);
 	PULLLONG(m_proposal.receiverId);
-	netdiplomacy_UnpacketizeProposalData(m_proposal.detail, buf, pos);
+	netdiplomacy_UnpacketizeProposalData(m_proposal.detail, buf, pos, size);
 	PULLLONG(m_response.id);
 	PULLSHORT(m_response.priority);
 	PULLLONG(m_response.senderId);
 	PULLLONG(m_response.receiverId);
 	PULLLONGTYPE(m_response.type, RESPONSE_TYPE);
-	netdiplomacy_UnpacketizeProposalData(m_response.counter, buf, pos);
-	netdiplomacy_UnpacketizeThreatData(m_response.threat, buf, pos);
+	netdiplomacy_UnpacketizeProposalData(m_response.counter, buf, pos, size);
+	netdiplomacy_UnpacketizeThreatData(m_response.threat, buf, pos, size);
 	if (!ReadKeys(m_proposal, buf, pos, size) ||
 	    !ReadKeys(m_response, buf, pos, size) || pos != size) return;
 	if (m_nextId < 0 || m_proposal.detail.first_type >= PROPOSAL_MAX || m_proposal.detail.second_type >= PROPOSAL_MAX ||
@@ -296,8 +299,12 @@ void NetDipResponse::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	PULLLONG(m_resp.senderId);
 	PULLLONG(m_resp.receiverId);
 	PULLLONGTYPE(m_resp.type, RESPONSE_TYPE);
-	netdiplomacy_UnpacketizeProposalData(m_resp.counter, buf, pos);
-	netdiplomacy_UnpacketizeThreatData(m_resp.threat, buf, pos);
+	netdiplomacy_UnpacketizeProposalData(m_resp.counter, buf, pos, size);
+	netdiplomacy_UnpacketizeThreatData(m_resp.threat, buf, pos, size);
+	// ctp2-redux: they index the diplomats
+	net_PlayerIndex(m_resp.senderId);
+	net_PlayerIndex(m_resp.receiverId);
+	net_PlayerIndex(m_executor);
 
 	// Completed negotiations clear their last response. A repeated acceptance must not
 	// execute the deal again (for example, transfer the same gold a second time).
@@ -518,7 +525,7 @@ void NetAgreementMatrix::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 		PULLBYTE(ag.receiverId);
 		PULLSHORT(ag.start);
 		PULLSHORT(ag.end);
-		netdiplomacy_UnpacketizeProposalData(ag.proposal, buf, pos);
+		netdiplomacy_UnpacketizeProposalData(ag.proposal, buf, pos, size);
 		if (!ReadKeys(ag, buf, pos, size)) { Reset(); return; }
 		if (ag.senderId == 0xff && ag.receiverId == 0xff)
 			ag = AgreementMatrix::s_badAgreement; // A delta can explicitly delete a slot.

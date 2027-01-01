@@ -48,6 +48,7 @@
 #include "Diplomat.h"
 #include "radarmap.h"
 #include "SelItem.h"
+#include "network.h"
 
 ai::Agreement       AgreementMatrix::s_badAgreement;
 AgreementMatrix     AgreementMatrix::s_agreements;
@@ -84,7 +85,7 @@ void AgreementMatrix::Resize(const PLAYER_INDEX & newMaxPlayers)
 				g_player[receiverId] && !g_player[receiverId]->IsDead())
 			{
 
-				SetAgreement( old_agreements[index] );
+				SetAgreement(old_agreements[index], NULL);
 			}
 		}
 	}
@@ -152,7 +153,7 @@ sint16 AgreementMatrix::GetAgreementDuration( const PLAYER_INDEX sender_player,
 	return (NewTurnCount::GetCurrentRound() - agreement.start);
 }
 
-void AgreementMatrix::SetAgreement( const ai::Agreement & agreement )
+void AgreementMatrix::SetAgreement(const ai::Agreement &agreement, const char *cause)
 {
 	if (agreement == AgreementMatrix::s_badAgreement)
 		return;
@@ -164,6 +165,7 @@ void AgreementMatrix::SetAgreement( const ai::Agreement & agreement )
                       );
 
 	Assert(firstAgreementIndex < m_agreements.size());
+	LogWithdrawal(firstAgreementIndex, agreement, cause);
 	m_agreements[firstAgreementIndex] = agreement;
 
 #ifdef _DEBUG
@@ -187,6 +189,7 @@ void AgreementMatrix::SetAgreement( const ai::Agreement & agreement )
                       );
 
 	Assert(firstReciprocalIndex < m_agreements.size());
+	LogWithdrawal(firstReciprocalIndex, agreement, cause);
 	m_agreements[firstReciprocalIndex] = agreement;
 
 #ifdef _DEBUG
@@ -205,6 +208,7 @@ void AgreementMatrix::SetAgreement( const ai::Agreement & agreement )
                            );
 
 		Assert(secondAgreementIndex < m_agreements.size());
+		LogWithdrawal(secondAgreementIndex, agreement, cause);
 		m_agreements[secondAgreementIndex] = agreement;
 
 #ifdef _DEBUG
@@ -229,6 +233,7 @@ void AgreementMatrix::SetAgreement( const ai::Agreement & agreement )
                           );
 
 		Assert(secondReciprocalIndex < m_agreements.size());
+		LogWithdrawal(secondReciprocalIndex, agreement, cause);
 		m_agreements[secondReciprocalIndex] = agreement;
 
 #ifdef _DEBUG
@@ -312,21 +317,21 @@ bool AgreementMatrix::HasAgreement(const PLAYER_INDEX & sender_player,
 
 void AgreementMatrix::CancelAgreement(const PLAYER_INDEX & sender_player,
 									  const PLAYER_INDEX & receiver_player,
-									  const PROPOSAL_TYPE type )
+									  const PROPOSAL_TYPE type, const char *cause)
 {
 	ai::Agreement agreement =
 		GetAgreement(sender_player, receiver_player, type);
 
 	agreement.end = NewTurnCount::GetCurrentRound();
 
-	SetAgreement(agreement);
+	SetAgreement(agreement, cause);
 
 	agreement =
 		GetAgreement(receiver_player, sender_player, type);
 
 	agreement.end = NewTurnCount::GetCurrentRound();
 
-	SetAgreement(agreement);
+	SetAgreement(agreement, cause);
 }
 
 void AgreementMatrix::BreakAgreements(const PLAYER_INDEX & sender_player, const PLAYER_INDEX & foreign_player)
@@ -411,11 +416,32 @@ sint32 AgreementMatrix::TurnsAtWar(const PLAYER_INDEX & player,
 	return (NewTurnCount::GetCurrentRound() - last_war.start);
 }
 
+void AgreementMatrix::LogWithdrawal(size_t index, const ai::Agreement &next, const char *cause) const
+{
+	// A treaty has mirrored slots. Only trace the request in the live matrix, never a rebuild.
+	if (!cause || this != &s_agreements || index % PROPOSAL_MAX != PROPOSAL_REQUEST_WITHDRAW_TROOPS ||
+	    !g_network.IsActive())
+		return;
+
+	const ai::Agreement &prev = m_agreements[index];
+	const bool wasActive = prev.start != -1 && prev.end == -1;
+	const bool active = next.start != -1 && next.end == -1;
+	if (wasActive == active && (!active || prev.start == next.start))
+		return;
+
+	const sint32 border = static_cast<sint32>(index / PROPOSAL_MAX % m_maxPlayers);
+	const sint32 owner = static_cast<sint32>(index / PROPOSAL_MAX / m_maxPlayers);
+	if (g_network.IsHost() || g_network.GetPlayerIndex() == owner || g_network.GetPlayerIndex() == border)
+		g_network.LogEvent("withdraw", owner, "%s border=%d since=%d via=%s", active ? "signed" : "ended",
+		                  border, active ? next.start : prev.start, cause);
+}
+
 void AgreementMatrix::SetAgreementFast(size_t index, const ai::Agreement &agreement)
 {
 	Assert(index < m_agreements.size());
 	if (index < m_agreements.size())
     {
+		LogWithdrawal(index, agreement, "delta");
 		m_agreements[index] = agreement;
 	}
 }
@@ -426,7 +452,10 @@ void AgreementMatrix::ClearAgreementsInvolving(const PLAYER_INDEX playerId)
 	{
 		if ((m_agreements[i].senderId == playerId) ||
 			(m_agreements[i].receiverId == playerId))
+		{
+			LogWithdrawal(i, s_badAgreement, "eliminated");
 			m_agreements[i] = s_badAgreement;
+		}
 	}
 }
 

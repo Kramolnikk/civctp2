@@ -101,7 +101,7 @@ void NetCivilization::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	m_data->SetLeaderName(leader.c_str());
 	memcpy(m_data->m_cityname_count, buf + pos, count);
 
-	Player *player = g_player[m_data->m_owner];
+	Player *player = g_player[NET_PLAYER(m_data->m_owner)];
 	const bool needsCivilisation = !g_theCivilisationPool->IsValid(*player->m_civilisation);
 	if(!g_theCivilisationPool->IsValid(cid)) {
 		g_theCivilisationPool->HackSetKey(((uint32)cid + k_ID_KEY_MASK) + 1);

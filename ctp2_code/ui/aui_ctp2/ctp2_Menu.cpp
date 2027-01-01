@@ -267,8 +267,8 @@ ctp2_Menu::Item *ctp2_Menu::CreateItem(const MBCHAR *block, const MBCHAR *text, 
 		if(box->NumChildren() > 2) {
 			ctp2_Static *iconBox = (ctp2_Static *)box->GetChildByIndex(2);
 			Assert(iconBox);
-			iconWidth = iconBox->GetImage()->TheSurface()->Width() + k_LEFT_ITEM_MARGIN;
-			iconHeight = iconBox->GetImage()->TheSurface()->Width();
+			iconWidth = iconBox->GetImage()->TheSurface()->LogicalWidth() + k_LEFT_ITEM_MARGIN;
+			iconHeight = iconBox->GetImage()->TheSurface()->LogicalWidth();
 		}
 
 
@@ -388,6 +388,11 @@ void ctp2_Menu::Open()
 bool ctp2_Menu::IsOpen() const
 {
 	return m_window && g_c3ui && g_c3ui->GetWindow(m_window->Id()) != NULL;
+}
+
+bool ctp2_Menu::IsOnTop() const
+{
+	return m_window && g_c3ui && g_c3ui->TopWindow() == m_window;
 }
 
 void ctp2_Menu::Close()

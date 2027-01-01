@@ -594,6 +594,7 @@ INFO_GERMAN				"Němčina je jedním ze šesti jazyků, ve kterých byla hra Cal
 INFO_ITALIAN			"Italština je jedním ze šesti jazyků, ve kterých byla hra Call to Power II původně vydána. Italská verze Good Old Games neexistuje. Apolyton Edition obsahuje všechny italské textové soubory, avšak žádný zvuk ani video. Pokud máte italské CD, můžete je poskytnout projektu. Nicméně ne všechen text přidaný Apolyton Edition byl přeložen do italštiny, můžete pomoci poskytnutím překladů."
 INFO_JAPANESE			"Japonština je jedním ze šesti jazyků, ve kterých byla hra Call to Power II původně vydána. Japonská verze Good Old Games neexistuje. Apolyton Edition obsahuje některé textové soubory, avšak žádné zvukové a video soubory. Pokud máte japonské CD, můžete je poskytnout projektu. Je zřejmé, že ne všechen text přidaný Apolyton Edition byl přeložen do japonštiny, můžete pomoci poskytnutím překladů. Protože chybí textové soubory, tento jazyk je zakázán. Call to Power II by se tak jako tak nespustila bez problémů."
 INFO_POLISH				"Polská verze je fanouškovský překlad, a proto nemá žádné specifické zvukové a video soubory. Překlad je pouze částečný a můžete pomoci jej dokončit."
+INFO_RUSSIAN			"Ruská verze je fanouškovský překlad, a proto nemá žádné specifické zvukové a video soubory. Překlad je kompletní."
 INFO_SPANISH			"Španělština je jedním ze šesti jazyků, ve kterých byla hra Call to Power II původně vydána. Španělská verze Good Old Games neexistuje. Apolyton Edition obsahuje všechny španělské textové a zvukové soubory, avšak žádné video soubory. Zvukové soubory jsou k dispozici prostřednictvím dodatečného stažení. Pokud máte španělské CD, můžete poskytnout video soubory projektu. Nicméně ne všechen text přidaný Apolyton Edition byl přeložen do španělštiny, můžete pomoci poskytnutím překladů."
 
 
@@ -629,6 +630,10 @@ BUTTON_LET_THEM_STAY	"Nechat zůstat"
 BUTTON_CONTINUE				"Pokracovat"
 BUTTON_END_GAME				"Konec Hry"
 BUTTON_QUIT_GAME			"Opustit hru"
+BUTTON_SEND_EMAIL		"Poslat e-mailem"
+BUTTON_SHOW_FILE		"Zobrazit soubor"
+EMAIL_TURN_SUBJECT		"Call to Power II: jste na tahu (kolo %d)"
+EMAIL_TURN_BODY		"Jste na tahu v Call to Power II. Uložte přiložený soubor a otevřete jej pomocí 'Načíst hru'."
 
 # Buttons razing, enslaving etc. of cities
 BUTTON_RAZE				"Srovnat se zemí"

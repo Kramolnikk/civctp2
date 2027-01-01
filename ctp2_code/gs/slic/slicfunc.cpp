@@ -68,6 +68,7 @@
 //..\ctp2_code\gs\slic\SlicEngine.cpp
 
 #include "c3.h"
+#include "emailsend.h"                  // ctp2-redux, e-mail games
 #include "SlicFunc.h"
 #include "ReqEffectEvaluator.h"
 #include "slicif.h"
@@ -2344,7 +2345,7 @@ SFN_ERROR Slic_DoFreeSlaves::Call(SlicArgList *args)
 
 	if(!city.GetData()->GetCityData()->CapturedThisTurn()) {
 		if(g_network.IsClient()) {
-			g_network.RequestResync(RESYNC_PROBABLE_CHEATER);
+			g_network.RequestResync(RESYNC_PROBABLE_CHEATER, "slic.free-slaves.not-captured city=%08x", city.m_id);
 		}
 		return SFN_ERROR_OK;
 	}
@@ -4503,7 +4504,7 @@ SFN_ERROR Slic_BreakLeaveOurLands::Call(SlicArgList *args)
 		// Send the decision first so the same agreement cannot stop the retry.
 		if (g_network.IsClient() && g_network.IsLocalPlayer(unitOwner))
 			g_network.SendAction(new NetAction(NET_ACTION_VIOLATE_WITHDRAWAL, cellOwner));
-		Diplomat::GetDiplomat(cellOwner).ViolateWithdrawal(unitOwner);
+		Diplomat::GetDiplomat(cellOwner).ViolateWithdrawal(unitOwner, false, "confirm");
 	}
 	return SFN_ERROR_OK;
 }
@@ -6043,6 +6044,20 @@ SFN_ERROR Slic_ExitToDesktop::Call(SlicArgList *args)
 	return SFN_ERROR_OK;
 }
 
+// ctp2-redux: e-mail games, hand over the save game written for the next
+// player (emailsend.h)
+SFN_ERROR Slic_SendEmailTurn::Call(SlicArgList *args)
+{
+	emailsend_Send();
+	return SFN_ERROR_OK;
+}
+
+SFN_ERROR Slic_ShowEmailTurnFile::Call(SlicArgList *args)
+{
+	emailsend_ShowFile();
+	return SFN_ERROR_OK;
+}
+
 SFN_ERROR Slic_Import::Call(SlicArgList *args)
 {
 	char *filename;
@@ -7577,7 +7592,7 @@ SFN_ERROR Slic_KillCity::Call(SlicArgList *args)
 	{
 		if(g_network.IsClient())
 		{
-			g_network.RequestResync(RESYNC_PROBABLE_CHEATER);
+			g_network.RequestResync(RESYNC_PROBABLE_CHEATER, "slic.kill-city.not-captured city=%08x", city.m_id);
 		}
 		return SFN_ERROR_OK;
 	}
@@ -7610,7 +7625,7 @@ SFN_ERROR Slic_Pillage::Call(SlicArgList *args)
 	{
 		if(g_network.IsClient())
 		{
-			g_network.RequestResync(RESYNC_PROBABLE_CHEATER);
+			g_network.RequestResync(RESYNC_PROBABLE_CHEATER, "slic.pillage.not-captured city=%08x", city.m_id);
 		}
 		return SFN_ERROR_OK;
 	}
@@ -7687,7 +7702,7 @@ SFN_ERROR Slic_Plunder::Call(SlicArgList *args)
 	{
 		if(g_network.IsClient())
 		{
-			g_network.RequestResync(RESYNC_PROBABLE_CHEATER);
+			g_network.RequestResync(RESYNC_PROBABLE_CHEATER, "slic.plunder.not-captured city=%08x", city.m_id);
 		}
 		return SFN_ERROR_OK;
 	}
@@ -7738,7 +7753,7 @@ SFN_ERROR Slic_Liberate::Call(SlicArgList *args)
 	{
 		if(g_network.IsClient())
 		{
-			g_network.RequestResync(RESYNC_PROBABLE_CHEATER);
+			g_network.RequestResync(RESYNC_PROBABLE_CHEATER, "slic.liberate.not-captured city=%08x", city.m_id);
 		}
 		return SFN_ERROR_OK;
 	}

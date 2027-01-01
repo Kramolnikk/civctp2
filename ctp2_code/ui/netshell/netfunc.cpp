@@ -40,10 +40,14 @@
 #include "c3.h"
 #include "Utf8.h"
 #include "netfunc.h"
+
+#include "anet.h"
 #include "RoomProtocol.h"
-#include "StrDB.h"
 #include "c3files.h"
+#include "profileDB.h"
+#include "StrDB.h"
 #include <set>
+#include <algorithm>
 
 #if defined(_DEBUG)
 #include "debug.h"           // Os::SetThreadName
@@ -57,8 +61,6 @@
 #if defined(WIN32)
 #include <ras.h>
 #endif
-
-#include <algorithm>
 
 namespace
 {
@@ -727,6 +729,19 @@ NETFunc::STATUS NETFunc::Transport::SetContact(Contact *c) {
 	return BADSETUP;
 }
 
+// The transport is reported as "wudplan.dll" on Windows and plain "wudplan" on Linux,
+// so match the base name and ignore whatever extension (if any) follows it.
+static bool IsLanTransport(const char *path)
+{
+	const char *filename = strrchr(path, '\\');
+	const char *slash = strrchr(path, '/');
+	if (slash && (!filename || slash > filename)) filename = slash;
+	filename = filename ? filename + 1 : path;
+	size_t const baseLen = strlen("wudplan");
+	return strnicmp(filename, "wudplan", baseLen) == 0 &&
+		(filename[baseLen] == '\0' || filename[baseLen] == '.');
+}
+
 NETFunc::TransportSetup::TransportSetup(Transport *t) {
 
 	m_transport = *t->GetTransport();
@@ -735,6 +750,9 @@ NETFunc::TransportSetup::TransportSetup(Transport *t) {
 	m_parameters.modeministr = StringDup(t->GetParams()->modeministr);
 	m_parameters.phonenum = StringDup(t->GetParams()->phonenum);
 	type = t->GetType();
+	// The LAN port must be shared by broadcast participants; other transports keep their setup.
+	if (IsLanTransport(m_transport.fname))
+		m_parameters.portnum = g_theProfileDB->GetNetworkPort();
 }
 
 NETFunc::TransportSetup::~TransportSetup(void) {
@@ -2396,6 +2414,11 @@ NETFunc::STATUS NETFunc::SetTransport(Transport *t) {
 			delete s_transport;
 		if(t->GetType() == Transport::INTERNET && adialup_willdial())
 			return BUSSY;
+		s_directAddress[0] = 0;
+		s_directHost = false;
+		s_directAuto = DIRECT_AUTO_OFF;
+		if(t->GetType() == Transport::INTERNET)
+			t->SetPort(k_DIRECT_PORT); // fixed port, so a host can forward it
 		s_transport = new TransportSetup(t);
 		if(s_transport->GetType() == Transport::INTERNET) {
 			s_userId = dp_UID_NONE;
@@ -2675,6 +2698,53 @@ NETFunc::STATUS NETFunc::SetServer(Server *s) {
 	return ERR;
 }
 
+// Host a game without an Anet game server: this node creates the lobby
+// itself (like in a LAN) and other players join it by address.
+NETFunc::STATUS NETFunc::SetDirectHost(void) {
+	if(s_status == PRECONNECT || s_status == LOGIN) {
+		s_directHost = true;
+		s_directAddress[0] = 0;
+		s_directAuto = DIRECT_AUTO_CREATE;
+		s_servername[0] = 0;
+		EnumServers(false);
+		dpSetGameServerEx(s_dp, 0, s_GameType);
+		s_status = READY;
+		return OK;
+	}
+	return ERR;
+}
+
+// Join a game hosted at address ("host" or "host:port").
+NETFunc::STATUS NETFunc::SetDirectAddress(const char *address) {
+	if((s_status == PRECONNECT || s_status == LOGIN) && address && *address) {
+		char adr[dp_MAX_ADR_LEN];
+		if(dpResolveHostname(s_dp, (char *)address, adr) != dp_RES_OK)
+			return NOCONTACT;
+		strncpy(s_directAddress, address, sizeof(s_directAddress) - 1);
+		s_directAddress[sizeof(s_directAddress) - 1] = 0;
+		s_directHost = false;
+		s_directAuto = DIRECT_AUTO_JOIN;
+		s_servername[0] = 0;
+		EnumServers(false);
+		dpSetGameServerEx(s_dp, 0, s_GameType);
+		s_status = READY;
+		return OK;
+	}
+	return ERR;
+}
+
+bool NETFunc::IsDirect(void) {
+	return s_directHost || s_directAddress[0] != 0;
+}
+
+// Own transport address as "host:port", shown to a host so he can pass it on.
+bool NETFunc::GetMyAddress(char *buf, size_t len) {
+	if(!buf || len == 0)
+		return false;
+	buf[0] = 0;
+	return s_dp && s_connected && dpGetMyAddressString(s_dp, buf, len) == dp_RES_OK && buf[0] != 0;
+}
+
 bool NETFunc::NeedUpdate(void) {
 
 	if(s_status == LOGIN) {
@@ -2899,6 +2969,75 @@ NETFunc::STATUS NETFunc::Reset() {
 	return OK;
 }
 
+bool NETFunc::SupportsDirectIP()
+{
+	return s_transport && IsLanTransport(s_transport->GetTransport()->fname);
+}
+
+bool NETFunc::GetLanHostAddress(char *address, size_t size) const
+{
+	if (!SupportsDirectIP() || !s_game || m_session.m_session.flags & dp_SESSION_FLAGS_ISLOBBY)
+		return false;
+
+	// Use the address advertised by Anet, including the actual bound port.
+	const uint8 *ip = reinterpret_cast<const uint8 *>(m_session.m_session.adrMaster);
+	const unsigned port = (ip[4] << 8) | ip[5];
+	if (!ip[0] || !port) return false;
+	const int written = snprintf(address, size, "%d.%d.%d.%d:%u", ip[0], ip[1], ip[2], ip[3], port);
+	return written > 0 && static_cast<size_t>(written) < size;
+}
+
+// Validate dotted IPv4 before invoking the old driver's permissive ScanAddr.
+// Always include a port so the selected launch/profile port is also the
+// default destination when the user omits :port. Hostnames/IPv6 are not parsed.
+static bool DirectIPAddress(const char *address, char *endpoint, size_t size)
+{
+	if (!address) return false;
+	while (isspace(static_cast<unsigned char>(*address))) ++address;
+	unsigned int octets[4];
+	for (sint32 i = 0; i < 4; ++i)
+	{
+		unsigned int octet = 0;
+		const char *begin = address;
+		while (*address >= '0' && *address <= '9' && address - begin < 3)
+			octet = octet * 10 + (*address++ - '0');
+		if (address == begin || octet > 255) return false;
+		octets[i] = octet;
+		if (i < 3 && *address++ != '.') return false;
+	}
+	if (octets[0] == 0 || octets[0] >= 224) return false;
+	sint32 port = g_theProfileDB->GetNetworkPort();
+	if (*address == ':')
+	{
+		const char *begin = ++address;
+		port = 0;
+		while (*address >= '0' && *address <= '9' && port <= 65535)
+			port = port * 10 + (*address++ - '0');
+		if (address == begin || port < 1 || port > 65535) return false;
+	}
+	while (isspace(static_cast<unsigned char>(*address))) ++address;
+	if (*address) return false;
+	snprintf(endpoint, size, "%u.%u.%u.%u:%d", octets[0], octets[1], octets[2], octets[3], port);
+	return true;
+}
+
+NETFunc::STATUS NETFunc::RequestHost(const char *address, bool start)
+{
+	if (!SupportsDirectIP() || !s_dp || (start && s_status != OK)) return ERR;
+	char endpoint[32];
+	if (!DirectIPAddress(address, endpoint, sizeof(endpoint))) return BADSETUP;
+	return dpRequestSessionsAt(s_dp, endpoint, start) == dp_RES_OK ? OK : ERR;
+}
+
+bool NETFunc::Session::IsAtAddress(const char *address) const
+{
+	char endpoint[32], adr[dp_MAX_ADR_LEN] = {0};
+	if (!DirectIPAddress(address, endpoint, sizeof(endpoint))) return false;
+	if (dpResolveHostname(s_dp, endpoint, adr) != dp_RES_OK) return false;
+	// wudplan's address consists of four IPv4 octets and two port bytes.
+	return memcmp(adr, m_session.adrMaster, 6) == 0;
+}
+
 NETFunc::STATUS NETFunc::Join(Game *g, const char *password) {
 
 	if(g->IsCurrentSession())
@@ -2918,7 +3057,15 @@ NETFunc::STATUS NETFunc::Join(Game *g, const char *password) {
 
 			return BADPASSWORD;
 
-		} else if(g->GetFree() && !g->IsClosed() && !g->IsHostile()) {
+		} else if (g->IsHostile()) {
+			return ROOM_DENIED;
+		} else if (g->IsClosed()) {
+			return ROOM_CLOSED;
+		} else if (g->GetMaxPlayers() <= 0) {
+			return BUSSY;
+		} else if (g->GetFree() <= 0) {
+			return ROOM_FULL;
+		} else {
 			Close();
 			*(Game *)&gameSetup = *g;
 			s_theHost = false;
@@ -2931,8 +3078,7 @@ NETFunc::STATUS NETFunc::Join(Game *g, const char *password) {
 			m_session= *(Session *)g;
 			m_nextStatus = OPENSESSION;
 			return OK;
-		} else
-			return ERR;
+		}
 	}
 	return BUSSY;
 }
@@ -3001,6 +3147,9 @@ NETFunc::STATUS NETFunc::Disconnect(void) {
 	if(s_status != START)
 	if((s_status == READY && s_transport && s_transport->GetType() == Transport::INTERNET)) {
 		s_userId = dp_UID_NONE;
+		s_directAddress[0] = 0;
+		s_directHost = false;
+		s_directAuto = DIRECT_AUTO_OFF;
 		EnumServers(true);
 
 		m_timer.Start(1000);
@@ -3340,10 +3489,25 @@ void NETFunc::Execute(void) {
 			m_retries--;
 		s_status = JOINLOBBY;
 
-		if(s_transport && s_transport->GetType() == Transport::INTERNET) {
+		if(s_transport && s_transport->GetType() == Transport::INTERNET && !IsDirect()) {
 			dpSetGameServerEx(s_dp, s_servername, s_GameType);
 			if(dpOpen(s_dp, 0, SessionCallBack, this) != dp_RES_OK)
 				s_status = OPENLOBBY;
+		} else if(s_directAddress[0]) {
+			// Direct connection: join the lobby hosted at the given address.
+			// The host answers with its session list, so games created by
+			// the host show up like in a LAN.
+			dp_session_t sess;
+			memset(&sess, 0, sizeof(sess));
+			sess.dwSize = sizeof(dp_session_t);
+			if(dpResolveHostname(s_dp, s_directAddress, (char *)sess.adrMaster) != dp_RES_OK) {
+				s_status = OPENLOBBY;
+			} else {
+				sess.sessionType = s_GameType;
+				sess.flags = dp_SESSION_FLAGS_ISLOBBY;
+				if(dpOpen(s_dp, &sess, SessionCallBack, this) != dp_RES_OK)
+					s_status = OPENLOBBY;
+			}
 		} else {
 
 			Lobby *l = s_lobbies.FindBest();
@@ -3363,6 +3527,11 @@ void NETFunc::Execute(void) {
 		break;
 	case OPENSESSION:
 		s_status = JOINSESSION;
+		if(s_directAddress[0]) {
+			// The session list carries the host's local address, which is
+			// useless behind a NAT. Use the address we reached the host by.
+			dpResolveHostname(s_dp, s_directAddress, (char *)m_session.m_session.adrMaster);
+		}
 		if(dpOpen(s_dp, &m_session.m_session, SessionCallBack, this) != dp_RES_OK) {
 			s_status = OPENLOBBY;
 
@@ -3387,7 +3556,7 @@ void NETFunc::Execute(void) {
 		s_status = WAITCLOSE;
 	case WAITCLOSE:
 		if(dpReadyToFreeze(s_dp) == dp_RES_OK || m_timer.Finished()) {
-			if(m_nextStatus != READY && m_nextStatus != OPENLOBBY && m_nextStatus != OPENSESSION && s_transport && s_transport->GetType() == Transport::INTERNET)
+			if(m_nextStatus != READY && m_nextStatus != OPENLOBBY && m_nextStatus != OPENSESSION && s_transport && s_transport->GetType() == Transport::INTERNET && !IsDirect())
 				dpSetGameServerEx(s_dp, 0, s_GameType);
 			m_timer.Start(2000);
 			s_status = WAITDELAY;
@@ -3634,4 +3803,7 @@ bool NETFunc::s_gotgame = false;
 
 char NETFunc::s_servername[64] = "";
 char NETFunc::s_playername[dp_PNAMELEN] = "";
+char NETFunc::s_directAddress[128] = "";
+bool NETFunc::s_directHost = false;
+sint32 NETFunc::s_directAuto = NETFunc::DIRECT_AUTO_OFF;
 char NETFunc::s_sessionname[dp_SNAMELEN] = "";

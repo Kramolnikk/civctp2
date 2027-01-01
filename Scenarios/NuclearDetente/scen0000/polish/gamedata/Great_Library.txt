@@ -2999,6 +2999,25 @@ Alligators are found in <L:DATABASE_TERRAIN,TERRAIN_SWAMP>Swamps<e>.  They are a
 [TERRAIN_SWAMP_GOOD_ONE_HISTORICAL]
 [END]
 
+[TERRAIN_FOREST_GOOD_THREE_PREREQ]
+Miejsce występowania:
+
+<L:DATABASE_TERRAIN,TERRAIN_FOREST>Las<e>
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_STATISTICS]
++15 <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Żywność<e>
++10 <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Handel<e>
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_GAMEPLAY]
+W <L:DATABASE_TERRAIN,TERRAIN_FOREST>lasach<e> rosną różne gatunki grzybów. Grzyby jadalne sprzedaje się świeże, marynowane lub suszone. Rzadkie gatunki osiągają wysokie ceny.
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_HISTORICAL]
+Grzyby zbierane w lesie to najczęściej owocniki. W glebie lub drewnie rozrasta się grzybnia, czyli sieć cienkich nitek zwanych strzępkami. Wiele owocników składa się z trzonu i kapelusza. Na blaszkach lub w rurkach pod kapeluszem powstają drobne zarodniki, dzięki którym grzyby się rozprzestrzeniają. U purchawek zarodniki dojrzewają wewnątrz owocnika.
+[END]
+
 [TERRAIN_FOREST_GOOD_TWO_GAMEPLAY]
 Found exclusively in <L:DATABASE_TERRAIN,TERRAIN_FOREST>Forest<e> areas, Bears are hunted for their pelts, their claws and even their internal organs, which have medicinal value.
 [END]
@@ -3025,6 +3044,26 @@ Cotton is planted in <L:DATABASE_TERRAIN,TERRAIN_GRASSLAND>Grassland<e> areas.  
 [END]
 
 [TERRAIN_GRASSLAND_GOOD_ONE_HISTORICAL]
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_PREREQ]
+Miejsce występowania:
+
+<L:DATABASE_TERRAIN,TERRAIN_WATER_SHELF>Szelf kontynentalny<e>
+<L:DATABASE_TERRAIN,TERRAIN_WATER_KELP>Ławice wodorostów<e>
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_STATISTICS]
++10 <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Żywność<e>
++5 <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Handel<e>
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_GAMEPLAY]
+Na <L:DATABASE_TERRAIN,TERRAIN_WATER_SHELF>szelfie kontynentalnym<e> i wśród <L:DATABASE_TERRAIN,TERRAIN_WATER_KELP>ławic wodorostów<e> meduzy tworzą duże skupiska tam, gdzie jest dużo planktonu. W Azji Wschodniej solone i suszone meduzy są przysmakiem.
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_HISTORICAL]
+Meduzy żyją w morzach od ponad 500 milionów lat. Ich ciała składają się niemal wyłącznie z wody. Nie mają serca, mózgu ani kości. Chwytają zdobycz za pomocą komórek parzydełkowych na czułkach. W Chinach meduzy jada się od ponad 1700 lat. Również w Japonii i Korei podaje się je w postaci sałatki z cienkich, chrupiących pasków. Wielkie skupiska meduz mogą zatykać sieci rybackie i ujęcia wody chłodzącej w elektrowniach.
 [END]
 
 [TERRAIN_WATER_SHALLOW_GOOD_ONE_GAMEPLAY]
@@ -4671,6 +4710,8 @@ Defense: +0%
 
 [TERRAIN_WATER_SHELF_GAMEPLAY]
 Continental Shelves are the dramatic slope between <L:DATABASE_TERRAIN,TERRAIN_WATER_SHALLOW>Shallow Water<e> and <L:DATABASE_TERRAIN,TERRAIN_WATER_DEEP>Deep Water<e> tiles.  They are rich in <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Food<e> and <L:DATABASE_CONCEPTS,CONCEPT_PRODUCTION>Production<e>, and provide a small amount of <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Commerce<e>.  One can build Undersea Colonies on them, as well as any ocean-based <L:DATABASE_CONCEPTS,CONCEPT_TILE_IMPROVEMENTS>Tile Improvements<e>.
+
+Występują tu następujące <L:DATABASE_CONCEPTS,CONCEPT_GOODS>surowce<e>: <L:DATABASE_RESOURCE,TERRAIN_WATER_SHELF_GOOD_ONE>meduzy<e>, ośmiornice, kraby i żółwie.
 [END]
 
 [TERRAIN_WATER_SHELF_HISTORICAL]
@@ -4776,7 +4817,7 @@ Forests provide a substantial bonus to the <L:DATABASE_CONCEPTS,CONCEPT_PRODUCTI
 
 After the discovery of the <L:DATABASE_ADVANCES,ADVANCE_AGRICULTURAL_REVOLUTION>Agricultural Revolution<e> Advance, players can <L:DATABASE_CONCEPTS,CONCEPT_TERRAFORM>Terraform<e> Forest tiles.
 
-Exotic <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_ONE>Hardwood<e> and <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_TWO>Bears<e> are the trade <L:DATABASE_CONCEPTS,CONCEPT_GOODS>Goods<e> native to Forest tiles.
+W lasach występują następujące <L:DATABASE_CONCEPTS,CONCEPT_GOODS>surowce<e>: <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_ONE>drewno<e>, <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_TWO>niedźwiedzie<e>, <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_THREE>grzyby<e> i bobry.
 [END]
 
 [TERRAIN_FOREST_HISTORICAL]
@@ -5138,7 +5179,7 @@ Defense: +0%
 
 One can build any kind of ocean-based <L:DATABASE_CONCEPTS,CONCEPT_TILE_IMPROVEMENTS>Tile Improvement<e> on Kelp Beds.
 
-Kelp beds often have Goods, such as <L:DATABASE_RESOURCE,TERRAIN_WATER_SHALLOW_GOOD_ONE>Crabs<e> and <L:DATABASE_RESOURCE,TERRAIN_WATER_SHALLOW_GOOD_TWO>Pearls<e>.
+Występują tu następujące <L:DATABASE_CONCEPTS,CONCEPT_GOODS>surowce<e>: homary, <L:DATABASE_RESOURCE,TERRAIN_WATER_SHELF_GOOD_ONE>meduzy<e>, ośmiornice i żółwie.
 [END]
 
 [TERRAIN_WATER_KELP_HISTORICAL]

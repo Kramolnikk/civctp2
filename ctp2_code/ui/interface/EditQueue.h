@@ -37,9 +37,11 @@
 #include "QueueFile.h"
 #include "Unit.h"
 
+class aui_ListBox;
 class ctp2_ListBox;
 class ctp2_Window;
 class aui_Control;
+class aui_Window;
 class ctp2_Static;
 class ctp2_HyperTextBox;
 class ctp2_DropDown;
@@ -95,6 +97,7 @@ public:
 	static AUI_ERRCODE Display(const UnitDynamicArray & cities);
 	static AUI_ERRCODE Hide();
 	static AUI_ERRCODE Cleanup();
+	static bool HandleKey(const aui_Window *window, uint32 key);
 
 	static void SelectCity        (const Unit & city);
 	static void UpdateCity        (const Unit & city);
@@ -103,11 +106,15 @@ public:
 	static void SaveQueryCallback      (bool response, Cookie data);
 	static void SaveInformationCallBack(bool response, Cookie data);
 	static void SaveNameResponse       (bool response, const char * text, Cookie data);
+	static void PageCity(const aui_Window *window, bool next);
 
 	void InsertInQueue(EditItemInfo * info, bool insert, bool confirm = false, bool confirmSwitch = false);
 	void Down(bool confirmSwitch = false);
 	void Up(bool confirmSwitch = false);
 	void Remove(bool confirmSwitch = false);
+
+	static sint32 GetQueueMove(uint32 key);
+	static bool HandleQueueKey(const aui_Window *window, uint32 key, LPARAM keyData);
 
 private:
 	static AUI_ERRCODE Initialize();
@@ -157,6 +164,7 @@ private:
 	static void SaveButton         (aui_Control * control, uint32 action, uint32 data, Cookie cookie);
 	static void MultiActionButton  (aui_Control * control, uint32 action, uint32 data, Cookie cookie);
 	static void QueueFileList      (aui_Control * control, uint32 action, uint32 data, Cookie cookie);
+	static void EmptyQueueDoubleClick(aui_ListBox *list, bool ctrl);
 	static void QueueListCallback  (aui_Control * control, uint32 action, uint32 data, Cookie cookie);
 
 	static void LoadQueryCallback   (bool response, Cookie data);
@@ -237,6 +245,7 @@ private:
 	ctp2_Static  * m_queueLabel;
 	ctp2_Button  * m_createCustomQueueButton;
 	ctp2_Button  * m_saveQueueButton;
+	ctp2_Button  * m_saveCurrentQueueButton;
 
 	ctp2_Button * m_deleteButton;
 	ctp2_Button * m_loadModeLoadButton;

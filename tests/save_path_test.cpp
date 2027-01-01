@@ -33,7 +33,7 @@ int main()
 	assert(second.PlayerFolder("../bad", false).Empty());
 	assert(marker.Remove() && first.RemoveEmptyDirectory() && second.RemoveEmptyDirectory());
 
-	const std::string folderName = std::string(200, 'a') + u8" Київ";
+	const std::string folderName = std::string(200, 'a') + u8" Київ 上海 Łódź";
 	const std::string name = std::string(249, 'z') + u8"Ł😺";
 	assert(name.size() == 255);
 	const SavePath folder = root.Child(folderName.c_str());
@@ -41,6 +41,22 @@ int main()
 	assert(root.List(SavePath::Kind::FOLDERS).at(0) == folder);
 	const SavePath target = folder.Child(name.c_str());
 	assert(!target.Empty() && !target.Exists());
+	assert(target.Parent().SameDirectory(folder));
+	assert(!root.SameDirectory(folder));
+	assert(target.Parent().Parent().SameDirectory(SavePath::FromUtf8("./ctp2-path-test/")));
+	assert(!SavePath().SameDirectory(folder));
+	assert(SavePath::FromUtf8("file").Parent().Empty());
+	assert(SavePath::FromUtf8("ctp2-path-test//sub/").Parent() == root);
+	assert(SavePath::FromUtf8("/file").Parent().Utf8Path() == "/");
+#ifdef _WIN32
+	assert(SavePath::FromUtf8("C:\\file").Parent().Utf8Path() == "C:\\");
+	assert(SavePath::FromUtf8("\\\\server\\share\\file").Parent().Utf8Path() == "\\\\server\\share");
+#endif
+	const SavePath nested = root.Child("another");
+	assert(nested.EnsureDirectory());
+	const SavePath otherFolder = nested.Child(folderName.c_str());
+	assert(otherFolder.EnsureDirectory() && !otherFolder.SameDirectory(folder));
+	assert(otherFolder.RemoveEmptyDirectory() && nested.RemoveEmptyDirectory());
 	SavePath::Stamp missing, firstWrite;
 	assert(target.Observe(missing) && !missing.present && target.Matches(missing));
 	assert(!folder.Observe(firstWrite));

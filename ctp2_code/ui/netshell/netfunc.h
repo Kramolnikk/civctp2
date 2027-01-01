@@ -84,6 +84,13 @@ public:
 	static char         s_playername[dp_PNAMELEN];
 	static char         s_sessionname[dp_SNAMELEN];
 
+	// Direct connection (no Anet game server): the host binds k_DIRECT_PORT
+	// and hosts the lobby itself, clients join it by address.
+	static const sint32 k_DIRECT_PORT = 21157;
+	static char         s_directAddress[128]; // host address a client joins, "" = none
+	static bool         s_directHost;         // this node hosts a direct connection
+	static sint32       s_directAuto;         // DirectAuto step, see below
+
 
 enum STATUS
 {
@@ -112,6 +119,9 @@ enum STATUS
 	CREATEPLAYER,
 	OPEN,
 	RESET,
+	ROOM_CLOSED,
+	ROOM_FULL,
+	ROOM_DENIED,
 	LAN_VERSION_UNKNOWN,
 	LAN_VERSION_MISMATCH
 };
@@ -1111,6 +1121,8 @@ public:
 
 	bool IsMine(void);
 
+	bool IsAtAddress(const char *address) const;
+
 	bool IsCurrentSession(void);
 };
 static Session m_session;
@@ -1353,6 +1365,27 @@ public:
 
 	STATUS SetServer(Server *s);
 
+	STATUS SetDirectHost(void);
+
+	STATUS SetDirectAddress(const char *address);
+
+	static bool IsDirect(void);
+
+	// A direct connection skips the chat lobby: the windows on the way
+	// (lobby, start selecting, password) press their buttons by themselves,
+	// once per SetDirectHost/SetDirectAddress, until the game setup is open.
+	enum DirectAuto {
+		DIRECT_AUTO_OFF,
+		DIRECT_AUTO_CREATE,     // host: lobby -> "create"
+		DIRECT_AUTO_NEW,        // host: start selecting -> "new"
+		DIRECT_AUTO_PASSWORD,   // host: no password
+		DIRECT_AUTO_JOIN        // client: join the host's game once listed
+	};
+	static DirectAuto GetDirectAuto(void) { return (DirectAuto)s_directAuto; }
+	static void SetDirectAuto(DirectAuto a) { s_directAuto = a; }
+
+	bool GetMyAddress(char *buf, size_t len);
+
 	static bool IsHost();
 
 	static bool GotGameSetup();
@@ -1378,6 +1411,10 @@ public:
 	STATUS Reset(void);
 
 	STATUS Connect(const char *file);
+
+	static bool SupportsDirectIP();
+	bool GetLanHostAddress(char *address, size_t size) const;
+	STATUS RequestHost(const char *address, bool start);
 
 	STATUS Join(Game *g, const char *password = "");
 

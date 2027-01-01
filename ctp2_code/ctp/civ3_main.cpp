@@ -90,6 +90,7 @@
 #include "c3blitter.h"
 #include "c3cmdline.h"
 #include "c3debug.h"                    // c3debug_ExceptionStackTrace
+#include "autotest.h"                   // ctp2-redux test mode
 #include "c3errors.h"
 #include "c3memmap.h"
 #include "c3ui.h"
@@ -121,6 +122,7 @@
 #include "initialplaywindow.h"
 #include <iomanip>                      // std::setfill, std::setw
 #include "keypress.h"
+#include "keymap.h"
 #include "MainControlPanel.h"
 #include "messagewin.h"
 #include "network.h"
@@ -190,6 +192,7 @@
 #include <SDL2/SDL_mixer.h>
 #if defined(__AUI_USE_SDL__)
 #include "aui_sdlkeyboard.h"
+#include "aui_sdlui.h"       // aui_SDLUI::RequestScreenshot
 #endif
 #endif
 
@@ -231,8 +234,10 @@ extern sint32           g_logCrashes;
 HWND                                gHwnd;
 HINSTANCE                           gHInstance;
 BOOL                                gDone = FALSE;
-LPCSTR                              gszMainWindowClass = "CTP II";
-LPCSTR                              gszMainWindowName = "CTP II";
+#if defined(__AUI_USE_DIRECTX__)
+LPCWSTR                             gszMainWindowClass = L"CTP II";
+LPCWSTR                             gszMainWindowName = L"CTP II";
+#endif
 sint32                              g_ScreenWidth = 0;
 sint32                              g_ScreenHeight = 0;
 
@@ -279,6 +284,44 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 Network g_network;
 
 BOOL g_letUIProcess = FALSE;
+
+static bool HandleShortcut(uint32 scan, uint32 modifiers, bool repeat)
+{
+	const uint32 code = ui_GetShortcut(scan, modifiers);
+	if (!code) return false;
+	if (!repeat) ui_HandleKeypress(code, 0);
+	return true;
+}
+
+#if defined(__AUI_USE_SDL__)
+static uint32 ShortcutModifiers(Uint16 mod)
+{
+	if (mod & (KMOD_RALT | KMOD_MODE | KMOD_GUI)) return 0;
+	return ((mod & KMOD_CTRL)  ? Shortcut::Ctrl  : 0)
+	     | ((mod & KMOD_SHIFT) ? Shortcut::Shift : 0)
+	     | ((mod & KMOD_LALT)  ? Shortcut::Alt   : 0);
+}
+#elif defined(__AUI_USE_DIRECTX__)
+static uint32 ShortcutModifiers()
+{
+	if (GetKeyState(VK_RMENU) < 0 || GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0)
+		return 0;
+	return (GetKeyState(VK_CONTROL) < 0 ? Shortcut::Ctrl  : 0)
+	     | (GetKeyState(VK_SHIFT)   < 0 ? Shortcut::Shift : 0)
+	     | (GetKeyState(VK_LMENU)   < 0 ? Shortcut::Alt   : 0);
+}
+
+static bool HandleShortcutMessage(const MSG &msg)
+{
+	if (msg.hwnd != gHwnd || (msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN))
+		return false;
+
+	// DirectInput uses the high bit for extended keys (e.g. End vs NumPad1).
+	const uint32 scan = ((msg.lParam >> 16) & 0x7f) | ((msg.lParam >> 17) & 0x80);
+	return HandleShortcut(scan, ShortcutModifiers(), (msg.lParam & (1L << 30)) != 0);
+}
+#endif
+
 BOOL g_useDDBlit = TRUE;
 BOOL g_powerPointsMode = FALSE;
 
@@ -291,6 +334,9 @@ static int ctp2redux_CrtReportHookW(int reportType, wchar_t *message, int *retur
 #endif
 BOOL g_noAssertDialogs = FALSE;
 BOOL g_runInBackground = FALSE;
+// ctp2-redux: ctp2 spriteexport:<folder> exports the sprite frames and quits
+// (for the upscaling script; no "-", that would read as a scenario)
+MBCHAR g_spriteExportArg[_MAX_PATH] = { 0 };
 BOOL g_runSpriteEditor = FALSE;
 BOOL g_eventLog = FALSE;
 
@@ -459,6 +505,11 @@ int ui_Initialize(void)
 	Assert( AUI_NEWOK(g_c3ui,auiErr) );
 	if ( !AUI_NEWOK(g_c3ui,auiErr) ) return 10;
 
+	// ctp2-redux: the map in the pixels of the frame up to 3x (larger factors
+	// would overflow the 16 bit offsets of the tile and sprite data); at 4x
+	// it stays in game pixels and is enlarged
+	g_tileScale = (g_c3ui->Scale() >= 2 && g_c3ui->Scale() <= k_TILE_SCALE_MAX) ? g_c3ui->Scale() : 1;
+
 	if (g_exclusiveMode)
 		g_c3ui->MinimizeOnAltTabOut(TRUE);
 
@@ -591,15 +642,18 @@ static bool ui_IsMouseOverMap(sint32 x, sint32 y)
 static bool ui_GetKeyboardScrollDelta(sint32 &deltaX, sint32 &deltaY)
 {
 	const Uint8 *keys = SDL_GetKeyboardState(NULL);
-	bool wasd = g_theProfileDB->IsWASDScroll()
-	         && !(SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT | KMOD_GUI));
+	const Uint16 mod = SDL_GetModState();
+	const bool wasd = g_theProfileDB->IsWASDScroll()
+	               && !(mod & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT | KMOD_GUI));
+	const auto held = [keys, mod](SDL_Keycode key) {
+		const SDL_Scancode scan = SDL_GetScancodeFromKey(key);
+		return keys[scan] && !ui_GetShortcut(scan, ShortcutModifiers(mod));
+	};
 
-#define HELD(key) (keys[SDL_GetScancodeFromKey(key)] != 0)
-	bool up    = HELD(SDLK_UP)    || (wasd && HELD(SDLK_w));
-	bool down  = HELD(SDLK_DOWN)  || (wasd && HELD(SDLK_s));
-	bool left  = HELD(SDLK_LEFT)  || (wasd && HELD(SDLK_a));
-	bool right = HELD(SDLK_RIGHT) || (wasd && HELD(SDLK_d));
-#undef HELD
+	bool up    = held(SDLK_UP)    || (wasd && held(SDLK_w));
+	bool down  = held(SDLK_DOWN)  || (wasd && held(SDLK_s));
+	bool left  = held(SDLK_LEFT)  || (wasd && held(SDLK_a));
+	bool right = held(SDLK_RIGHT) || (wasd && held(SDLK_d));
 
 	deltaX = (right ? 1 : 0) - (left ? 1 : 0);
 	deltaY = (down  ? 1 : 0) - (up   ? 1 : 0);
@@ -735,10 +789,20 @@ void ui_HandleMouseWheel(sint16 delta)
 	// below used to work around - confirmed via reading its own comment
 	// ("Never fall through to a sibling, a covered window or a stale
 	// focus."). Only the uncovered map (g_background) reaches here.
-	if (!g_ui || g_ui->HandleMouseWheel(scroll) != g_background || !g_background)
+	const sint32 lines = g_theProfileDB ? g_theProfileDB->GetWheelScrollLines() : 1;
+	if (!g_ui || g_ui->HandleMouseWheel(scroll * lines) != g_background || !g_background)
 		return;
 
-	if (g_theProfileDB->IsWheelZoom())
+#if defined(__AUI_USE_SDL__)
+	const Uint16 modifiers = SDL_GetModState();
+	const bool horizontal = (modifiers & KMOD_SHIFT) != 0;
+	const bool ctrl = (modifiers & KMOD_CTRL) != 0;
+#else
+	const bool horizontal = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+	const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+#endif
+	const bool wheelZoom = g_theProfileDB->IsWheelZoom() != FALSE;
+	if (!horizontal && wheelZoom != ctrl)
 	{
 		// Zoom main map, keeping the tile under the mouse in place
 		if (!g_civApp->IsGameLoaded() || !g_tiledMap)
@@ -760,11 +824,14 @@ void ui_HandleMouseWheel(sint16 delta)
 	}
 	else
 	{
-		// Only the uncovered map receives an event not consumed by an AUI control.
+		// Finish any pending zoom correction before scrolling with a changed modifier.
+		ui_FlushPendingZoomRedraw();
+		// Two staggered rows make one tile height. Scroll two tiles vertically.
+		const sint32 step = scroll * g_theProfileDB->GetMapWheelScrollSteps();
 		bool isMapScrolled =
 		    g_civApp->IsGameLoaded() &&
 		    g_tiledMap &&
-		    g_tiledMap->ScrollMap(0, 2 * scroll);
+		    g_tiledMap->ScrollMap(horizontal ? step : 0, horizontal ? 0 : 4 * step);
 
 		if (isMapScrolled)
 		{
@@ -843,7 +910,9 @@ bool ui_CheckForScroll(void)
 
 	s_scrollcurtick	 = GetTickCount();
 
-	if (!g_c3ui->TheMouse())
+	// ctp2-redux: a hidden test window has the mouse somewhere outside, which
+	// would scroll the map forever (CivApp::ProcessUI loops while scrolling).
+	if (!g_c3ui->TheMouse() || (autotest_Active() && autotest_Hidden()))
 		return false;
 
 	sint32 x = g_c3ui->TheMouse()->X();
@@ -877,6 +946,7 @@ bool ui_CheckForScroll(void)
 		scrolled = true;
 #else
 	if (g_civApp->IsKeyboardScrolling() &&
+	    !ui_GetShortcut(g_civApp->GetKeyboardScrollingKey(), ShortcutModifiers()) &&
 		(!g_c3ui->TopWindow() || !g_c3ui->TopWindow()->GetFocusControl()))
 	{
 		switch(g_civApp->GetKeyboardScrollingKey())
@@ -943,6 +1013,8 @@ bool ui_CheckForScroll(void)
 	else if (g_theProfileDB->IsEdgeScroll())
 	{
 		keyboardScrollSteps = 0;
+		// SDL may have read an arrow key that belongs to a focused control.
+		deltaX = 0;
 		if (x<4)
 		{
 			deltaX = -1;
@@ -962,7 +1034,6 @@ bool ui_CheckForScroll(void)
 
 		if (y <= 2)
 		{
-			deltaX = 0;
 			deltaY = -1;
 			scrolled = true;
 			scrollCursor = CURSORINDEX_SCROLLUP;
@@ -970,7 +1041,6 @@ bool ui_CheckForScroll(void)
 		}
 		else if (y >= (g_ScreenHeight-2))
 		{
-			deltaX = 0;
 			deltaY = 1;
 			scrolled = true;
 			scrollCursor = CURSORINDEX_SCROLLDOWN;
@@ -995,10 +1065,10 @@ bool ui_CheckForScroll(void)
 
 	if (scrolled)
 	{
-		if (deltaX)
-			smoothY = deltaY = 0;
-		else
+		if (!deltaX)
 			smoothX = 0;
+		if (!deltaY)
+			smoothY = 0;
 
 		if (isMouseScrolling)
 		{
@@ -1305,7 +1375,7 @@ void ParseCommandLine(PSTR szCmdLine)
 
 	LaunchOptions options;
 	if (!options.Parse(arguments))
-		c3errors_FatalDialog("Startup", "Supply a single path after -l or a scenario name after -s.");
+		c3errors_FatalDialog("Startup", "Invalid path, scenario or -netport (1..65535).");
 
 	g_cmdline_load = !options.save.empty();
 	if (g_cmdline_load)
@@ -1334,6 +1404,22 @@ void ParseCommandLine(PSTR szCmdLine)
 	g_noAssertDialogs = options.Has("noassertdialogs");
 	g_runInBackground = options.Has("runinbackground");
 	g_runSpriteEditor = options.Has("runspriteeditor");
+	if (options.networkPort) ProfileDB::SetNetworkPortOverride(options.networkPort);
+	if (options.spriteExport.size() >= sizeof(g_spriteExportArg))
+		c3errors_FatalDialog("Startup", "Sprite export path too long.");
+	strcpy(g_spriteExportArg, options.spriteExport.c_str());
+
+	// Pass only test options. A save named "autohost" must still load normally.
+	std::string testOptions;
+	for (const std::string &flag : options.flags)
+		if (flag.compare(0, 4, "auto") == 0) testOptions += " " + flag;
+	autotest_ParseCommandLine(testOptions.c_str());
+	if (autotest_Active())
+	{
+		g_runInBackground = TRUE;
+		g_useIntroMovie = FALSE;
+		g_noAssertDialogs = TRUE;
+	}
 
 #if defined(__AUI_USE_SDL__)
 	if (options.Has("hwsurface")) printf("SDL2 does not support hwsurface option");
@@ -1881,7 +1967,7 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 {
 #if defined(__AUI_USE_DIRECTX__)
 
-	HWND hwnd = FindWindow (gszMainWindowClass, gszMainWindowName);
+	HWND hwnd = FindWindowW (gszMainWindowClass, gszMainWindowName);
 	if (hwnd) {
 
 		if (IsIconic(hwnd)) {
@@ -2137,6 +2223,9 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 				gDone = TRUE;
 			}
 
+			if (event.type == SDL_USEREVENT && event.user.code == aui_SDL::k_ToggleFullscreen && g_c3ui)
+				g_c3ui->ToggleFullscreen(event.user.windowID);
+
 			// If a keyboard event then we must reenqueue it so that aui_sdlkeyboard has a chance to look at it
 			if(event.type == SDL_KEYDOWN || event.type == SDL_KEYUP)
 			{
@@ -2168,7 +2257,7 @@ int WINAPI CivMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine,
 			{
 				gDone = TRUE;
 			}
-			else
+			else if (!HandleShortcutMessage(msg))
 			{
 				TranslateMessage(&msg);
 				DispatchMessageW(&msg);
@@ -2238,20 +2327,35 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 	// Merge into WndProc with keycode converter and
 	// unchanged ui_HandleKeypress(wParam, lParam)
 
-	static bool swallowNextChar = false;
+	static bool shortcutHandled = false;
 	static char pendingKpDigit = '\0';
+	// Letter bindings arrive in SDL_TEXTINPUT, which has no repeat flag.
+	static bool textRepeat = false;
+	static SDL_Keysym textKey = {};
 
 	switch(event->type)
 	{
 	case SDL_KEYDOWN:
 		{
-			// TODO: Determine what the 'swallowNextChar' variable
-			// is for, and, if necessary, implement appropriate
-			// code in the SDL sections to perform the same function.
 			SDL_Keycode key = event->key.keysym.sym;
 			Uint16 mod = event->key.keysym.mod;
+			textKey = event->key.keysym;
+			textRepeat = event->key.repeat != 0;
+			shortcutHandled = HandleShortcut(event->key.keysym.scancode, ShortcutModifiers(mod),
+			                                 event->key.repeat != 0);
+			if (shortcutHandled)
+			{
+				pendingKpDigit = 0;
+				break;
+			}
+
 			char kpDigit = '\0';
 			WPARAM wp = '\0';
+			if (key == SDLK_PRINTSCREEN)
+			{
+				// Print Screen saves the current frame next to the exe
+				aui_SDLUI::RequestScreenshot("screenshot.bmp");
+			}
 			switch (key) {
 #define SDLKCONV(sdl_name, char) \
 			case (sdl_name): \
@@ -2292,6 +2396,11 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 			SDLKCONVSHIFT(SDLK_8, '8', '\0');
 			SDLKCONVSHIFT(SDLK_9, '9', '\0');
 			SDLKCONV(SDLK_KP_0, '0');
+			case SDLK_PAGEUP:
+			case SDLK_PAGEDOWN:
+				if (!(mod & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT | KMOD_GUI | KMOD_MODE)))
+					wp = key == SDLK_PAGEUP ? k_KEYCODE_PAGE_UP : k_KEYCODE_PAGE_DOWN;
+				break;
 			SDLKCONVSHIFTANDCTRL(SDLK_UP, SDLK_UP + 256, SDLK_UP + 512, SDLK_UP + 768, SDLK_UP + 1024);
 			SDLKCONVSHIFTANDCTRL(SDLK_DOWN, SDLK_DOWN + 256, SDLK_DOWN + 512, SDLK_DOWN + 768, SDLK_DOWN + 1024);
 			SDLKCONVSHIFTANDCTRL(SDLK_LEFT, SDLK_LEFT + 256, SDLK_LEFT + 512, SDLK_LEFT + 768, SDLK_LEFT + 1024);
@@ -2368,13 +2477,14 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 				break;
 			} // end of switch (key)
 			pendingKpDigit = kpDigit;
-			// SDL may emit both KEYDOWN and TEXTINPUT. Let active text entry use
-			// its existing route so one physical digit cannot be dispatched twice.
-			if (SDL_IsTextInputActive() && wp >= '0' && wp <= '9') {
+			// Leave digits to TEXTINPUT when active. An unbound Ctrl+digit
+			// must not move a unit or select a numbered response.
+			if (wp >= '0' && wp <= '9' && (SDL_IsTextInputActive() || (mod & KMOD_CTRL))) {
 				wp = '\0';
 			}
 			if (wp != '\0') {
-				ui_HandleKeypress(wp, 0);
+				// Keep the Win32 previous-key-state bit for actions that must not repeat.
+				ui_HandleKeypress(wp, event->key.repeat ? 1L << 30 : 0);
 			}
 			break;
 		} // end of case SDL_KEYDOWN
@@ -2403,8 +2513,15 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 		}
 
 		break;
+	case SDL_KEYUP:
+		shortcutHandled = false;
+		textRepeat = false;
+		textKey = {};
+		break;
 	case SDL_TEXTINPUT:
 	{
+		// A handled shortcut must not also type a character or trigger zoom.
+		if (shortcutHandled) break;
 		// Ignore the text event that duplicates a keypad digit handled above.
 		if (pendingKpDigit != '\0'
 		    && event->text.text[0] == pendingKpDigit
@@ -2428,10 +2545,10 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 		    && focus->HandleText(text))
 			break;
 
-		// Outside an editor only single ASCII keys have shortcut meanings.
-		if (length != 1) break;
-		if (!SDL_IsTextInputActive() && *text >= '0' && *text <= '9') break;
-		ui_HandleKeypress(*text, 0);
+		if (!SDL_IsTextInputActive() && length == 1 && *text >= '0' && *text <= '9') break;
+		ui_HandleTextKey(text, textKey.scancode, (textKey.mod & KMOD_SHIFT) != 0,
+		                 textRepeat ? 1L << 30 : 0);
+		textKey = {};
 		break;
 	}
 	case SDL_MOUSEWHEEL:
@@ -2443,6 +2560,10 @@ int SDLMessageHandler(void* userdata, SDL_Event* event)
 		else if (event->wheel.y < 0)
 		{
 			ui_HandleMouseWheel((sint16)-1);
+		}
+		else if (event->wheel.x && g_ui)
+		{
+			g_ui->HandleMouseWheel(event->wheel.x, true);
 		}
 		break;
 	}
@@ -2469,18 +2590,34 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 	}
 
 	static bool swallowNextChar = false;
+	static bool textShift = false;
 
 	switch (iMsg)
 	{
 	case WM_CHAR:
 		if (!swallowNextChar)
 		{
-			ui_HandleKeypress(wParam, lParam);
+			// WM_CHAR delivers a surrogate pair in two separate messages.
+			static wchar_t high = 0;
+			const wchar_t ch = static_cast<wchar_t>(wParam);
+			if (ch >= 0xd800 && ch <= 0xdbff)
+			{
+				high = ch;
+				break;
+			}
+			wchar_t units[] = { high, ch };
+			const bool pair = high && ch >= 0xdc00 && ch <= 0xdfff;
+			high = 0;
+			std::string text;
+			if (Utf8::FromWide(units + (pair ? 0 : 1), pair ? 2 : 1, text))
+				ui_HandleTextKey(text.c_str(), (lParam >> 16) & 0x7f, textShift, lParam);
 		}
 		swallowNextChar = false;
 		break;
 
 	case WM_KEYDOWN:
+		// WM_CHAR can arrive after the player has already released Shift.
+		textShift = GetKeyState(VK_SHIFT) < 0;
 		switch (wParam)
 		{
 		case VK_F1:
@@ -2523,6 +2660,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 			ui_HandleKeypress(8 + 128, lParam);
 			swallowNextChar = true;
 			return 0;
+		case VK_PRIOR:
+		case VK_NEXT:
+			// Only the dedicated keys are extended. Leave keypad movement alone.
+			if ((lParam & (1L << 24))
+			    && !((GetKeyState(VK_SHIFT) | GetKeyState(VK_CONTROL) | GetKeyState(VK_MENU)
+			          | GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000))
+				ui_HandleKeypress(wParam == VK_PRIOR ? k_KEYCODE_PAGE_UP : k_KEYCODE_PAGE_DOWN, lParam);
+			break;
 		case VK_UP:
 		case VK_DOWN:
 		case VK_LEFT:
@@ -2570,11 +2715,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 			}
 		}
 		break;
+#ifdef WM_MOUSEHWHEEL
+	case WM_MOUSEHWHEEL:
+		if (g_ui) g_ui->HandleMouseWheel(static_cast<sint16>(HIWORD(wParam)), true);
+		break;
+#endif
 	case WM_MOUSEWHEEL:
 		ui_HandleMouseWheel((sint16)HIWORD(wParam));
 		break;
 	}
-	return DefWindowProc(hwnd, iMsg, wParam, lParam);
+	return DefWindowProcW(hwnd, iMsg, wParam, lParam);
 }
 #else
 #error "No code for something else than DirectX or SDL"

@@ -403,15 +403,8 @@ void spnewgamescreen_editorPress( aui_Control *control, uint32 action, uint32 da
 
 void spnewgamescreen_scenarioExitCallback(aui_Control *control, uint32 action, uint32 data, Cookie cookie )
 {
-	MBCHAR	tempPath[_MAX_PATH];
-	sprintf(tempPath, "%s%s%s",
-	        g_civPaths->GetCurScenarioPath(),
-	        FILE_SEP,
-	        k_SCENARIO_DEFAULT_SAVED_GAME_NAME
-	       );
-
-	if (c3files_PathIsValid(tempPath)) {
-
+	SavePath path;
+	if (CivScenarios::FindSavedGame(g_civPaths->GetCurScenarioPath(), path)) {
 #if !defined(USE_SDL)
 		if(!c3files_HasLegalCD())
 			exit(0);
@@ -421,9 +414,9 @@ void spnewgamescreen_scenarioExitCallback(aui_Control *control, uint32 action, u
 
 		strcpy(saveInfo->fileName, k_SCENARIO_DEFAULT_SAVED_GAME_NAME);
 
-		saveInfo->pathName = SavePath(tempPath);
+		saveInfo->pathName = path;
 
-		if (GameFile::FetchExtendedSaveInfo(tempPath, saveInfo)) {
+		if (GameFile::FetchExtendedSaveInfo(path, saveInfo)) {
 			MBCHAR scenPath[_MAX_PATH];
 			strcpy(scenPath, g_civPaths->GetCurScenarioPath());
 			g_startInfoType = saveInfo->startInfoType;

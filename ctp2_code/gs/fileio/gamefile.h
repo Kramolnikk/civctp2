@@ -91,6 +91,7 @@ public:
 	MBCHAR					fileName[_MAX_PATH];
 	SavePath				pathName;
 	SavePath::Stamp         stamp;
+	MBCHAR                  fileId[9] = {}; // Metadata only, never serialized.
 	MBCHAR					leaderName[k_MAX_NAME_LEN];
 	MBCHAR					civName[k_MAX_NAME_LEN];
 	MBCHAR					note[_MAX_PATH];
@@ -136,6 +137,8 @@ public:
 		BOOL	musicOn;
 	} options;
 
+	enum class ExportMode : uint8 { Current, Network, Hotseat };
+	ExportMode exportMode = ExportMode::Current;
 	BOOL isScenario;
 	STARTINFOTYPE startInfoType;
 	sint32 numPositions;

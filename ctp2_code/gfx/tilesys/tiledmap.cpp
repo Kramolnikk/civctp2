@@ -113,6 +113,7 @@
 #include "SlicEngine.h"
 #include "Sprite.h"
 #include "spriteeditor.h"
+#include "TextFormat.h"
 #include "StrDB.h"                      // g_theStringDB
 #include "TerrainImprovementRecord.h"
 #include "TerrainRecord.h"
@@ -228,7 +229,9 @@ TiledMap::TiledMap(MapPoint &size)
 	m_one_over_gridWidth    (1.0f),
 	m_one_over_gridHeight   (1.0f),
 	m_gridRects             (NULL),
-	m_chatRect              (RECT_INVISIBLE)
+	m_chatRect              (RECT_INVISIBLE),
+	m_boxSelecting          (false),
+	m_boxStart              ()
 {
     std::fill(m_planeTileSets, m_planeTileSets + k_MAX_MAP_PLANES, static_cast<TileSet *>(NULL));
     std::fill(m_fortifyString, m_fortifyString + 4, 0);
@@ -250,6 +253,14 @@ TiledMap::TiledMap(MapPoint &size)
     std::copy(s_zoomTileScale, s_zoomTileScale + k_MAX_ZOOM_LEVELS,
               m_zoomTileScale
              );
+    // ctp2-redux: in pixels of the frame (the scale stays relative to the art)
+    for (sint32 i = 0; i < k_MAX_ZOOM_LEVELS; ++i)
+    {
+        m_zoomTilePixelWidth[i]  *= g_tileScale;
+        m_zoomTilePixelHeight[i] *= g_tileScale;
+        m_zoomTileGridHeight[i]  *= g_tileScale;
+        m_zoomTileHeadroom[i]    *= g_tileScale;
+    }
 
 	SetRect(&m_mapBounds, 0, 0, size.x, size.y);
 	SetZoomLevel(k_ZOOM_NORMAL);
@@ -354,8 +365,12 @@ TiledMap::~TiledMap()
 	// m_lockedSurface  not deleted: reference only
 }
 
-sint32 TiledMap::Initialize(RECT *viewRect)
+sint32 TiledMap::Initialize(RECT *gameRect)
 {
+	// ctp2-redux: the window rectangle in game pixels, the map in map pixels
+	RECT			scaledRect = { gameRect->left * g_tileScale, gameRect->top * g_tileScale,
+	                               gameRect->right * g_tileScale, gameRect->bottom * g_tileScale };
+	RECT *			viewRect = &scaledRect;
 	m_fullViewRect = *viewRect;
 	m_fullViewport = g_backgroundViewport;
 	CreateViewSurfaces(*viewRect);
@@ -421,7 +436,8 @@ aui_Surface *TiledMap::GetMixSurface() const
 	if (IsMixScaled() && m_superMix)
 		return m_superMix;
 
-	return g_background ? g_background->TheSurface() : NULL;
+	// ctp2-redux: real pixels of the frame (up to 3x; see g_tileScale)
+	return g_background ? g_background->MapSurface() : NULL;
 }
 
 namespace
@@ -446,6 +462,12 @@ POINT TiledMap::WindowToMapPoint(POINT point) const
 		point.x = m_fullViewport.left + FloorDiv((sint64)(point.x - m_fullViewport.left) * MixNum(), MixDen());
 		point.y = m_fullViewport.top  + FloorDiv((sint64)(point.y - m_fullViewport.top)  * MixNum(), MixDen());
 	}
+	else
+	{
+		// ctp2-redux: the event in game pixels, the map in map pixels
+		point.x *= g_tileScale;
+		point.y *= g_tileScale;
+	}
 	return point;
 }
 
@@ -462,6 +484,10 @@ bool TiledMap::SetSuperZoom(sint32 factor)
 		return false;
 	if (factor > 1 && m_zoomLevel != k_ZOOM_LARGEST)
 		return false;
+	// ctp2-redux: the map is already at g_tileScale frame pixels; mixing in
+	// another scale on top would clash with the scaled m_fullViewport/m_primary
+	if (factor > 1 && g_tileScale != 1)
+		return false;
 
 	RebuildView(factor, m_scaleNum, m_scaleDen);
 	return true;
@@ -474,7 +500,11 @@ void TiledMap::CheckMapScale()
 {
 	sint32 num = 1;
 	sint32 den = 1;
-	if (g_theProfileDB && g_theProfileDB->IsMapFullResolution() && g_ui
+	// ctp2-redux: with g_tileScale > 1 the frame already has the output's
+	// pixels (see aui_SDLUI::CreateNativeScreen); GetOutputScale would report
+	// that same scale again here, mixing a scaled m_fullViewRect with the
+	// unscaled m_fullViewport
+	if (g_tileScale == 1 && g_theProfileDB && g_theProfileDB->IsMapFullResolution() && g_ui
 	 && g_ui->GetOutputScale(num, den) && num > den)
 	{
 		sint32 a = num, b = den;
@@ -955,6 +985,22 @@ void TiledMap::ClearMixDirtyRects(void)
 	ClearGrid();
 }
 
+namespace
+{
+	// ctp2-redux: a rectangle of map pixels as game pixels, rounded outwards
+	void AddGameRect(aui_DirtyList * dest, RECT const * rect)
+	{
+		if (g_tileScale == 1)
+		{
+			dest->AddRect(const_cast<RECT *>(rect));
+			return;
+		}
+		sint32 const s = g_tileScale;
+		RECT game = { rect->left / s, rect->top / s, (rect->right + s - 1) / s, (rect->bottom + s - 1) / s };
+		dest->AddRect(&game);
+	}
+}
+
 void TiledMap::CopyMixDirtyRects(aui_DirtyList *dest)
 {
 	dest->Flush();
@@ -1001,7 +1047,7 @@ void TiledMap::CopyMixDirtyRects(aui_DirtyList *dest)
 	size_t	i;
 	for (i = m_oldMixDirtyList->L(); i > 0; --i)
 	{
-		dest->AddRect(m_oldMixDirtyList->GetNext(position));
+		AddGameRect(dest, m_oldMixDirtyList->GetNext(position));
 	}
 
 	m_oldMixDirtyList->Flush();
@@ -1014,7 +1060,7 @@ void TiledMap::CopyMixDirtyRects(aui_DirtyList *dest)
 	for (i = m_mixDirtyList->L(); i > 0; --i)
 	{
 		RECT *rect = m_mixDirtyList->GetNext(position);
-		dest->AddRect(rect);
+		AddGameRect(dest, rect);
 		m_oldMixDirtyList->AddRect(rect);
 	}
 }
@@ -1176,7 +1222,9 @@ void TiledMap::ValidateMap(void)
 
 void TiledMap::InvalidateMix(void)
 {
-	RECT tempRect = g_backgroundViewport;
+	// ctp2-redux: the viewport is in game pixels
+	RECT tempRect = { g_backgroundViewport.left * g_tileScale, g_backgroundViewport.top * g_tileScale,
+	                  g_backgroundViewport.right * g_tileScale, g_backgroundViewport.bottom * g_tileScale };
 
 	m_mixDirtyList->Flush();
 
@@ -1190,7 +1238,7 @@ void TiledMap::InvalidateMix(void)
 
 
 m_oldMixDirtyList->Flush();
-AddDirtyRect(g_backgroundViewport, m_oldMixDirtyList);
+AddDirtyRect(tempRect, m_oldMixDirtyList);
 }
 
 void TiledMap::ValidateMix(void)
@@ -2795,6 +2843,63 @@ void TiledMap::PaintArmyActors(MapPoint &pos)
 BOOL g_show_ai_dbg = 0;
 #endif
 
+namespace
+{
+	// The number of other armies of the army's owner on its tile, for the
+	// army name label: only the top army of a stack is drawn.
+	sint32 CountOtherArmiesOnTile(const Army & army)
+	{
+		if (!army.IsValid()) return 0;
+
+		MapPoint pos;
+		army.GetPos(pos);
+		Cell * cell = g_theWorld->GetCell(pos);
+		CellUnitList * units = cell ? cell->UnitArmy() : NULL;
+		if (!units) return 0;
+
+		PLAYER_INDEX const owner = army.GetOwner();
+		uint32  armyIds[k_MAX_ARMY_SIZE * 2];
+		sint32  numArmies = 0;
+		for (sint32 i = 0; i < units->Num(); ++i)
+		{
+			Unit u = units->Access(i);
+			if (!u.IsValid() || u.GetOwner() != owner) continue;
+
+			uint32 const id = u.GetArmy().m_id;
+			if (id == 0 || id == army.m_id) continue;
+
+			bool known = false;
+			for (sint32 j = 0; j < numArmies && !known; ++j)
+			{
+				known = (armyIds[j] == id);
+			}
+			if (!known && numArmies < k_MAX_ARMY_SIZE * 2)
+			{
+				armyIds[numArmies++] = id;
+			}
+		}
+		return numArmies;
+	}
+
+	// A localised format is used only when it holds exactly one %d (and
+	// perhaps %%), so a mistranslated string cannot break the formatting.
+	bool IsSingleIntFormat(MBCHAR const * format)
+	{
+		if (!format) return false;
+
+		sint32 count = 0;
+		for (MBCHAR const * c = format; *c; ++c)
+		{
+			if (*c != '%') continue;
+			++c;
+			if (*c == '%') continue;
+			if (*c != 'd') return false;
+			++count;
+		}
+		return count == 1;
+	}
+}
+
 void TiledMap::PaintUnitActor(UnitActor *actor, bool fog)
 {
 	Assert(actor != NULL);
@@ -2855,7 +2960,15 @@ void TiledMap::PaintUnitActor(UnitActor *actor, bool fog)
 				{
 					const sint32 x = actor->GetX() + GetZoomTilePixelWidth() / 2;
 					const sint32 y = actor->GetY() + GetZoomTileHeadroom() + 40;
-					m_armyCaptions.push_back({x, y, MapLabel(unit.GetArmy()->GetName())});
+					const Army army = unit.GetArmy();
+					std::string label = MapLabel(army->GetName());
+					const sint32 others = CountOtherArmiesOnTile(army);
+					if (others > 0 && !label.empty())
+					{
+						const char *suffix = g_theStringDB->GetNameStr("ARMY_NAME_STACK_SUFFIX");
+						label += TextFormat::Format(IsSingleIntFormat(suffix) ? suffix : " (+%d)", others);
+					}
+					m_armyCaptions.push_back({x, y, label});
 				}
 			}
 		}
@@ -3700,11 +3813,7 @@ if (y >= surface->Height() - k_TILE_PIXEL_HEIGHT) return 0;
 	Pixel16 pixelColor   = g_colorSet->GetColor(color);
 
 	for(sint32 j=0; j<k_TILE_PIXEL_HEIGHT; j++) {
-		if (j<=23) {
-			startX = (23-j)*2;
-		} else {
-			startX = (j-24)*2;
-		}
+		startX = tileset_StartPixel(j);
 		endX = k_TILE_PIXEL_WIDTH - startX;
 
 		destPixel = (unsigned short *)(surfBase + ((y + j) * surfPitch) + ((x+startX) * 2));
@@ -3794,7 +3903,12 @@ void TiledMap::ScrollPixels(sint32 deltaX, sint32 deltaY, aui_Surface *surf)
 
 	sint32		slop;
 
-	if (deltaX)
+	if (dx >= w || dy >= h)
+	{
+		// No overlap remains when the scroll spans the entire surface.
+		memset(buffer, 0, static_cast<size_t>(pitch) * h);
+	}
+	else if (deltaX)
 	{
 
 		if (deltaX<0)
@@ -3932,7 +4046,7 @@ bool TiledMap::ScrollMap(sint32 deltaX, sint32 deltaY)
 	// Scroll the terrain buffer without baking units and cities into it.
 	// Sprites are composed again at their current positions after each step.
 	RetargetTileSurface(NULL);
-	aui_Surface *mixSurface = g_background->TheSurface();
+	aui_Surface *mixSurface = GetMixSurface();
 
 	if (!g_theWorld->IsXwrap())
 	{
@@ -5445,6 +5559,8 @@ bool TiledMap::GetMousePos(POINT &pos) const
 	aui_Mouse * mouse = g_c3ui->TheMouse();
 	if (mouse == NULL) return false;
 
+	// ctp2-redux: the mouse in background window pixels; WindowToMapPoint
+	// itself applies g_tileScale (or the mix scale), so don't apply it here too
 	pos.x = mouse->X() - g_background->X();
 	pos.y = mouse->Y() - g_background->Y();
 	pos = WindowToMapPoint(pos);
@@ -5455,6 +5571,161 @@ bool TiledMap::GetMouseTilePos(MapPoint &pt) const
 {
 	POINT   pos;
 	return GetMousePos(pos) && MousePointToTilePos(pos, pt);
+}
+
+// A box this small (logical pixels each way) is a Shift click.
+static const sint32 k_BOX_SELECT_CLICK_SIZE = 4;
+
+bool TiledMap::CanBoxSelect() const
+{
+	if (!g_selected_item || !g_theWorld) return false;
+	if (g_isCheatModeOn || ScenarioEditor::HandleClicks()) return false;
+	if (g_tileImprovementMode || g_isTransportOn || g_tradeSelectedState) return false;
+
+	return g_selected_item->CanBoxSelect();
+}
+
+void TiledMap::BeginBoxSelect(POINT logicalPoint)
+{
+	m_boxSelecting = true;
+	m_boxStart     = logicalPoint;
+}
+
+void TiledMap::CancelBoxSelect()
+{
+	m_boxSelecting = false;
+}
+
+void TiledMap::EndBoxSelectAtMouse()
+{
+	if (!m_boxSelecting) return;
+
+	if (g_c3ui && g_c3ui->TheMouse() && g_background)
+	{
+		POINT point;
+		point.x = g_c3ui->TheMouse()->X() - g_background->X();
+		point.y = g_c3ui->TheMouse()->Y() - g_background->Y();
+		EndBoxSelect(point);
+	}
+	else
+	{
+		CancelBoxSelect();
+	}
+}
+
+void TiledMap::EndBoxSelect(POINT logicalPoint)
+{
+	if (!m_boxSelecting) return;
+	m_boxSelecting = false;
+
+	if (!CanBoxSelect()) return;
+
+	PLAYER_INDEX const player = g_selected_item->GetVisiblePlayer();
+	Player * const     owner  = g_player[player];
+	if (!owner || !owner->m_all_armies) return;
+
+	DynamicArray<Army> found;
+
+	bool const isClick =
+	       std::abs(logicalPoint.x - m_boxStart.x) <= k_BOX_SELECT_CLICK_SIZE
+	    && std::abs(logicalPoint.y - m_boxStart.y) <= k_BOX_SELECT_CLICK_SIZE;
+
+	if (isClick)
+	{
+		// Every army of the player on the clicked tile.
+		POINT point = WindowToMapPoint(logicalPoint);
+		MapPoint tile;
+		if (MousePointToTilePos(point, tile))
+		{
+			CellUnitList * units = g_theWorld->GetCell(tile)->UnitArmy();
+			for (sint32 i = 0; units && i < units->Num(); ++i)
+			{
+				Unit u = units->Access(i);
+				if (u.IsValid() && u.GetOwner() == player && u.GetArmy().IsValid()
+				&& !found.IsPresent(u.GetArmy()))
+				{
+					found.Insert(u.GetArmy());
+				}
+			}
+		}
+	}
+	else
+	{
+		// The box in map pixels, the frame tile positions are in (see
+		// MousePointToTilePos and maputils_MapXY2PixelXY).
+		POINT const topLeft     = WindowToMapPoint(POINT{std::min(m_boxStart.x, logicalPoint.x), std::min(m_boxStart.y, logicalPoint.y)});
+		POINT const bottomRight = WindowToMapPoint(POINT{std::max(m_boxStart.x, logicalPoint.x), std::max(m_boxStart.y, logicalPoint.y)});
+		RECT box;
+		box.left   = topLeft.x;
+		box.right  = bottomRight.x;
+		box.top    = topLeft.y;
+		box.bottom = bottomRight.y;
+
+		sint32 const halfWidth  = GetZoomTilePixelWidth() / 2;
+		sint32 const halfHeight = GetZoomTilePixelHeight() / 2;
+		sint32 const headroom   = GetZoomTileHeadroom();
+
+		for (sint32 i = 0; i < owner->m_all_armies->Num(); ++i)
+		{
+			Army army = owner->m_all_armies->Access(i);
+			if (!army.IsValid() || army.Num() < 1) continue;
+			if (army.HasLeftMap()) continue;
+			if (army[0].IsBeingTransported()) continue;
+
+			MapPoint pos;
+			army.GetPos(pos);
+			if (!TileIsVisible(pos.x, pos.y)) continue;
+
+			sint32 x, y;
+			maputils_MapXY2PixelXY(pos.x, pos.y, &x, &y);
+			sint32 const centreX = x + halfWidth;
+			sint32 const centreY = y + headroom + halfHeight;
+
+			if (centreX >= box.left && centreX <= box.right
+			&&  centreY >= box.top  && centreY <= box.bottom
+			){
+				found.Insert(army);
+			}
+		}
+	}
+
+	g_selected_item->SelectArmies(found);
+}
+
+void TiledMap::DrawSelectionBox(aui_Surface *surface)
+{
+	if (!m_boxSelecting || !surface) return;
+
+	if (!g_c3ui || !g_c3ui->TheMouse() || !g_background) return;
+
+	sint32 const mouseX = g_c3ui->TheMouse()->X() - g_background->X();
+	sint32 const mouseY = g_c3ui->TheMouse()->Y() - g_background->Y();
+
+	// In map pixels, inside the surface.
+	POINT const topLeft     = WindowToMapPoint(POINT{std::min<sint32>(m_boxStart.x, mouseX), std::min<sint32>(m_boxStart.y, mouseY)});
+	POINT const bottomRight = WindowToMapPoint(POINT{std::max<sint32>(m_boxStart.x, mouseX), std::max<sint32>(m_boxStart.y, mouseY)});
+	sint32 left   = topLeft.x;
+	sint32 right  = bottomRight.x;
+	sint32 top    = topLeft.y;
+	sint32 bottom = bottomRight.y;
+
+	left   = std::max<sint32>(left, 0);
+	top    = std::max<sint32>(top, 0);
+	right  = std::min<sint32>(right,  surface->Width()  - 1);
+	bottom = std::min<sint32>(bottom, surface->Height() - 1);
+	if (right <= left || bottom <= top) return;
+
+	Pixel16 const color = g_colorSet->GetColor(COLOR_WHITE);
+	primitives_ClippedLine16(*surface, left,  top,    right, top,    color);
+	primitives_ClippedLine16(*surface, left,  bottom, right, bottom, color);
+	primitives_ClippedLine16(*surface, left,  top,    left,  bottom, color);
+	primitives_ClippedLine16(*surface, right, top,    right, bottom, color);
+
+	// Only the edges are dirty: the next frame restores them from the map.
+	AddDirtyToMix(left,  top,    right - left + 1, 1);
+	AddDirtyToMix(left,  bottom, right - left + 1, 1);
+	AddDirtyToMix(left,  top,    1, bottom - top + 1);
+	AddDirtyToMix(right, top,    1, bottom - top + 1);
 }
 
 TileInfo *TiledMap::GetTileInfo(const MapPoint &pos)
@@ -5638,7 +5909,7 @@ TiledMap::DrawTransitionTileClipped(aui_Surface *surface, MapPoint &pos, sint32 
 
 	for (sint32 y = 0; y < k_TILE_PIXEL_HEIGHT; ++y)
 	{
-		sint32 const startX  = (y <= 23) ? (23-y)*2 : (y-24)*2;
+		sint32 const startX  = tileset_StartPixel(y);
 		sint32 const endX    = k_TILE_PIXEL_WIDTH - startX;
 
 		for (sint32 x = startX; x < endX; ++x)
@@ -5696,14 +5967,16 @@ void TiledMap::SetZoomLevel(sint32 level)
 
 	if (g_background)
 	{
+		// ctp2-redux: the window moves in game pixels
+		sint32 const s = g_tileScale;
 		sint32 xOffset;
 		sint32 yOffset;
 		if (level == k_ZOOM_LARGEST) {
-			xOffset = -m_zoomTilePixelWidth[m_zoomLevel] - g_background->X();
-			yOffset = -(m_zoomTilePixelHeight[m_zoomLevel] / 2) * 3 - g_background->Y();
+			xOffset = -m_zoomTilePixelWidth[m_zoomLevel] / s - g_background->X();
+			yOffset = -(m_zoomTilePixelHeight[m_zoomLevel] / s / 2) * 3 - g_background->Y();
 		} else {
-			xOffset = m_zoomTilePixelWidth[m_zoomLevel] - m_zoomTilePixelWidth[level];
-			yOffset = (m_zoomTilePixelHeight[m_zoomLevel] - m_zoomTilePixelHeight[level]) * 2;
+			xOffset = (m_zoomTilePixelWidth[m_zoomLevel] - m_zoomTilePixelWidth[level]) / s;
+			yOffset = (m_zoomTilePixelHeight[m_zoomLevel] - m_zoomTilePixelHeight[level]) / s * 2;
 		}
 		g_background->Offset(xOffset, yOffset);
 		OffsetRect(&g_backgroundViewport, -xOffset, -yOffset);

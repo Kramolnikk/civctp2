@@ -45,7 +45,9 @@ public:
 		bool observed = false, present = false;
 		uint64_t volume = 0, file = 0, bytes = 0, modified = 0;
 	};
-	bool Observe(Stamp &stamp) const;
+	bool Observe(Stamp &stamp) const { return Inspect(stamp, false); }
+	SavePath Parent() const;
+	bool SameDirectory(const SavePath &other) const;
 	bool Matches(const Stamp &stamp) const;
 	bool IsDirectory() const;
 	bool Exists() const;
@@ -66,6 +68,7 @@ private:
 	typedef std::string Native;
 #endif
 	SavePath Join(const Native &name) const;
+	bool Inspect(Stamp &stamp, bool directory) const;
 	Native FileName() const;
 	Native m_path;
 };

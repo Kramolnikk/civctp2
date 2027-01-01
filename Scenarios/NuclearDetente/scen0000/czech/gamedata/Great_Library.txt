@@ -2999,6 +2999,25 @@ Alligators are found in <L:DATABASE_TERRAIN,TERRAIN_SWAMP>Swamps<e>.  They are a
 [TERRAIN_SWAMP_GOOD_ONE_HISTORICAL]
 [END]
 
+[TERRAIN_FOREST_GOOD_THREE_PREREQ]
+Výskyt:
+
+<L:DATABASE_TERRAIN,TERRAIN_FOREST>Les<e>
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_STATISTICS]
++15 <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Jídlo<e>
++10 <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Obchod<e>
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_GAMEPLAY]
+V <L:DATABASE_TERRAIN,TERRAIN_FOREST>lesích<e> roste mnoho druhů hub. Jedlé houby se prodávají čerstvé, nakládané i sušené. Za vzácné druhy jsou kupci ochotni zaplatit vysokou cenu.
+[END]
+
+[TERRAIN_FOREST_GOOD_THREE_HISTORICAL]
+Houby, které sbíráme v lese, jsou zpravidla jen plodnice. V půdě nebo ve dřevě se rozrůstá podhoubí, síť jemných vláken. Plodnice mnoha druhů mají třeň a klobouk. Na lupenech nebo v rourkách na spodní straně klobouku vznikají drobné výtrusy, jimiž se houba šíří. U pýchavek výtrusy dozrávají uvnitř plodnice.
+[END]
+
 [TERRAIN_FOREST_GOOD_TWO_GAMEPLAY]
 Found exclusively in <L:DATABASE_TERRAIN,TERRAIN_FOREST>Forest<e> areas, Bears are hunted for their pelts, their claws and even their internal organs, which have medicinal value.
 [END]
@@ -3025,6 +3044,26 @@ Cotton is planted in <L:DATABASE_TERRAIN,TERRAIN_GRASSLAND>Grassland<e> areas.  
 [END]
 
 [TERRAIN_GRASSLAND_GOOD_ONE_HISTORICAL]
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_PREREQ]
+Výskyt:
+
+<L:DATABASE_TERRAIN,TERRAIN_WATER_SHELF>Kontinentální šelf<e>
+<L:DATABASE_TERRAIN,TERRAIN_WATER_KELP>Chaluhový porost<e>
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_STATISTICS]
++10 <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Jídlo<e>
++5 <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Obchod<e>
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_GAMEPLAY]
+Nad <L:DATABASE_TERRAIN,TERRAIN_WATER_SHELF>kontinentálním šelfem<e> a v <L:DATABASE_TERRAIN,TERRAIN_WATER_KELP>chaluhových porostech<e> se medúzy shlukují tam, kde je dostatek planktonu. Ve východní Asii jsou solené a sušené medúzy vyhledávanou pochoutkou.
+[END]
+
+[TERRAIN_WATER_SHELF_GOOD_ONE_HISTORICAL]
+Medúzy obývají moře už více než 500 milionů let. Jejich tělo tvoří téměř výhradně voda. Nemají srdce, mozek ani kosti. Kořist loví pomocí žahavých buněk na chapadlech. V Číně se medúzy jedí už přes 1 700 let. Také v Japonsku a Koreji se z nich připravuje salát nakrájený na tenké křupavé nudličky. Velká hejna medúz mohou ucpat rybářské sítě i přívody chladicí vody do elektráren.
 [END]
 
 [TERRAIN_WATER_SHALLOW_GOOD_ONE_GAMEPLAY]
@@ -4671,6 +4710,8 @@ Defense: +0%
 
 [TERRAIN_WATER_SHELF_GAMEPLAY]
 Continental Shelves are the dramatic slope between <L:DATABASE_TERRAIN,TERRAIN_WATER_SHALLOW>Shallow Water<e> and <L:DATABASE_TERRAIN,TERRAIN_WATER_DEEP>Deep Water<e> tiles.  They are rich in <L:DATABASE_CONCEPTS,CONCEPT_FOOD>Food<e> and <L:DATABASE_CONCEPTS,CONCEPT_PRODUCTION>Production<e>, and provide a small amount of <L:DATABASE_CONCEPTS,CONCEPT_COMMERCE>Commerce<e>.  One can build Undersea Colonies on them, as well as any ocean-based <L:DATABASE_CONCEPTS,CONCEPT_TILE_IMPROVEMENTS>Tile Improvements<e>.
+
+Vyskytují se zde tyto <L:DATABASE_CONCEPTS,CONCEPT_GOODS>suroviny<e>: <L:DATABASE_RESOURCE,TERRAIN_WATER_SHELF_GOOD_ONE>medúzy<e>, chobotnice, krabi a želvy.
 [END]
 
 [TERRAIN_WATER_SHELF_HISTORICAL]
@@ -4776,7 +4817,7 @@ Forests provide a substantial bonus to the <L:DATABASE_CONCEPTS,CONCEPT_PRODUCTI
 
 After the discovery of the <L:DATABASE_ADVANCES,ADVANCE_AGRICULTURAL_REVOLUTION>Agricultural Revolution<e> Advance, players can <L:DATABASE_CONCEPTS,CONCEPT_TERRAFORM>Terraform<e> Forest tiles.
 
-Exotic <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_ONE>Hardwood<e> and <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_TWO>Bears<e> are the trade <L:DATABASE_CONCEPTS,CONCEPT_GOODS>Goods<e> native to Forest tiles.
+V lesích se vyskytují tyto <L:DATABASE_CONCEPTS,CONCEPT_GOODS>suroviny<e>: <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_ONE>tvrdé dřevo<e>, <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_TWO>medvědi<e>, <L:DATABASE_RESOURCE,TERRAIN_FOREST_GOOD_THREE>houby<e> a bobři.
 [END]
 
 [TERRAIN_FOREST_HISTORICAL]
@@ -5138,7 +5179,7 @@ Defense: +0%
 
 One can build any kind of ocean-based <L:DATABASE_CONCEPTS,CONCEPT_TILE_IMPROVEMENTS>Tile Improvement<e> on Kelp Beds.
 
-Kelp beds often have Goods, such as <L:DATABASE_RESOURCE,TERRAIN_WATER_SHALLOW_GOOD_ONE>Crabs<e> and <L:DATABASE_RESOURCE,TERRAIN_WATER_SHALLOW_GOOD_TWO>Pearls<e>.
+Vyskytují se zde tyto <L:DATABASE_CONCEPTS,CONCEPT_GOODS>suroviny<e>: humři, <L:DATABASE_RESOURCE,TERRAIN_WATER_SHELF_GOOD_ONE>medúzy<e>, chobotnice a želvy.
 [END]
 
 [TERRAIN_WATER_KELP_HISTORICAL]

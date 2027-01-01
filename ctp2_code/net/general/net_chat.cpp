@@ -76,7 +76,7 @@ NetChat::Unpacketize(uint16 id, uint8 *buf, uint16 size)
 	PULLLONG(m_destmask);
 	PULLSHORT(m_len);
 	PULLBYTE(m_from);
-	if (m_from >= k_MAX_PLAYERS || !NetText::ValidTail(buf, size, pos, m_len, k_MAX_CHAT_LEN)) return;
+	if (m_from >= k_MAX_PLAYERS || !NetText::ValidTail(buf, size, pos, m_len, k_MAX_CHAT_LEN + 1)) return;
 	if(g_network.IsHost()) {
 		sint32 sender = g_network.IdToIndex(id);
 		if (sender < 0 || sender >= k_MAX_PLAYERS) return;

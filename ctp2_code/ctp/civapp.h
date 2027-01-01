@@ -90,11 +90,18 @@ public:
 	bool		InitializeAppDB(void);
 	sint32		InitializeAppDB(CivArchive &archive);
 	sint32		InitializeGame(CivArchive *archive);
+	sint32		StartSavedGame(CivArchive &archive, const MBCHAR *sourceSaveId);
+	void		FormatGameIdentity(MBCHAR *text, size_t size, char separator = 0) const;
 
 	bool		IsGameLoaded(void) const
 	{
 		return m_gameLoaded;
 	};
+
+	const SavePath &GetLoadedGameFolder() const
+	{
+		return m_loadedGameFolder;
+	}
 
 	bool		IsInBackground(void) const;
 
@@ -154,6 +161,8 @@ private:
 	bool		m_appLoaded;
 	bool		m_dbLoaded;
 	bool		m_gameLoaded;
+	MBCHAR		m_sourceSaveId[9];
+	SavePath	m_loadedGameFolder;
 	bool		m_aiFinishedThisTurn;
 	bool		m_inBackground;
 	bool		m_isKeyboardScrolling;
