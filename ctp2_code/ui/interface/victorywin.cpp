@@ -31,6 +31,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "DisplayText.h"
 #include "victorywin.h"
 
 #include "aui.h"
@@ -619,21 +620,13 @@ void HighScoreListItem::Update(void)
 
 sint32 HighScoreListItem::Compare(ctp2_ListItem *item2, uint32 column)
 {
-	c3_Static		*i1, *i2;
-
-	if (column < 0) return 0;
-
-	switch (column) {
-	case 0:
-	case 1:
-
-		i1 = (c3_Static *)this->GetChildByIndex(column);
-		i2 = (c3_Static *)item2->GetChildByIndex(column);
-
-		return strcmp(i1->GetText(), i2->GetText());
-		break;
+	auto *other = static_cast<HighScoreListItem *>(item2);
+	switch (column)
+	{
+		case 0: return DisplayText::Compare(m_name, other->m_name);
+		case 1: return (m_score > other->m_score) - (m_score < other->m_score);
+		default: return 0;
 	}
-	return 0;
 }
 
 HighScoreWindowPopup::HighScoreWindowPopup( sint32 type )
