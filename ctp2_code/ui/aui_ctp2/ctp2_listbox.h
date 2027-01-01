@@ -44,6 +44,8 @@ class ctp2_Listbox;
 #include "windows.h"        // BOOL, POINT
 #include "ctp2_listitem.h"	// ctp2_ListItem
 
+#include <vector>
+
 struct  aui_MouseEvent;
 class   aui_Surface;
 //class   ctp2_ListItem;
@@ -98,6 +100,9 @@ public:
     }
 
 	void Clear();
+	// Opt in per column. Accessors return the unabridged text of a row.
+	using SortText = const MBCHAR *(*)(ctp2_ListItem *);
+	void SetTextSortColumn(sint32 column, SortText label);
 	void RestoreSortPreference(const char * profileKey, sint32 defaultColumn = -1);
 
 	virtual AUI_ERRCODE SortByColumn( sint32 column, BOOL ascending );
@@ -135,6 +140,8 @@ protected:
 	virtual void	MouseLDragAway(aui_MouseEvent * mouseData);
 
 private:
+	void SortByComparison();
+	std::vector<SortText> m_textColumns;
 	bool m_followSelectionOnSort = false;
 	sint32		m_bevelWidth;
 	sint32		m_bevelType;

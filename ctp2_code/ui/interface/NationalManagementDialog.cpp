@@ -297,6 +297,25 @@ m_searching(false)
 	Assert(m_buildQueueButton);
 	Assert(m_disbandButton);
 
+	// The visible labels may be shortened to fit a column.
+	const auto cityName = [](ctp2_ListItem *row) -> const MBCHAR * {
+		CityData *city = GetOwnedCityData(Unit(row->GetUserDataUint32()));
+		return city ? city->GetName() : nullptr;
+	};
+	m_resourceList->SetTextSortColumn(k_NMD_RES_CITY_NAME, cityName);
+	m_statusList->SetTextSortColumn(k_NMD_STAT_CITY_NAME, cityName);
+	m_statusList->SetTextSortColumn(k_NMD_STAT_PRIORITY, [](ctp2_ListItem *row) -> const MBCHAR * {
+		CityData *city = GetOwnedCityData(Unit(row->GetUserDataUint32()));
+		return city && city->GetUseGovernor()
+		    ? g_theBuildListSequenceDB->Get(city->GetBuildListSequenceIndex())->GetNameText() : " ";
+	});
+	m_statusList->SetTextSortColumn(k_NMD_STAT_BUILDING, [](ctp2_ListItem *row) -> const MBCHAR * {
+		CityData *city = GetOwnedCityData(Unit(row->GetUserDataUint32()));
+		BuildQueue *queue = city ? city->GetBuildQueue() : nullptr;
+		return queue && queue->GetLen() ? CityControlPanel::GetBuildName(queue->GetHead())
+		    : g_theStringDB->GetNameStr("str_ldl_ND_EMPTY");
+	});
+
 	m_resourceList->SetFollowSelectionOnSort(true);
 	m_statusList->SetFollowSelectionOnSort(true);
 	m_resourceList->SetMultiSelect(true);       // Allow the selection of multiple
@@ -330,6 +349,7 @@ m_searching(false)
 	// The new specialist Tab may not be present in Mods.
 	if (m_specialistList)
 	{
+		m_specialistList->SetTextSortColumn(k_NMD_SPEC_CITY_NAME, cityName);
 		m_specialistList->SetFollowSelectionOnSort(true);
 		m_specialistList->SetMultiSelect(true);
 		m_specialistList->RestoreSortPreference("SortCitySpecialists");
@@ -1280,9 +1300,6 @@ sint32 NationalManagementDialog::CompareResources(ctp2_ListItem *item1,
 	ctp2_Static *column2 = GetListItemColumn(item2, column);
 
 	switch(column) {
-		case k_NMD_RES_CITY_NAME:
-			result =(stricmp(column1->GetText(), column2->GetText()));
-			break;
 		case k_NMD_RES_POPULATION:
 		case k_NMD_RES_HAPPINESS:
 		case k_NMD_RES_PRODUCTION:
@@ -1355,24 +1372,10 @@ sint32 NationalManagementDialog::CompareStatus(ctp2_ListItem *item1,
 	BuildQueue *queue2 = cityData2->GetBuildQueue();
 
 	switch(column) {
-		case k_NMD_STAT_CITY_NAME:
-			return(stricmp(cityData1->GetName(), cityData2->GetName()));
 		case k_NMD_STAT_MAYOR:
 			return(cityData1->GetUseGovernor() ?
 				(cityData2->GetUseGovernor() ? 0 : 1) :
 				(cityData2->GetUseGovernor() ? -1 : 0));
-		case k_NMD_STAT_PRIORITY:
-			return(stricmp(
-				cityData1->GetUseGovernor() ?
-				g_theBuildListSequenceDB->Get(cityData1->GetBuildListSequenceIndex())->GetNameText() : " ",
-				cityData2->GetUseGovernor() ?
-				g_theBuildListSequenceDB->Get(cityData2->GetBuildListSequenceIndex())->GetNameText() : " "));
-		case k_NMD_STAT_BUILDING:
-			return(stricmp(
-				queue1->GetLen() ?
-				CityControlPanel::GetBuildName(queue1->GetHead()) : g_theStringDB->GetNameStr("str_ldl_ND_EMPTY"),
-				queue2->GetLen() ?
-				CityControlPanel::GetBuildName(queue2->GetHead()) : g_theStringDB->GetNameStr("str_ldl_ND_EMPTY")));
 		case k_NMD_STAT_DEPTH:
 			return GetQueueDepth(*cityData1) - GetQueueDepth(*cityData2);
 		case k_NMD_STAT_RUSH_COST:
@@ -1434,9 +1437,6 @@ sint32 NationalManagementDialog::CompareSpecialists(ctp2_ListItem *item1,
 	ctp2_Static *column2 = GetListItemColumn(item2, column);
 
 	switch(column) {
-		case k_NMD_RES_CITY_NAME:
-			result =(stricmp(column1->GetText(), column2->GetText()));
-			break;
 		case k_NMD_SPEC_POPULATION:
 		case k_NMD_SPEC_WORKER:
 		case k_NMD_SPEC_SLAVE:

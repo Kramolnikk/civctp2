@@ -53,6 +53,23 @@ int main()
 	assert(DisplayText::Compare(u8"日", u8"月") < 0);
 	assert(DisplayText::Compare(nullptr, "") == 0);
 	assert(DisplayText::Compare("\xff", u8"風") > 0);
+	// Keep equal keys in their original order in both directions. Long
+	// city names with the same visible prefix must still sort by the tail.
+	const char *const cities[] = {
+		u8"Рио-Куарто", u8"Рио-де-Жанейро", u8"МОСКВА", u8"москва", u8"Рио-де-Жанейро 2"
+	};
+	for (bool ascending : {true, false})
+	{
+		int rows[] = {0, 1, 2, 3, 4};
+		int reads = 0;
+		DisplayText::SortRows(5, ascending,
+			[&](int i) { ++reads; return cities[rows[i]]; },
+			[&](int a, int b) { assert(reads == 5); std::swap(rows[a], rows[b]); });
+		const int forward[] = {2, 3, 1, 4, 0};
+		const int backward[] = {0, 4, 1, 2, 3};
+		assert(reads == 5);
+		for (int i = 0; i < 5; ++i) assert(rows[i] == (ascending ? forward[i] : backward[i]));
+	}
 	std::puts("UTF-8 display order and inverse index passed");
 
 	// Unit-width graphemes allow exact checks without a platform font.
