@@ -309,6 +309,7 @@ main_sources = [
 	'gs/world/WrlUnit.cpp',
 	'libs/utf8proc/utf8proc.c',
 	'gs/fileio/SavePath.cpp',
+	'gs/fileio/DisplayText.cpp',
 	'gs/fileio/Utf8.cpp',
 	'gs/fileio/Graphemes.cpp',
 	'gs/fileio/CivPaths.cpp',
