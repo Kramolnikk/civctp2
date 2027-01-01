@@ -349,6 +349,15 @@ static bool HandleCitySearch(uint32 key, const char *textInput)
 
 void ui_HandleTextKey(const char *text, uint32 scan, bool shift, LPARAM flags)
 {
+#ifdef _PLAYTEST
+	// A text event can contain several Unicode characters. Keep it intact
+	// before shortcut translation reduces the event to a single key.
+	if (commandMode && !g_isKMScreen)
+	{
+		commandMode = g_commandLine.AddText(text);
+		return;
+	}
+#endif
 	// Search needs committed text before shortcut translation. DirectX
 	// also sends control keys such as Escape through WM_CHAR.
 	if (static_cast<unsigned char>(*text) >= ' ' && HandleCitySearch(0, text))
@@ -431,7 +440,8 @@ sint32 ui_HandleKeypress(WPARAM wParam, LPARAM lParam)
 			case 8 + 128: wParam = 8; break;
 		}
 
-		commandMode = g_commandLine.AddKey(static_cast<char>(wParam));
+		// Printable text arrives via ui_HandleTextKey. Ignore extended key codes.
+		if (wParam < 128) commandMode = g_commandLine.AddKey(static_cast<char>(wParam));
 		return TRUE;
 	}
 #endif
