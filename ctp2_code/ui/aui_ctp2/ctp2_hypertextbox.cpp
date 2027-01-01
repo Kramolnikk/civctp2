@@ -64,53 +64,6 @@ extern C3UI	*   g_c3ui;
 #define k_CTP2_HYPERTEXTBOX_BEVELWIDTH	2
 #define k_CTP2_HYPERTEXTBOX_INSETWIDTH	5
 
-namespace
-{
-
-size_t const	MAX_SIZE_IDENTIFIER	= 255;
-
-//----------------------------------------------------------------------------
-//
-// Name       : IsIdentifierBegin
-//
-// Description: Test whether a character may start an identifier.
-//
-// Parameters : a_Char		: character under test
-//
-// Globals    : -
-//
-// Returns    : bool		: character may start an identifier
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool IsIdentifierBegin(MBCHAR a_Char)
-{
-	return isalnum(a_Char) != 0;
-}
-
-//----------------------------------------------------------------------------
-//
-// Name       : IsNotInIdentifier
-//
-// Description: Test whether a character may belong to an identifier.
-//
-// Parameters : a_Char		: character under test
-//
-// Globals    : -
-//
-// Returns    : bool		: character does *not* belong to an identifier
-//
-// Remark(s)  : -
-//
-//----------------------------------------------------------------------------
-bool IsNotInIdentifier(MBCHAR a_Char)
-{
-	return ('_' != a_Char) && !isalnum(a_Char);
-}
-
-} // namespace
-
 //----------------------------------------------------------------------------
 //
 // Name       : ctp2_HyperTextBox::FormatText
@@ -352,104 +305,28 @@ AUI_ERRCODE ctp2_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 	{
 		if ( *ptr == '<' )
 		{
-			switch ( *++ptr )
+			const MBCHAR *endTag = strchr(++ptr, '>');
+			if (!endTag) return AUI_ERRCODE_INVALIDPARAM;
+			if (ApplyStyle(ptr, endTag))
 			{
-			case 't':
-				sscanf( ++ptr, ":%[^>]", m_hyperTtffile );
-				break;
-
-			case 'p':
-				sscanf( ++ptr, ":%d>", &m_hyperPointSize );
-				break;
-
-			case 'b':
-				sscanf( ++ptr, ":%d>", &m_hyperBold );
-				break;
-
-			case 'i':
-				sscanf( ++ptr, ":%d>", &m_hyperItalic );
-				break;
-
-			case 'c':
-			{
-				uint32 r, g, b;
-				sscanf( ++ptr, ":%u,%u,%u>", &r, &g, &b );
-				m_hyperColorOld = m_hyperColor;
-				m_hyperColor    = RGB(r,g,b);
+				ptr = endTag + 1;
+				continue;
 			}
-			break;
 
-			case 's':
-				sscanf( ++ptr, ":%d>", &m_hyperShadow );
-				break;
-
-			case 'h':
+			switch (*ptr)
 			{
-				uint32 r, g, b;
-				sscanf( ++ptr, ":%u,%u,%u>", &r, &g, &b );
-				m_hyperShadowColor = RGB(r,g,b);
-			}
-			break;
-
-			case 'u':
-				sscanf( ++ptr, ":%d>", &m_hyperUnderline );
-				break;
-
 			case 'l':
-				sscanf( ++ptr, ":%d,%d>", &hyperLinkDB, &hyperLinkIndex );
-
-				oldUnderline        = m_hyperUnderline;
-				oldColor            = m_hyperColor;
-				m_hyperColorOld     = m_hyperColor;
-
-				m_hyperUnderline    = 1;
-				m_hyperColor        = RGB(0,0,100);
-				isHyperLink         = true;
-				break;
-
 			case 'L':
-				{
+				if (!GreatLibrary::ReadLink(ptr, endTag, hyperLinkDB, hyperLinkIndex))
+					return AUI_ERRCODE_INVALIDPARAM;
 
-				MBCHAR			hyperLinkDB_name[GL_MAX_DB_NAME_SIZE];
-				MBCHAR			hyperLinkIndex_name[MAX_SIZE_IDENTIFIER + 1];
-				MBCHAR const *	copyBegin;
-				MBCHAR const *	copyEnd;
-				MBCHAR const *	copySafeEnd;
-
-				copyBegin	= std::find_if(ptr + 2, stop, IsIdentifierBegin);
-				copyEnd		= std::find_if(copyBegin, stop, IsNotInIdentifier);
-				copySafeEnd	= std::min(copyEnd, copyBegin + GL_MAX_DB_NAME_SIZE);
-
-				std::copy(copyBegin, copySafeEnd, hyperLinkDB_name);
-				std::fill(hyperLinkDB_name + (copySafeEnd - copyBegin),
-						  hyperLinkDB_name + GL_MAX_DB_NAME_SIZE,
-						  static_cast<MBCHAR const>(0)
-						 );
-
-				copyBegin	= std::find_if(copyEnd, stop, IsIdentifierBegin);
-				copyEnd		= std::find_if(copyBegin, stop, IsNotInIdentifier);
-				copySafeEnd	= std::min(copyEnd, copyBegin + MAX_SIZE_IDENTIFIER);
-
-				std::copy(copyBegin, copySafeEnd, hyperLinkIndex_name);
-				std::fill(hyperLinkIndex_name + (copySafeEnd - copyBegin),
-						  hyperLinkIndex_name + MAX_SIZE_IDENTIFIER + 1,
-						  static_cast<MBCHAR const>(0)
-						 );
-
-				ptr			= std::find(copyEnd, stop, '>');
-
-				hyperLinkDB         =
-				    GreatLibrary::Get_Database_From_Name(hyperLinkDB_name);
-				hyperLinkIndex      =
-				    GreatLibrary::Get_Object_Index_From_Name(hyperLinkDB, hyperLinkIndex_name);
-				oldUnderline        = m_hyperUnderline;
-				oldColor            = m_hyperColor;
-				m_hyperColorOld     = m_hyperColor;
-				m_hyperUnderline    = 1;
-				m_hyperColor        = RGB(0,0,100);
-				isHyperLink         = true;
+				oldUnderline = m_hyperUnderline;
+				oldColor = m_hyperColor;
+				m_hyperColorOld = m_hyperColor;
+				m_hyperUnderline = 1;
+				m_hyperColor = RGB(0,0,100);
+				isHyperLink = true;
 				break;
-				}
 
 			case 'e':
 				if (isHyperLink)
@@ -474,11 +351,7 @@ AUI_ERRCODE ctp2_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 				return AUI_ERRCODE_INVALIDPARAM;
 			}
 
-			ptr = std::find(ptr, stop, '>');
-			if (ptr != stop)
-			{
-				++ptr;
-			}
+			ptr = endTag + 1;
 		}
 		else
 		{

@@ -165,6 +165,8 @@ public:
 	static void Shutdown_Great_Library_Data();
 	static const char *Lookup(const char *key);
 
+	static bool ReadLink(const MBCHAR *tag, const MBCHAR *end, sint32 &db, sint32 &index);
+
 	static int Get_Database_From_Name
 	(
 		char const *    database_name

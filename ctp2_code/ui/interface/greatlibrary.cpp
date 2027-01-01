@@ -51,6 +51,7 @@
 
 #include "c3.h"
 #include "greatlibrary.h"
+#include <string>
 
 #include "AdvanceRecord.h"
 #include "aui.h"
@@ -162,6 +163,33 @@ void GreatLibrary::Shutdown_Great_Library_Data()
 const char *GreatLibrary::Lookup(const char *key)
 {
 	return s_library.Lookup(key);
+}
+
+bool GreatLibrary::ReadLink(const MBCHAR *tag, const MBCHAR *end, sint32 &db, sint32 &index)
+{
+	if (*tag == 'l')
+		return sscanf(tag + 1, ":%d,%d>", &db, &index) == 2;
+
+	if (*tag != 'L' || tag + 1 >= end || tag[1] != ':') return false;
+
+	// Read database keys, independent of the language of the displayed text.
+	const MBCHAR *p = tag + 2;
+	auto word = [&]() {
+		auto alnum = [](char c) {
+			return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+		};
+		while (p < end && !alnum(*p)) ++p;
+		const MBCHAR *start = p;
+		while (p < end && (alnum(*p) || *p == '_')) ++p;
+		return std::string(start, p);
+	};
+
+	const std::string database = word();
+	const std::string object = word();
+	if (database.empty() || object.empty()) return false;
+	db = Get_Database_From_Name(database.c_str());
+	index = Get_Object_Index_From_Name(db, object.c_str());
+	return true;
 }
 
 int GreatLibrary::Get_Database_From_Name

@@ -252,108 +252,28 @@ AUI_ERRCODE c3_HyperTextBox::LayoutText(const MBCHAR *hyperText, bool literal)
 	{
 		if (!literal && *ptr == '<')
 		{
-			switch ( *++ptr )
+			const MBCHAR *endTag = strchr(++ptr, '>');
+			if (!endTag) return AUI_ERRCODE_INVALIDPARAM;
+			if (ApplyStyle(ptr, endTag))
 			{
-			case 't':
-				sscanf( ++ptr, ":%[^>]", m_hyperTtffile );
-				break;
-
-			case 'p':
-				sscanf( ++ptr, ":%d>", &m_hyperPointSize );
-				break;
-
-			case 'b':
-				sscanf( ++ptr, ":%d>", &m_hyperBold );
-				break;
-
-			case 'i':
-				sscanf( ++ptr, ":%d>", &m_hyperItalic );
-				break;
-
-			case 'c':
-			{
-				uint32 r, g, b;
-				sscanf( ++ptr, ":%u,%u,%u>", &r, &g, &b );
-				m_hyperColorOld = m_hyperColor;
-				m_hyperColor = RGB(r,g,b);
+				ptr = endTag + 1;
+				continue;
 			}
-			break;
 
-			case 's':
-				sscanf( ++ptr, ":%d>", &m_hyperShadow );
-				break;
-
-			case 'h':
+			switch (*ptr)
 			{
-				uint32 r, g, b;
-				sscanf( ++ptr, ":%u,%u,%u>", &r, &g, &b );
-				m_hyperShadowColor = RGB(r,g,b);
-			}
-			break;
-
-			case 'u':
-				sscanf( ++ptr, ":%d>", &m_hyperUnderline );
-				break;
-
 			case 'l':
-				sscanf( ++ptr, ":%d,%d>", &hyperLinkDB, &hyperLinkIndex );
+			case 'L':
+				if (!GreatLibrary::ReadLink(ptr, endTag, hyperLinkDB, hyperLinkIndex))
+					return AUI_ERRCODE_INVALIDPARAM;
 
 				oldUnderline = m_hyperUnderline;
 				oldColor = m_hyperColor;
 				m_hyperColorOld = m_hyperColor;
-
 				m_hyperUnderline = 1;
 				m_hyperColor = RGB(0,0,100);
 				isHyperLink = true;
 				break;
-
-			case 'L':
-				{
-				char hyperLinkDB_name[255];
-				char hyperLinkIndex_name[255];
-
-				char * copy_to = hyperLinkDB_name;
-
-				ptr++;
-
-				ptr++;
-
-				while (!isalnum(*ptr))
-					ptr++;
-
-				while (isalnum(*ptr) || (*ptr == '_'))
-				{
-					*copy_to++ = *ptr++;
-				}
-				*copy_to = 0;
-
-				while (!isalnum(*ptr))
-					ptr++;
-
-				copy_to = hyperLinkIndex_name;
-
-				while (isalnum(*ptr) || (*ptr == '_'))
-				{
-					*copy_to++ = *ptr++;
-				}
-				*copy_to = 0;
-
-				while (*ptr != '>' && *ptr)
-					ptr++;
-
-				hyperLinkDB = GreatLibrary::Get_Database_From_Name(hyperLinkDB_name);
-				hyperLinkIndex =
-					GreatLibrary::Get_Object_Index_From_Name(hyperLinkDB, hyperLinkIndex_name);
-
-				oldUnderline = m_hyperUnderline;
-				oldColor = m_hyperColor;
-				m_hyperColorOld = m_hyperColor;
-
-				m_hyperUnderline = 1;
-				m_hyperColor = RGB(0,0,100);
-				isHyperLink = TRUE;
-				break;
-				}
 
 			case 'e':
 				m_hyperColor = m_hyperColorOld;
@@ -365,10 +285,7 @@ AUI_ERRCODE c3_HyperTextBox::LayoutText(const MBCHAR *hyperText, bool literal)
 				return AUI_ERRCODE_INVALIDPARAM;
 			}
 
-			while ( *ptr != '>' && *ptr)
-				ptr++;
-
-			ptr++;
+			ptr = endTag + 1;
 		}
 		else
 		{

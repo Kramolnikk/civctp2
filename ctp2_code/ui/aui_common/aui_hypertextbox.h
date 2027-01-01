@@ -72,6 +72,7 @@ public:
 
 protected:
 	virtual AUI_ERRCODE AddHyperStatics( const MBCHAR *hyperText );
+	bool ApplyStyle(const MBCHAR *tag, const MBCHAR *end);
 
 	const MBCHAR *PlaceHyperStatic(aui_Static *item, const MBCHAR *begin,
 	                               const MBCHAR *end, sint32 width);

@@ -227,6 +227,48 @@ const MBCHAR *aui_HyperTextBox::PlaceHyperStatic(aui_Static *item,
 	return next;
 }
 
+bool aui_HyperTextBox::ApplyStyle(const MBCHAR *tag, const MBCHAR *end)
+{
+	const MBCHAR *value = tag + 1;
+	switch (*tag)
+	{
+	case 't':
+	{
+		if (value >= end || *value++ != ':') return false;
+		const size_t length = end - value;
+		if (length >= sizeof(m_hyperTtffile)) return false;
+		if (length)
+		{
+			memcpy(m_hyperTtffile, value, length);
+			m_hyperTtffile[length] = 0;
+		}
+		return true;
+	}
+	case 'p': return sscanf(value, ":%d>", &m_hyperPointSize) == 1;
+	case 'b': return sscanf(value, ":%d>", &m_hyperBold) == 1;
+	case 'i': return sscanf(value, ":%d>", &m_hyperItalic) == 1;
+	case 'u': return sscanf(value, ":%d>", &m_hyperUnderline) == 1;
+	case 's': return sscanf(value, ":%d>", &m_hyperShadow) == 1;
+	case 'c':
+	case 'h':
+	{
+		uint32 r, g, b;
+		if (sscanf(value, ":%u,%u,%u>", &r, &g, &b) != 3) return false;
+		if (*tag == 'h')
+		{
+			m_hyperShadowColor = RGB(r,g,b);
+		}
+		else
+		{
+			m_hyperColorOld = m_hyperColor;
+			m_hyperColor = RGB(r,g,b);
+		}
+		return true;
+	}
+	default: return false;
+	}
+}
+
 AUI_ERRCODE aui_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 {
 	if ( !hyperText )
@@ -247,58 +289,19 @@ AUI_ERRCODE aui_HyperTextBox::AddHyperStatics( const MBCHAR *hyperText )
 	{
 		if ( *ptr == '<' )
 		{
-			if ( ptr + 1 >= stop )
-				return AUI_ERRCODE_INVALIDPARAM;
-			const MBCHAR *endTag = (const MBCHAR *)memchr( ptr + 1, '>', stop - (ptr + 1) );
-			if ( !endTag )
-				return AUI_ERRCODE_INVALIDPARAM;
-
-			switch ( *++ptr )
+			const MBCHAR *endTag = strchr(++ptr, '>');
+			if (!endTag) return AUI_ERRCODE_INVALIDPARAM;
+			if (ApplyStyle(ptr, endTag))
 			{
-			case 't':
-				sscanf( ++ptr, ":%[^>]", m_hyperTtffile );
-				break;
-
-			case 'p':
-				sscanf( ++ptr, ":%d>", &m_hyperPointSize );
-				break;
-
-			case 'b':
-				sscanf( ++ptr, ":%d>", &m_hyperBold );
-				break;
-
-			case 'i':
-				sscanf( ++ptr, ":%d>", &m_hyperItalic );
-				break;
-
-			case 'c':
-			{
-				uint32 r, g, b;
-				sscanf( ++ptr, ":%u,%u,%u>", &r, &g, &b );
-				m_hyperColorOld = m_hyperColor;
-				m_hyperColor = RGB(r,g,b);
+				ptr = endTag + 1;
+				continue;
 			}
-			break;
 
+			switch (*ptr)
+			{
 			case 'e':
 				m_hyperColor = m_hyperColorOld;
 				break;
-
-			case 'u':
-				sscanf( ++ptr, ":%d>", &m_hyperUnderline );
-				break;
-
-			case 's':
-				sscanf( ++ptr, ":%d>", &m_hyperShadow );
-				break;
-
-			case 'h':
-			{
-				uint32 r, g, b;
-				sscanf( ++ptr, ":%u,%u,%u>", &r, &g, &b );
-				m_hyperShadowColor = RGB(r,g,b);
-			}
-			break;
 
 			case 'g':
 			{
