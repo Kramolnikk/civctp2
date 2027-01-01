@@ -163,8 +163,10 @@ UnitManager::UnitManager(AUI_ERRCODE *err)
 	m_adviceList = (ctp2_ListBox *)aui_Ldl::GetObject(s_unitManagerAdviceBlock, "List");
 	Assert(m_adviceList);
 	if (m_adviceList)
+	{
 		m_adviceList->SetTextSortColumns({k_ADVICE_CATEGORY_COL});
 		m_adviceList->RestoreSortPreference("SortUnitAdvice");
+	}
 
 	m_adviceWindow->Move(m_window->X() - m_adviceWindow->Width(), m_window->Y());
 
