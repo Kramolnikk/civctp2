@@ -46,6 +46,7 @@
 //----------------------------------------------------------------------------
 
 #include "c3.h"
+#include "DisplayText.h"
 #include "Utf8.h"
 #include "TextFormat.h"
 #include "EditQueue.h"
@@ -176,16 +177,23 @@ EditQueue::EditQueue(AUI_ERRCODE * error)
 
 	m_unitList = (ctp2_ListBox *)aui_Ldl::GetObject(s_editQueueBlock, "ItemsBox.UnitsList");
 	Assert(m_unitList);
+	auto choiceName = [](ctp2_ListItem *row, sint32) -> DisplayText::Label {
+		const auto *info = static_cast<EditItemInfo *>(row->GetUserDataPtr());
+		return info ? info->GetName() : nullptr;
+	};
+	m_unitList->SetTextSortColumns({0}, choiceName);
 	m_unitList->RestoreSortPreference("SortBuildUnits");
 	m_unitList->SetActionFuncAndCookie(EditQueue::ListCallback, nullptr);
 
 	m_buildingList = (ctp2_ListBox *)aui_Ldl::GetObject(s_editQueueBlock, "ItemsBox.BuildingList");
 	Assert(m_buildingList);
+	m_buildingList->SetTextSortColumns({0}, choiceName);
 	m_buildingList->RestoreSortPreference("SortBuildBuildings");
 	m_buildingList->SetActionFuncAndCookie(EditQueue::ListCallback, nullptr);
 
 	m_wonderList = (ctp2_ListBox *)aui_Ldl::GetObject(s_editQueueBlock, "ItemsBox.WonderList");
 	Assert(m_wonderList);
+	m_wonderList->SetTextSortColumns({0}, choiceName);
 	m_wonderList->RestoreSortPreference("SortBuildWonders");
 	m_wonderList->SetActionFuncAndCookie(EditQueue::ListCallback, nullptr);
 
@@ -514,8 +522,6 @@ sint32 EditQueue::CompareUnitItems(ctp2_ListItem * item1, ctp2_ListItem * item2,
 
 	switch (column)
 	{
-		case 0:
-			return stricmp(record1->GetNameText(), record2->GetNameText());
 		case 1:
 			return static_cast<sint32>(record1->GetAttack() - record2->GetAttack());
 		case 2:
@@ -545,8 +551,6 @@ sint32 EditQueue::CompareBuildingWonderItems(ctp2_ListItem * item1, ctp2_ListIte
 
 	switch (column)
 	{
-		case 0:
-			return stricmp(info1->GetName(), info2->GetName());
 		case 1:
 			return info1->GetCost() - info2->GetCost();
 	}

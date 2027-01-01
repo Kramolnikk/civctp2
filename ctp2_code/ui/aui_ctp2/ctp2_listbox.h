@@ -103,9 +103,11 @@ public:
     }
 
 	void Clear();
-	// Opt in per column. Accessors return the unabridged text of a row.
+	// By default each column is a text control directly under the item.
+	// Use a custom accessor for nested controls, icons or grouped labels.
+	static const MBCHAR *ColumnText(aui_Region *parent, sint32 column);
 	using SortText = DisplayText::Label (*)(ctp2_ListItem *, sint32);
-	void SetTextSortColumns(std::initializer_list<sint32> columns, SortText label);
+	void SetTextSortColumns(std::initializer_list<sint32> columns, SortText label = nullptr);
 	void RestoreSortPreference(const char * profileKey, sint32 defaultColumn = -1);
 
 	virtual AUI_ERRCODE SortByColumn( sint32 column, BOOL ascending );

@@ -61,7 +61,6 @@
 #include "aui_bitmapfont.h"
 #include <algorithm>
 #include "String_Search.h"
-#include "DisplayText.h"
 #include "Graphemes.h"
 #if defined(__AUI_USE_SDL__)
 #include <SDL2/SDL.h>
@@ -148,23 +147,6 @@ static CityData *GetOwnedCityData(const Unit &city)
 		return NULL;
 	}
 	return city.GetCityData();
-}
-
-// The visible labels may be shortened to fit a column.
-static DisplayText::Label CitySortLabel(ctp2_ListItem *row, sint32 column)
-{
-	CityData *city = GetOwnedCityData(Unit(row->GetUserDataUint32()));
-	if (!city) return nullptr;
-	if (column == k_NMD_STAT_PRIORITY)
-		return city->GetUseGovernor()
-		    ? g_theBuildListSequenceDB->Get(city->GetBuildListSequenceIndex())->GetNameText() : " ";
-	if (column == k_NMD_STAT_BUILDING)
-	{
-		BuildQueue *queue = city->GetBuildQueue();
-		return queue->GetLen() ? CityControlPanel::GetBuildName(queue->GetHead())
-		    : g_theStringDB->GetNameStr("str_ldl_ND_EMPTY");
-	}
-	return city->GetName();
 }
 
 static sint32 GetQueueDepth(CityData &city)
@@ -315,8 +297,8 @@ m_searching(false)
 	Assert(m_buildQueueButton);
 	Assert(m_disbandButton);
 
-	m_resourceList->SetTextSortColumns({k_NMD_RES_CITY_NAME}, CitySortLabel);
-	m_statusList->SetTextSortColumns({k_NMD_STAT_CITY_NAME, k_NMD_STAT_PRIORITY, k_NMD_STAT_BUILDING}, CitySortLabel);
+	m_resourceList->SetTextSortColumns({k_NMD_RES_CITY_NAME});
+	m_statusList->SetTextSortColumns({k_NMD_STAT_CITY_NAME, k_NMD_STAT_PRIORITY, k_NMD_STAT_BUILDING});
 	m_resourceList->SetFollowSelectionOnSort(true);
 	m_statusList->SetFollowSelectionOnSort(true);
 	m_resourceList->SetMultiSelect(true);       // Allow the selection of multiple
@@ -350,7 +332,7 @@ m_searching(false)
 	// The new specialist Tab may not be present in Mods.
 	if (m_specialistList)
 	{
-		m_specialistList->SetTextSortColumns({k_NMD_SPEC_CITY_NAME}, CitySortLabel);
+		m_specialistList->SetTextSortColumns({k_NMD_SPEC_CITY_NAME});
 		m_specialistList->SetFollowSelectionOnSort(true);
 		m_specialistList->SetMultiSelect(true);
 		m_specialistList->RestoreSortPreference("SortCitySpecialists");

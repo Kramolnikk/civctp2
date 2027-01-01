@@ -342,8 +342,19 @@ void ctp2_ListBox::RestoreSortPreference(const char * profileKey, sint32 default
 	GetHeaderSwitchByIndex(ascending ? value : -value)->SetState(ascending ? 1 : 2);
 }
 
+const MBCHAR *ctp2_ListBox::ColumnText(aui_Region *parent, sint32 column)
+{
+	if (!parent) return nullptr;
+	auto *cell = static_cast<aui_Control *>(parent->GetChildByIndex(column));
+	return cell ? cell->GetText() : nullptr;
+}
+
 void ctp2_ListBox::SetTextSortColumns(std::initializer_list<sint32> columns, SortText label)
 {
+	if (!label)
+		label = [](ctp2_ListItem *row, sint32 column) -> DisplayText::Label {
+			return ColumnText(row, column);
+		};
 	for (sint32 column : columns)
 	{
 		if (column < 0) continue;
