@@ -142,7 +142,7 @@ FILE* c3files_fopen(C3DIR dirID, MBCHAR const * s1, MBCHAR const * s2, bool chec
 
 	if (!g_civPaths->FindFile(dirID, s1, s, false, true, checkScenario, true)) return NULL;
 	if ((!strcmp(s2, "r") || !strcmp(s2, "rt")) &&
-	    (dirID == C3DIR_GAMEDATA || dirID == C3DIR_AIDATA ||
+	    (dirID == C3DIR_DIRECT || dirID == C3DIR_GAMEDATA || dirID == C3DIR_AIDATA ||
 	     dirID == C3DIR_GL || dirID == C3DIR_UIDATA))
 		return c3files_OpenText(s);
 	return fopen(s, s2);

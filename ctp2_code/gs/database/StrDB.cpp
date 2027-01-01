@@ -555,7 +555,7 @@ bool StringDB::Parse(MBCHAR *filename)
 	for (const std::string &path : files.defaults)
 	{
 		if (!table->LoadDefaults()) break;
-		table.reset(new Token(path.c_str(), C3DIR_DIRECT, 0, nullptr, Token::Lookup::DirectText));
+		table.reset(new Token(path.c_str(), C3DIR_DIRECT, 0, nullptr, Token::Lookup::FallbackImport));
 		if (!ReadTable(*table, Entries::MissingOnly)) return false;
 	}
 

@@ -198,8 +198,7 @@ Token::Token
 	 StringTables * tables
 )
 :
-    m_fin               (lookup == Lookup::DirectText ? c3files_OpenText(fn)
-                                                      : c3files_fopen(dir, fn, "r", lookup != Lookup::BaseOnly)),
+    m_fin               (c3files_fopen(dir, fn, "r", lookup != Lookup::BaseOnly)),
     m_len               (0),
     m_index             (0),
     m_val_string_len    (0),
@@ -504,7 +503,7 @@ sint32 Token::Next()
 
 	if (GetType() == TOKEN_IMPORT)
     {
-		if (m_importFile || m_lookup == Lookup::DirectText)
+		if (m_importFile || m_lookup == Lookup::FallbackImport)
         {
 			c3errors_FatalDialog("Token", "Nested import is not supported, nested import ignored.\n");
 		}

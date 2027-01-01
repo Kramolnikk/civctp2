@@ -154,7 +154,7 @@ struct TokenData {
 class Token
 {
 public:
-	enum class Lookup { Normal, BaseOnly, DirectText };
+	enum class Lookup { Normal, BaseOnly, FallbackImport };
 	struct StringTables
 	{
 		std::vector<std::string> primary;
