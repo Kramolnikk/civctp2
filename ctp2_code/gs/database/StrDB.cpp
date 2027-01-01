@@ -333,7 +333,7 @@ void StringDB::Btree2Array(void)
 		++p
 	)
 	{
-		AssignIndex(*p);
+		if (*p) AssignIndex(*p);
 	}
 }
 
