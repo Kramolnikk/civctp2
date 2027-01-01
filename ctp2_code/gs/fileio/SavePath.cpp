@@ -567,7 +567,22 @@ bool SavePath::RemoveEmptyDirectory() const
 bool SavePath::Replace(const SavePath &destination) const
 {
 #ifdef _WIN32
-	return MoveFileExW(ForIO().c_str(), destination.ForIO().c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+	const Native from = ForIO(), to = destination.ForIO();
+	Stamp source, target;
+	for (DWORD delay = 5; ; delay *= 2)
+	{
+		if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+		const DWORD error = GetLastError();
+		if (delay > 20 || (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION))
+			return false;
+
+		// A short-lived reader can prevent renaming even after a successful close.
+		// Never retry against a different file or overwrite an intervening edit.
+		if (!source.observed && (!Observe(source) || !source.present || !destination.Observe(target)))
+			return false;
+		Sleep(delay);
+		if (!Matches(source) || !destination.Matches(target)) return false;
+	}
 #else
 	return (std::rename)(m_path.c_str(), destination.m_path.c_str()) == 0;
 #endif

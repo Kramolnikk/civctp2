@@ -72,6 +72,12 @@ int main()
 	assert(!folder.RemoveEmptyDirectory());
 	assert(target.IsRegularFile() && other.IsRegularFile());
 	FILE *read = target.Open();
+#ifdef _WIN32
+	// A reader without delete sharing outlives the retry window. Both the
+	// original and the completed temporary file must remain available.
+	assert(read && !other.Replace(target));
+	assert(target.Matches(firstWrite) && other.IsRegularFile());
+#endif
 	assert(read && std::fgetc(read) == 'A' && std::fclose(read) == 0);
 	assert(other.Replace(target));
 	assert(!target.Matches(firstWrite));
