@@ -13,6 +13,7 @@ int main()
 	assert(Check(room) == Match::Unknown);
 	AdvertiseRoom(room);
 	assert(Check(room) == Match::Compatible);
+	assert(room[0] == 'A' && room[1] == 'E' && room[2] == 4);
 	assert(std::memcmp(room + 3, old + 3, sizeof(room) - 3) == 0);
 	room[2] = 3;
 	assert(Check(room) == Match::Different);

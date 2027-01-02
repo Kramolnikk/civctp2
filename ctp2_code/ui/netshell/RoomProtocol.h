@@ -9,8 +9,8 @@
 // simulation require a new version. Language, platform and build date do not.
 namespace RoomProtocol
 {
-	// Use a distinct value for the experimental UTF-8 packet layout (AE uses 3).
-	constexpr std::uint8_t Version = 0x81;
+	// Version 4 carries UTF-8 names and translation keys.
+	constexpr std::uint8_t Version = 4;
 	constexpr std::uint8_t Tag[] = { 'A', 'E', Version };
 	constexpr std::size_t PlayerFields = 3 * sizeof(std::int32_t); // Tribe, civ points, public works.
 
