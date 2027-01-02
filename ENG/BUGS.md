@@ -284,6 +284,7 @@ Standalone hidden defects are excluded from bugfixes; these cards document work 
 - [Finding the cause of a LAN resync](IDEA-079.md)
 - [Identifying a game and its source save](IDEA-080.md)
 - [Keep the assigned research when dismissing the research window](IDEA-081.md)
+- [Barbarian Cities in single-player and multiplayer games](IDEA-090.md)
 
 ## Experimental rules
 
