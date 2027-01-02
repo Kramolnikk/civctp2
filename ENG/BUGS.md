@@ -6,6 +6,8 @@ Full descriptions of conditions, reproduction, changes, and validation.
 
 ## Game bugs
 
+- [Bloodlust blocks construction of the Solaris Project](AE-390.md)
+
 - [An observer sees a settler expelled but hears no siren](AE-297.md)
 
 - [The save note border flickers on Windows SDL](AE-294.md)
