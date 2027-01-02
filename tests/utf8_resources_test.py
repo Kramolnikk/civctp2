@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Run the codec executable and compare the engine resource check with the tool."""
+"""Check translation tables and the engine's UTF-8 resource reader."""
 from pathlib import Path
 import re
-import runpy
 import subprocess
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-check = runpy.run_path(str(root / "tools/utf8_resources.py"))["check"]
 
 
 def ids(path):
@@ -48,14 +46,8 @@ with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / "translation.txt"
     for data, line in examples:
         path.write_bytes(data)
-        try:
-            check(path, data)
-            valid = True
-        except ValueError:
-            valid = False
         result = subprocess.run([str(binary), path.name], cwd=directory,
                                 text=True, capture_output=True)
-        assert valid == (line > 0), (line, data[-10:])
-        assert result.returncode == int(not valid), (result, line)
+        assert result.returncode == int(line < 0), (result, line)
         assert int(result.stdout.split()[0]) == abs(line), (result, line)
-print(f"{len(examples)} resources checked by the engine reader and Python")
+print(f"{len(examples)} resources checked by the engine reader")

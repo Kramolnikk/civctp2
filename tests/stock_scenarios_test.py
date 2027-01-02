@@ -12,10 +12,8 @@ from make_save_cases import split_save
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS / "stock_scenarios"))
-sys.path.insert(0, str(TOOLS))
 from prepare import build_lists, fallback, installed, prepare, write_new
 from template import migrate
-from utf8_resources import check
 
 # Decompressed streams loaded, played and saved again by the UTF-8 game.
 # A different zlib build can legitimately produce different compressed data.
@@ -100,7 +98,8 @@ def installed_templates(game, encoding):
     files = prepare(game, {}, encoding)
     for path, data in files.items():
         if path.suffix.lower() in {".txt", ".slc", ".ldl"}:
-            check(path, data)
+            text = data.decode("utf-8")
+            assert not text.startswith("\ufeff") and "\0" not in text and "\x1a" not in text, path
     for name, digest in VERIFIED.items():
         pack = installed(installed(game, "Scenarios"), name)
         original = installed(installed(pack, "scen0000"), "savegame.c2g").read_bytes()
