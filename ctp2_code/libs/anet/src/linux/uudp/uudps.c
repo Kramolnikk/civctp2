@@ -948,7 +948,8 @@ commScanAddr(
 	commScanAddrResp_t respDummy;
 	uint32 adr;
 	uint32 port = UUDP_SOCKET_DEFAULT;
-	char *pc;
+	char hostname[256];
+	size_t len;
 
 	/* Protect against invalid arguments */
 	assert(validateComm(comm));
@@ -967,24 +968,24 @@ commScanAddr(
 
 	DPRINT(("commScanAddr(%s):\n", req->printable));
 
-	/* Strip port from req's string */
-	for(pc = req->printable; *pc != '\0'; pc++) {
-		if(':' == *pc) {
-			*pc = '\0';
-			*pc++;
-			if(*pc != '\0')
-				port = (uint16) atoi(pc);
-			break;
-		}
+	/* Room discovery and join reuse the caller's full host:port string. */
+	len = strcspn(req->printable, ":");
+	if (!len || len >= sizeof(hostname)) {
+		resp->status = comm_STATUS_BAD;
+		return FALSE;
 	}
+	memcpy(hostname, req->printable, len);
+	hostname[len] = '\0';
+	if (req->printable[len] == ':' && req->printable[len + 1])
+		port = (uint16) atoi(req->printable + len + 1);
 
 	/* Convert address if it's in numeric format (e.g., 255.255.255.255) */
-	adr = inet_addr(req->printable);
+	adr = inet_addr(hostname);
 
 	/* Get address from name if not numeric */
 	if (adr == INADDR_NONE) {
 		struct hostent *he;
-		he = gethostbyname(req->printable);
+		he = gethostbyname(hostname);
 		if (NULL == he) {
 			resp->status = comm_STATUS_BAD;
 			return FALSE;
